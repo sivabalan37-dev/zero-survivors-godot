@@ -162,20 +162,22 @@ func _build_backend_client() -> void:
     player.configure_multiplayer_backend(backend_client)
     backend_client.match_instance_connected.connect(_on_match_instance_connected)
     backend_client.match_instance_state_updated.connect(_on_match_instance_state_updated)
-    backend_client.match_instance_disconnected.connect(_on_match_instance_disconnected)
+    backend_client.match_instance_disconnected.connect(_on_match_instance_disconnected)\n    backend_client.character_action_updated.connect(_on_character_action_updated)\n    backend_client.match_scan_results.connect(_on_match_scan_results)
 
 func _on_match_instance_connected(details: Dictionary) -> void:
     var local_info: Dictionary = details.get("player", {}) if details.get("player", {}) is Dictionary else {}
     local_player_ref = str(local_info.get("playerRef", ""))
     if not local_player_ref.is_empty():
         player.enter_network_match(local_info)
-        jump_button.disabled = true
-        character_select.disabled = true
-        character_skill_button.disabled = true
-        character_skill_status.text = "Hero skills await server-authoritative multiplayer support."
+        jump_button.disabled = false
+        character_select.disabled = false
+        character_skill_button.disabled = false
+        var chosen: Dictionary = character_roster[character_select.selected] if character_select.selected >= 0 and character_select.selected < character_roster.size() else character_roster[0]
+        backend_client.select_online_character(str(chosen.get("id", "kael_vanguard")))
+        character_skill_status.text = "ONLINE • Server validating hero selection."
         for training_node in get_tree().get_nodes_in_group("local_training_only"):
             training_node.queue_free()
-        _set_status("NETWORK TEST • MOVEMENT ONLY")
+        _set_status("NETWORK TEST • SERVER SKILLS ENABLED")
 
 func _on_match_instance_state_updated(packet: Dictionary) -> void:
     if str(packet.get("type", "")) == "player_update":
@@ -236,7 +238,7 @@ func _apply_remote_player_entry(entry: Dictionary) -> void:
         remote_players[player_ref] = remote
     remote.set_meta("target_position", target)
     remote.rotation.y = server_yaw
-    remote.visible = bool(entry.get("connected", false)) and not eliminated
+    var skill_active: Dictionary = entry.get("skillActive", {}) if entry.get("skillActive", {}) is Dictionary else {}\n    var concealed := str(skill_active.get("type", "")) == "stealth" and int(skill_active.get("expiresAt", 0)) > int(Time.get_unix_time_from_system() * 1000.0)\n    remote.visible = bool(entry.get("connected", false)) and not eliminated and not concealed
     if eliminated:
         _ensure_elimination_crate(player_ref, target, crate_data)
 
@@ -532,9 +534,19 @@ func _on_character_selected(index: int) -> void:
     player.set_selected_character(character)
     character_skill_label.text = "%s — %s" % [character.skill, character.description]
     character_skill_status.text = "%s • %s" % [character.name, character.passive]
+    if is_instance_valid(player) and player.network_mode_enabled and is_instance_valid(backend_client):
+        if backend_client.select_online_character(str(character.get("id", ""))):
+            character_skill_status.text = "Sending hero selection to server…"
 
 func _on_character_skill_pressed() -> void:
     if not is_instance_valid(player):
+        return
+    if player.network_mode_enabled:
+        if is_instance_valid(backend_client) and backend_client.activate_online_skill():
+            character_skill_status.text = "Skill request sent • waiting for server"
+        else:
+            character_skill_status.text = "Could not send skill request. Check match connection."
+        character_notice_time = 3.0
         return
     var result: Dictionary = player.activate_character_skill()
     character_skill_status.text = str(result.get("message", "Skill unavailable"))
@@ -544,6 +556,22 @@ func _on_character_skill_pressed() -> void:
         health_text.text = "HP  %d / %d" % [player.authoritative_health, player.authoritative_max_health]
         mp_bar.value = player.authoritative_mp
         mp_text.text = "MP  %.1f / %.0f" % [player.authoritative_mp, player.authoritative_max_mp]
+
+func _on_character_action_updated(action: String, details: Dictionary) -> void:
+    var server_player: Dictionary = details.get("player", {}) if details.get("player", {}) is Dictionary else {}
+    if not server_player.is_empty():
+        _apply_remote_player_entry(server_player)
+    if action == "selected":
+        character_skill_status.text = "Hero selected on server: %s" % str(details.get("characterId", ""))
+    elif action == "skill_activated":
+        var skill: Dictionary = details.get("skill", {}) if details.get("skill", {}) is Dictionary else {}
+        character_skill_status.text = "SERVER SKILL ACTIVE • cooldown %.0fs" % maxf(0.0, (float(skill.get("cooldownUntil", 0)) - Time.get_unix_time_from_system() * 1000.0) / 1000.0)
+    character_notice_time = 4.0
+
+func _on_match_scan_results(details: Dictionary) -> void:
+    var targets: Array = details.get("targets", []) if details.get("targets", []) is Array else []
+    character_skill_status.text = "SCAN • %d nearby player(s) detected" % targets.size()
+    character_notice_time = 4.0
 
 func _build_touch_controls() -> void:
     var joystick = JOYSTICK_SCRIPT.new()
