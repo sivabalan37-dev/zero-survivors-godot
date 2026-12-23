@@ -96,6 +96,7 @@ var vehicle_status_label: Label
 var vehicle_lights_button: Button
 var vehicle_horn_button: Button
 var vehicle_lights_enabled := false
+var vehicle_ui_refresh_remaining := 0.0
 var day_night_environment: WorldEnvironment
 var day_night_sun: DirectionalLight3D
 
@@ -215,7 +216,10 @@ func _process(delta: float) -> void:
         if is_instance_valid(minimap) and is_instance_valid(player):
             minimap.call("set_map_state", player.global_position, player.rotation.y, 95.0, false)
 
-    _update_vehicle_interaction_ui()
+    vehicle_ui_refresh_remaining -= delta
+    if vehicle_ui_refresh_remaining <= 0.0:
+        vehicle_ui_refresh_remaining = 0.15
+        _update_vehicle_interaction_ui()
 
     for remote in remote_players.values():
         if is_instance_valid(remote):
