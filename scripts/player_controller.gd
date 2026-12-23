@@ -1,6 +1,7 @@
 extends CharacterBody3D
 
 const INVENTORY_SCRIPT := preload("res://scripts/inventory.gd")
+const HERO_VISUAL_SCRIPT := preload("res://scripts/hero_visual.gd")
 var inventory: Node
 
 @export var move_speed := 7.0
@@ -36,6 +37,7 @@ var passive_cooldown_multiplier := 1.0
 var passive_effect_multiplier := 1.0
 var body_collider: CollisionShape3D
 var player_body_material: StandardMaterial3D
+var hero_visual: Node3D
 var has_server_position := false
 var server_target_position := Vector3.ZERO
 var server_target_yaw := 0.0
@@ -47,14 +49,20 @@ func _ready() -> void:
     add_child(inventory)
     var body_mesh := MeshInstance3D.new()
     var capsule := CapsuleMesh.new()
-    capsule.radius = 0.42
-    capsule.height = 1.8
+    body_mesh.name = "HeroCore"
+    capsule.radius = 0.34
+    capsule.height = 1.05
     body_mesh.mesh = capsule
-    body_mesh.position.y = 0.9
+    body_mesh.position.y = 1.0
     player_body_material = StandardMaterial3D.new()
     player_body_material.albedo_color = Color(0.92, 0.72, 0.28)
     body_mesh.material_override = player_body_material
     add_child(body_mesh)
+
+    hero_visual = HERO_VISUAL_SCRIPT.new()
+    hero_visual.name = "HeroVisual"
+    add_child(hero_visual)
+    hero_visual.build("kael_vanguard")
 
     body_collider = CollisionShape3D.new()
     var shape := CapsuleShape3D.new()
