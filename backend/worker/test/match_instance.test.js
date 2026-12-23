@@ -1,0 +1,175 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { MatchInstance, normalizeMovementInput, stepPlayerPosition } from "../src/match_instance.js";
+
+class MemoryStorage {
+  constructor() {
+    this.data = new Map();
+    this.tail = Promise.resolve();
+  }
+  async get(key) { return this.data.get(key); }
+  async put(key, value) { this.data.set(key, structuredClone(value)); }
+  async delete(key) { return this.data.delete(key); }
+  async list({ prefix = "", limit = 1000 } = {}) {
+    return new Map([...this.data.entries()].filter(([key]) => key.startsWith(prefix)).slice(0, limit));
+  }
+  async transaction(callback) {
+    const run = this.tail.then(async () => {
+      const working = new Map(this.data);
+      const txn = {
+        get: async (key) => working.get(key),
+        put: async (key, value) => { working.set(key, structuredClone(value)); },
+        delete: async (key) => { working.delete(key); },
+        list: async ({ prefix = "", limit = 1000 } = {}) =>
+          new Map([...working.entries()].filter(([key]) => key.startsWith(prefix)).slice(0, limit))
+      };
+      const result = await callback(txn);
+      this.data = working;
+      return result;
+    });
+    this.tail = run.catch(() => {});
+    return run;
+  }
+}
+
+function makeInstance() {
+  const storage = new MemoryStorage();
+  const state = {
+    storage,
+    accepted: [],
+    getWebSockets: () => [],
+    acceptWebSocket(socket) { this.accepted.push(socket); }
+  };
+  return { instance: new MatchInstance(state, {}), storage, state };
+}
+
+function authorization(overrides = {}) {
+  const matchId = "zs_0123456789abcdefabcd";
+  const instanceId = "zsi_0123456789abcdefabcd";
+  return {
+    grantHash: "a".repeat(43),
+    playerId: "firebase-user-001",
+    playerRef: "P-ABCDEFGH",
+    matchId,
+    instanceId,
+    ticketId: "ticket-12345678",
+    team: {
+      teamId: matchId + "_team_01",
+      teamIndex: 1,
+      teamPosition: 1,
+      teamSize: 1,
+      teamCapacity: 1
+    },
+    spawn: {
+      zoneId: "spawn_01",
+      position: { x: 12, y: 1.2, z: -24 },
+      rotationY: 0
+    },
+    expiresAt: Date.now() + 60_000,
+    ...overrides
+  };
+}
+
+async function send(instance, path, method, body, headers = {}) {
+  return instance.fetch(new Request("https://match-instance" + path, {
+    method,
+    headers: body ? { "content-type": "application/json", ...headers } : headers,
+    body: body ? JSON.stringify(body) : undefined
+  }));
+}
+
+test("authorizes one short-lived player grant and initializes reserved instance metadata", async () => {
+  const { instance, storage } = makeInstance();
+  const body = authorization();
+  const response = await send(instance, "/authorize", "POST", body);
+  const result = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(result.ok, true);
+  assert.equal((await storage.get("grant:" + body.grantHash)).playerId, body.playerId);
+  const meta = await storage.get("meta");
+  assert.equal(meta.matchId, body.matchId);
+  assert.equal(meta.instanceId, body.instanceId);
+  assert.equal(meta.runtimeStatus, "reserved");
+});
+
+test("rejects expired, malformed, or out-of-bounds connection grants", async () => {
+  const { instance } = makeInstance();
+  const expired = authorization({ expiresAt: Date.now() - 1 });
+  const expiredResponse = await send(instance, "/authorize", "POST", expired);
+  assert.equal(expiredResponse.status, 400);
+
+  const malformed = authorization({ grantHash: "not-a-hash" });
+  const malformedResponse = await send(instance, "/authorize", "POST", malformed);
+  assert.equal(malformedResponse.status, 400);
+
+  const outOfBounds = authorization({
+    spawn: { zoneId: "spawn_01", position: { x: 999, y: 1.2, z: 0 }, rotationY: 0 }
+  });
+  const boundsResponse = await send(instance, "/authorize", "POST", outOfBounds);
+  assert.equal(boundsResponse.status, 400);
+});
+
+test("prevents one match instance from accepting grants for a different match", async () => {
+  const { instance } = makeInstance();
+  const first = authorization();
+  assert.equal((await send(instance, "/authorize", "POST", first)).status, 200);
+
+  const otherMatch = authorization({
+    grantHash: "b".repeat(43),
+    matchId: "zs_fedcba9876543210abcd",
+    team: {
+      teamId: "zs_fedcba9876543210abcd_team_01",
+      teamIndex: 1,
+      teamPosition: 1,
+      teamSize: 1,
+      teamCapacity: 1
+    }
+  });
+  const response = await send(instance, "/authorize", "POST", otherMatch);
+  const result = await response.json();
+  assert.equal(response.status, 409);
+  assert.equal(result.code, "INSTANCE_CONFLICT");
+});
+
+test("does not accept a WebSocket without a single-use connection grant", async () => {
+  const { instance, state } = makeInstance();
+  const response = await send(
+    instance,
+    "/v1/instances/zsi_0123456789abcdefabcd/connect",
+    "GET",
+    null,
+    { upgrade: "websocket" }
+  );
+  assert.equal(response.status, 401);
+  assert.equal(state.accepted.length, 0);
+});
+
+test("validates movement input and ignores client-supplied position values", () => {
+  const input = normalizeMovementInput({
+    type: "input", seq: 1, moveX: 1, moveZ: 1, yaw: 1.5,
+    position: { x: 999999, y: 999999, z: 999999 }
+  });
+  assert.ok(input);
+  assert.ok(Math.abs(Math.hypot(input.moveX, input.moveZ) - 1) < 1e-9);
+  assert.equal(Object.hasOwn(input, "position"), false);
+
+  assert.equal(normalizeMovementInput({ type: "input", seq: 0, moveX: 0, moveZ: 0 }), null);
+  assert.equal(normalizeMovementInput({ type: "input", seq: 2, moveX: 5, moveZ: 0 }), null);
+  assert.equal(normalizeMovementInput({ type: "teleport", seq: 3, moveX: 0, moveZ: 0 }), null);
+});
+
+test("server movement uses server delta, caps step size and keeps player inside the island", () => {
+  const start = { x: 0, y: 1.2, z: 0 };
+  const input = { moveX: 1, moveZ: 0, yaw: 0 };
+  const moved = stepPlayerPosition(start, input, 1);
+  assert.ok(Math.abs(moved.x - 0.55) < 1e-9);
+  assert.equal(moved.y, 1.2);
+
+  const capped = stepPlayerPosition({ x: 105.9, y: 1.2, z: 0 }, input, 5);
+  assert.equal(capped.x, 106);
+  assert.equal(capped.y, 1.2);
+
+  const stopped = stepPlayerPosition(start, { moveX: 0, moveZ: 0 }, 0.1);
+  assert.deepEqual(stopped, start);
+});
