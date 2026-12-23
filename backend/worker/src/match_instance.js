@@ -128,6 +128,9 @@ function publicVehicle(vehicle) {
     health: Number.isFinite(vehicle.health) ? Math.max(0, Math.min(VEHICLE_MAX_HEALTH, vehicle.health)) : VEHICLE_MAX_HEALTH,
     maxHealth: VEHICLE_MAX_HEALTH,
     destroyed: vehicle.destroyed === true,
+    headlights: vehicle.headlights === true,
+    brakeLights: vehicle.brakeLights === true,
+    reverseLights: vehicle.reverseLights === true,
     steer: Number.isFinite(vehicle.steer) ? Math.max(-1, Math.min(1, vehicle.steer)) : 0,
     driverRef: vehicle.driverRef || "",
     passengerRef: vehicle.passengerRef || "",
@@ -603,6 +606,14 @@ export class MatchInstance {
       await this.handleVehicleRepair(ws, attachment, payload);
       return;
     }
+    if (payload?.type === "vehicle_lights") {
+      await this.handleVehicleLights(ws, attachment, payload);
+      return;
+    }
+    if (payload?.type === "vehicle_horn") {
+      await this.handleVehicleHorn(ws, attachment, payload);
+      return;
+    }
     if (payload?.type === "squad_ping") {
       await this.handleSquadPing(ws, attachment, payload);
       return;
@@ -740,6 +751,9 @@ export class MatchInstance {
           speed: 0,
           health: VEHICLE_MAX_HEALTH,
           destroyed: false,
+          headlights: false,
+          brakeLights: false,
+          reverseLights: false,
           steer: 0,
           driverId: "",
           passengerId: "",
@@ -926,6 +940,8 @@ export class MatchInstance {
         rotationY: motion.rotationY,
         speed: nextVehicleHealth <= 0 ? 0 : motion.speed,
         steer: payload.steer,
+        brakeLights: Math.abs(Number(vehicle.speed) || 0) > 0.35 && Math.abs(payload.throttle) < 0.04,
+        reverseLights: payload.throttle < -0.04,
         health: nextVehicleHealth,
         destroyed: nextVehicleHealth <= 0,
         lastImpactAt: impactDamage > 0 ? now : (vehicle.lastImpactAt || 0),
@@ -1002,6 +1018,62 @@ export class MatchInstance {
       }
     }
     await this.broadcastVehicleSnapshot();
+  }
+
+  async handleVehicleLights(ws, attachment, payload) {
+    if (typeof payload.enabled !== "boolean") {
+      ws.send(JSON.stringify({ type: "vehicle_action", action: "lights", ok: false, code: "INVALID_LIGHT_STATE" }));
+      return;
+    }
+    const now = Date.now();
+    const result = await this.storage.transaction(async (txn) => {
+      const player = await txn.get("player:" + attachment.playerId);
+      if (!player || !player.connected || player.connectionId !== attachment.connectionId) return { code: "PLAYER_NOT_ACTIVE" };
+      if (player.eliminated === true) return { code: "PLAYER_ELIMINATED" };
+      if (player.vehicleSeat !== "driver" || !player.vehicleId) return { code: "DRIVER_SEAT_REQUIRED" };
+      const key = "vehicle:" + player.vehicleId;
+      const vehicle = await txn.get(key);
+      if (!vehicle || vehicle.driverId !== player.playerId) return { code: "DRIVER_SEAT_REQUIRED" };
+      if (vehicle.destroyed === true) return { code: "VEHICLE_DESTROYED" };
+      const updated = { ...vehicle, headlights: payload.enabled, lastLightsAt: now };
+      await txn.put(key, updated);
+      return { vehicle: updated };
+    });
+    if (!result.vehicle) {
+      ws.send(JSON.stringify({ type: "vehicle_action", action: "lights", ok: false, code: result.code }));
+      return;
+    }
+    ws.send(JSON.stringify({ type: "vehicle_action", action: "lights", ok: true, enabled: result.vehicle.headlights }));
+    await this.broadcastVehicleSnapshot();
+  }
+
+  async handleVehicleHorn(ws, attachment, payload) {
+    const now = Date.now();
+    const result = await this.storage.transaction(async (txn) => {
+      const player = await txn.get("player:" + attachment.playerId);
+      if (!player || !player.connected || player.connectionId !== attachment.connectionId) return { code: "PLAYER_NOT_ACTIVE" };
+      if (player.eliminated === true) return { code: "PLAYER_ELIMINATED" };
+      if (!player.vehicleId || !["driver", "passenger"].includes(player.vehicleSeat)) return { code: "IN_VEHICLE_REQUIRED" };
+      const vehicle = await txn.get("vehicle:" + player.vehicleId);
+      if (!vehicle || vehicle.destroyed === true) return { code: "VEHICLE_UNAVAILABLE" };
+      if (now - (player.lastVehicleHornAt || 0) < 1200) return { code: "HORN_COOLDOWN" };
+      await txn.put("player:" + player.playerId, { ...player, lastVehicleHornAt: now });
+      return { vehicle };
+    });
+    if (!result.vehicle) {
+      ws.send(JSON.stringify({ type: "vehicle_action", action: "horn", ok: false, code: result.code }));
+      return;
+    }
+    const packet = JSON.stringify({
+      type: "vehicle_horn",
+      vehicleId: result.vehicle.vehicleId,
+      playerRef: (await this.storage.get("player:" + attachment.playerId))?.playerRef || "",
+      serverTime: now
+    });
+    for (const socket of this.state.getWebSockets()) {
+      try { socket.send(packet); } catch {}
+    }
+    ws.send(JSON.stringify({ type: "vehicle_action", action: "horn", ok: true }));
   }
 
   async handleVehicleRepair(ws, attachment, payload) {
