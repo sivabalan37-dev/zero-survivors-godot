@@ -3,7 +3,7 @@ import { CHARACTER_SKILLS, activateCharacterSkill, absorbShieldDamage } from "./
 import { addInventoryItem, consumeInventoryItem, createPlayerInventory, equipInventoryItem, getPublicEquipment, publicInventory, splitInventoryForLoot, transferInventoryContents } from "./game_items.js";
 import { ARC_TOOL, WEAPONS, normalizeCombatMessage, findArcToolTarget } from "./combat_rules.js";
 import { STORM_DAMAGE_PER_TICK, STORM_TICK_MS, getStormState, isOutsideStorm } from "./storm_rules.js";
-import { ENERGY_WALL, createEnergyWall, isEnergyWallActive } from "./energy_wall_rules.js";
+import { ENERGY_WALL, createEnergyWall, isEnergyWallActive, isEnergyWallBlocked } from "./energy_wall_rules.js";
 
 const MAX_PLAYERS = 50;
 const GRANT_TTL_MAX_MS = 2 * 60 * 1000;
@@ -227,7 +227,7 @@ export function normalizeMovementInput(payload) {
   return { seq: payload.seq, moveX, moveZ, yaw, jump: payload.jump === true };
 }
 
-function moveAxisWithCollision(position, amount, axis) {
+function moveAxisWithCollision(position, amount, axis, walls = [], now = Date.now()) {
   const maxCoordinate = WORLD_LIMIT - PLAYER_COLLISION_RADIUS;
   const delta = Math.max(-maxCoordinate * 2, Math.min(maxCoordinate * 2, amount));
   const stepCount = Math.max(1, Math.ceil(Math.abs(delta) / 0.1));
@@ -238,21 +238,21 @@ function moveAxisWithCollision(position, amount, axis) {
     const next = Math.max(-maxCoordinate, Math.min(maxCoordinate, coordinate + increment));
     const candidateX = axis === "x" ? next : position.x;
     const candidateZ = axis === "z" ? next : position.z;
-    if (isWorldPositionBlocked(candidateX, candidateZ)) break;
+    if (isWorldPositionBlocked(candidateX, candidateZ) || isEnergyWallBlocked(candidateX, candidateZ, PLAYER_COLLISION_RADIUS, walls, now)) break;
     coordinate = next;
   }
   return coordinate;
 }
 
-export function stepPlayerPosition(position, input, elapsedSeconds, speedMultiplier = 1) {
+export function stepPlayerPosition(position, input, elapsedSeconds, speedMultiplier = 1, walls = [], now = Date.now()) {
   const dt = Math.max(0, Math.min(0.1, isFiniteNumber(elapsedSeconds) ? elapsedSeconds : 0));
   const safeMultiplier = isFiniteNumber(speedMultiplier) ? Math.max(0.5, Math.min(2.5, speedMultiplier)) : 1;
   const deltaX = input.moveX * PLAYER_SPEED * safeMultiplier * dt;
   const deltaZ = input.moveZ * PLAYER_SPEED * safeMultiplier * dt;
   // Resolve axes separately so a blocked direction can still slide along a wall.
-  const nextX = moveAxisWithCollision(position, deltaX, "x");
+  const nextX = moveAxisWithCollision(position, deltaX, "x", walls, now);
   const afterX = { x: nextX, y: position.y, z: position.z };
-  const nextZ = moveAxisWithCollision(afterX, deltaZ, "z");
+  const nextZ = moveAxisWithCollision(afterX, deltaZ, "z", walls, now);
   return { x: nextX, y: position.y, z: nextZ };
 }
 
@@ -274,7 +274,7 @@ export function convertMPToHealth(health, mp, elapsedSeconds) {
   };
 }
 
-export function stepPlayerPhysics(position, input, elapsedSeconds, verticalState = {}, movementModifiers = {}) {
+export function stepPlayerPhysics(position, input, elapsedSeconds, verticalState = {}, movementModifiers = {}, walls = [], now = Date.now()) {
   const dt = Math.max(0, Math.min(0.1, isFiniteNumber(elapsedSeconds) ? elapsedSeconds : 0));
   const groundY = isFiniteNumber(verticalState.groundY) ? verticalState.groundY : position.y;
   let verticalVelocity = isFiniteNumber(verticalState.verticalVelocity) ? verticalState.verticalVelocity : 0;
@@ -294,7 +294,7 @@ export function stepPlayerPhysics(position, input, elapsedSeconds, verticalState
     verticalVelocity = 0;
     grounded = true;
   }
-  const horizontal = stepPlayerPosition(position, input, dt, movementModifiers.speedMultiplier || 1);
+  const horizontal = stepPlayerPosition(position, input, dt, movementModifiers.speedMultiplier || 1, walls, now);
   return {
     position: { x: horizontal.x, y, z: horizontal.z },
     verticalVelocity,
@@ -705,12 +705,14 @@ export class MatchInstance {
           if (dx * dx + dz * dz <= 18 * 18) speedMultiplier = Math.max(speedMultiplier, aura.value);
         }
       }
+      const activeEnergyWalls = [...(await txn.list({ prefix: "energy-wall:", limit: MAX_PLAYERS * 2 })).values()]
+        .filter((wall) => isEnergyWallActive(wall, now));
       const physics = stepPlayerPhysics(player.position, previousInput, elapsed, {
         groundY: player.groundY,
         verticalVelocity: player.verticalVelocity,
         grounded: player.grounded,
         previousJump: player.previousJump
-      }, { speedMultiplier, jumpMultiplier });
+      }, { speedMultiplier, jumpMultiplier }, activeEnergyWalls, now);
       const vitals = convertMPToHealth(player.health, player.mp, elapsed);
       const updated = {
         ...player,
