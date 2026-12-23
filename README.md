@@ -1,6 +1,6 @@
 # ZERO SURVIVORS — Godot prototype
 
-Original mobile battle-royale project. Phase 7 adds a separate Cloudflare API source foundation for Firebase-verified game sessions, D1 username claims and authenticated room handshakes. Phase 6 adds a Firebase email/password account and profile foundation for the dedicated ZERO SURVIVORS Firebase project. Phase 5 adds a six-stage Null Storm schedule, match timer/state tracking and roaming bot movement prototypes, building on the Phase 4 inventory and pickup systems for the Veyra Island greybox. Phase 20 now adds a 200 HP pool and a 200 MP (Momentum Points) reserve prototype with server-side gradual MP-to-HP restoration. This remains a prototype, not a finished or deployed multiplayer game.
+Original mobile battle-royale project. Phase 7 adds a separate Cloudflare API source foundation for Firebase-verified game sessions, D1 username claims and authenticated room handshakes. Phase 6 adds a Firebase email/password account and profile foundation for the dedicated ZERO SURVIVORS Firebase project. Phase 5 adds a six-stage Null Storm schedule, match timer/state tracking and roaming bot movement prototypes, building on the Phase 4 inventory and pickup systems for the Veyra Island greybox. Phase 20 now adds a 200 HP pool and a 200 MP reserve prototype with server-side gradual MP-to-HP restoration. This remains a prototype, not a finished or deployed multiplayer game.
 
 ## Engine
 - Godot 4.x / GDScript
