@@ -170,6 +170,9 @@ func _on_match_instance_connected(details: Dictionary) -> void:
     if not local_player_ref.is_empty():
         player.enter_network_match(local_info)
         jump_button.disabled = true
+        character_select.disabled = true
+        character_skill_button.disabled = true
+        character_skill_status.text = "Hero skills await server-authoritative multiplayer support."
         for training_node in get_tree().get_nodes_in_group("local_training_only"):
             training_node.queue_free()
         _set_status("NETWORK TEST • MOVEMENT ONLY")
