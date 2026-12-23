@@ -14,6 +14,7 @@ const HERO_PORTRAIT_SCRIPT := preload("res://scripts/hero_portrait.gd")
 const HERO_VISUAL_SCRIPT := preload("res://scripts/hero_visual.gd")
 const ONLINE_LOOT_SCRIPT := preload("res://scripts/online_loot_pickup.gd")
 const COMBAT_FEEDBACK_SCRIPT := preload("res://scripts/combat_feedback.gd")
+const MINIMAP_SCRIPT := preload("res://scripts/veyra_minimap.gd")
 
 var player: CharacterBody3D
 var status_label: Label
@@ -35,6 +36,9 @@ var elapsed := 0.0
 var match_length := 600.0
 var storm_radius := 95.0
 var storm_visual: MeshInstance3D
+var minimap
+var storm_warning: Label
+var player_outside_storm := false
 var server_storm_state: Dictionary = {}
 var server_storm_received_at_ms := 0
 var hud_layer: CanvasLayer
@@ -134,6 +138,36 @@ func _process(delta: float) -> void:
                 var scale_factor := match_rules.storm_radius / 95.0
                 storm_visual.scale = Vector3(scale_factor, 1.0, scale_factor)
 
+    var active_storm := false
+    var current_storm_radius := 95.0
+    if online_match and not server_storm_state.is_empty():
+        active_storm = true
+        current_storm_radius = float(server_storm_state.get("radius", 95.0))
+    elif not online_match and is_instance_valid(match_rules):
+        active_storm = true
+        current_storm_radius = match_rules.storm_radius
+    if active_storm and is_instance_valid(player):
+        var player_xz := Vector2(player.global_position.x, player.global_position.z)
+        var outside_now := player_xz.length() > current_storm_radius
+        if is_instance_valid(storm_warning):
+            storm_warning.visible = outside_now
+            if outside_now:
+                storm_warning.modulate.a = 0.68 + 0.32 * absf(sin(Time.get_ticks_msec() / 230.0))
+        if outside_now and not player_outside_storm:
+            pickup_notice.text = "WARNING • NULL STORM DAMAGE ACTIVE"
+            notice_time = 3.5
+        player_outside_storm = outside_now
+        if is_instance_valid(minimap):
+            minimap.call("set_map_state", player.global_position, player.rotation.y, current_storm_radius, true)
+        if is_instance_valid(storm_visual):
+            storm_visual.scale = Vector3(current_storm_radius / 95.0, 1.0, current_storm_radius / 95.0)
+    else:
+        player_outside_storm = false
+        if is_instance_valid(storm_warning):
+            storm_warning.visible = false
+        if is_instance_valid(minimap) and is_instance_valid(player):
+            minimap.call("set_map_state", player.global_position, player.rotation.y, 95.0, false)
+
     for remote in remote_players.values():
         if is_instance_valid(remote):
             var target: Vector3 = remote.get_meta("target_position", remote.position)
@@ -182,6 +216,25 @@ func _build_world() -> void:
     var island = VEYRA_MAP_SCRIPT.new()
     island.name = "VeyraIsland"
     add_child(island)
+
+    var storm_mesh := TorusMesh.new()
+    storm_mesh.inner_radius = 94.2
+    storm_mesh.outer_radius = 95.0
+    storm_mesh.rings = 128
+    storm_mesh.ring_segments = 8
+    storm_visual = MeshInstance3D.new()
+    storm_visual.name = "NullStormSafeZoneBoundary"
+    storm_visual.mesh = storm_mesh
+    storm_visual.position = Vector3(0, 0.28, 0)
+    var storm_material := StandardMaterial3D.new()
+    storm_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    storm_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    storm_material.albedo_color = Color(0.08, 0.78, 1.0, 0.78)
+    storm_material.emission_enabled = true
+    storm_material.emission = Color(0.02, 0.48, 0.85)
+    storm_material.emission_energy_multiplier = 1.8
+    storm_visual.material_override = storm_material
+    add_child(storm_visual)
 
 func _build_pickups() -> void:
     _spawn_pickup("light_ammo", 30, Vector3(4,0.2,18))
@@ -732,6 +785,41 @@ func _build_hud() -> void:
     hud_layer.add_child(spectator_button)
     _build_results_panel()
 
+    minimap = MINIMAP_SCRIPT.new()
+    minimap.name = "VeyraMinimap"
+    minimap.anchor_left = 1.0
+    minimap.anchor_right = 1.0
+    minimap.anchor_top = 0.0
+    minimap.anchor_bottom = 0.0
+    minimap.offset_left = -174
+    minimap.offset_right = -14
+    minimap.offset_top = 142
+    minimap.offset_bottom = 302
+    minimap.z_index = 8
+    hud_layer.add_child(minimap)
+
+    storm_warning = Label.new()
+    storm_warning.name = "StormWarning"
+    storm_warning.text = "⚠ OUTSIDE SAFE ZONE • RETURN NOW"
+    storm_warning.anchor_left = 0.5
+    storm_warning.anchor_right = 0.5
+    storm_warning.anchor_top = 0.0
+    storm_warning.anchor_bottom = 0.0
+    storm_warning.offset_left = -180
+    storm_warning.offset_right = 180
+    storm_warning.offset_top = 142
+    storm_warning.offset_bottom = 178
+    storm_warning.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    storm_warning.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    storm_warning.add_theme_font_size_override("font_size", 17)
+    storm_warning.add_theme_color_override("font_color", Color(1.0,0.32,0.18,1.0))
+    storm_warning.add_theme_color_override("font_shadow_color", Color(0.05,0.01,0.01,1.0))
+    storm_warning.add_theme_constant_override("shadow_offset_x", 2)
+    storm_warning.add_theme_constant_override("shadow_offset_y", 2)
+    storm_warning.visible = false
+    storm_warning.z_index = 15
+    hud_layer.add_child(storm_warning)
+
     var hint := Label.new()
     hint.text = "RIGHT SIDE: DRAG TO LOOK"
     hint.anchor_left = 0.5
@@ -999,6 +1087,8 @@ func _on_storm_state_received(storm: Dictionary) -> void:
     server_storm_received_at_ms = Time.get_ticks_msec()
     var phase_name := str(server_storm_state.get("phaseName", "SIGNAL"))
     var radius := float(server_storm_state.get("radius", 95.0))
+    if is_instance_valid(storm_visual):
+        storm_visual.scale = Vector3(radius / 95.0, 1.0, radius / 95.0)
     if is_instance_valid(pickup_notice):
         pickup_notice.text = "NULL STORM • %s • SAFE ZONE %.0f m" % [phase_name, radius]
         notice_time = 3.0
