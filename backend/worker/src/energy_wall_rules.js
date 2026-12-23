@@ -33,7 +33,7 @@ export function isEnergyWallActive(wall, now = Date.now()) {
 
 export function damageEnergyWall(wall, damage, now = Date.now()) {
   if (!isEnergyWallActive(wall, now) || !Number.isFinite(damage) || damage <= 0) return null;
-  const applied = Math.min(ENERGY_WALL.durability, damage);
+  const applied = Math.min(wall.durability, damage);
   const durability = Math.max(0, wall.durability - applied);
   return { ...wall, durability, destroyed: durability === 0 };
 }
