@@ -289,7 +289,7 @@ test("advances previous movement using server time and ignores client-supplied c
     const player = await storage.get("player:firebase-user-001");
     assert.ok(Math.abs(player.position.x - 10.275) < 1e-9);
     assert.equal(player.position.y, 1.2);
-    assert.equal(player.position.z, 2);
+    assert.equal(player.position.z, -96);
     assert.equal(player.rotationY, 0.5);
     assert.equal(player.lastInputSeq, 1);
     assert.deepEqual(player.input, { moveX: 0, moveZ: 0, yaw: 0.5 });
@@ -337,7 +337,7 @@ test("serializes concurrent duplicate input sequences in one storage transaction
 
     const player = await storage.get("player:firebase-user-001");
     assert.equal(player.lastInputSeq, 1);
-    assert.ok(Math.abs(player.position.x - 1.275) < 1e-9);
+    assert.ok(Math.abs(player.position.x - (-95.725)) < 1e-9);
     assert.equal(messages.filter((message) => message.type === "player_update").length, 1);
     assert.equal(messages.filter((message) => message.code === "STALE_INPUT").length, 1);
   } finally {
@@ -355,7 +355,7 @@ test("does not apply movement input after it becomes stale", async () => {
       playerId: "firebase-user-001",
       playerRef: "P-ABCDEFGH",
       connectionId: "connection-current",
-      position: { x: 1, y: 1.2, z: 2 },
+      position: { x: -96, y: 1.2, z: -96 },
       rotationY: 0,
       connected: true,
       lastInputSeq: 0,
@@ -405,10 +405,10 @@ test("stale socket close cannot mark a newer reconnect as offline", async () => 
 });
 
 test("server movement uses server delta, caps step size and keeps player inside the island", () => {
-  const start = { x: 0, y: 1.2, z: 0 };
+  const start = { x: -96, y: 1.2, z: -96 };
   const input = { moveX: 1, moveZ: 0, yaw: 0 };
   const moved = stepPlayerPosition(start, input, 1);
-  assert.ok(Math.abs(moved.x - 0.55) < 1e-9);
+  assert.ok(Math.abs(moved.x - (-95.45)) < 1e-9);
   assert.equal(moved.y, 1.2);
 
   const capped = stepPlayerPosition({ x: 105.9, y: 1.2, z: 0 }, input, 5);
