@@ -803,7 +803,8 @@ func _on_energy_wall_state_updated(walls: Array) -> void:
             continue
         seen[wall_id] = true
         var visual: Node3D = energy_wall_visuals.get(wall_id)
-        if not is_instance_valid(visual):
+        var is_new_wall := not is_instance_valid(visual)
+        if is_new_wall:
             visual = Node3D.new()
             visual.name = "EnergyWall_" + wall_id
             var mesh_instance := MeshInstance3D.new()
@@ -832,6 +833,12 @@ func _on_energy_wall_state_updated(walls: Array) -> void:
             float(position_data.get("z", 0.0))
         )
         visual.rotation.y = float(details.get("facing", 0.0))
+        if is_new_wall and is_instance_valid(combat_feedback):
+            combat_feedback.play_energy_wall_deploy(
+                visual.global_position - Vector3(0.0, 1.4, 0.0),
+                visual.rotation.y,
+                float(details.get("width", 5.0))
+            )
         var wall_mesh := visual.get_child(0) as MeshInstance3D if visual.get_child_count() > 0 else null
         if is_instance_valid(wall_mesh) and wall_mesh.mesh is BoxMesh:
             var wall_material := wall_mesh.mesh.material as StandardMaterial3D
@@ -1835,6 +1842,15 @@ func _cycle_spectator_target() -> void:
 
 func _on_combat_event_received(details: Dictionary) -> void:
     var event_type := str(details.get("event", ""))
+    if event_type == "energy_wall_hit" or event_type == "energy_wall_destroyed":
+        var wall_id := str(details.get("wallId", ""))
+        var wall_visual: Node3D = energy_wall_visuals.get(wall_id)
+        if is_instance_valid(wall_visual) and is_instance_valid(combat_feedback):
+            combat_feedback.play_energy_wall_impact(
+                wall_visual.global_position + Vector3(0.0, 1.4, 0.0),
+                event_type == "energy_wall_destroyed"
+            )
+        return
     if event_type == "damage_state":
         var target_ref := str(details.get("targetRef", ""))
         var target_visual: ZeroSurvivorsHeroVisual
