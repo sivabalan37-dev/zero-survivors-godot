@@ -66,6 +66,16 @@ test("queues players and assembles a match at exactly 50 players", async () => {
   assert.equal(match.teams.every((team) => team.teamSize === 1 && !team.isPartial), true);
   assert.equal(new Set(match.teams.map((team) => team.teamId)).size, 50);
   assert.equal(tickets.every((ticket) => ticket.teamSize === 1 && ticket.teamPosition === 1), true);
+  assert.equal(match.instance.status, "reserved");
+  assert.equal(match.instance.runtimeStatus, "not_provisioned");
+  assert.equal(match.instance.mapId, "veyra_island");
+  assert.equal(match.instance.spawnPlanVersion, "veyra-grid-v1");
+  assert.equal(tickets.every((ticket) => ticket.instance.instanceId === match.instance.instanceId), true);
+  assert.equal(tickets.every((ticket) => ticket.spawn.zoneId && ticket.spawn.position.y === 1.2), true);
+  assert.equal(new Set(tickets.map((ticket) => JSON.stringify(ticket.spawn.position))).size, 50);
+  assert.equal(tickets.every((ticket) =>
+    Math.abs(ticket.spawn.position.x) <= 98 && Math.abs(ticket.spawn.position.z) <= 98
+  ), true);
 });
 
 test("assigns 50 Duo players into 25 complete teams", async () => {
@@ -84,8 +94,13 @@ test("assigns 50 Duo players into 25 complete teams", async () => {
   assert.equal(match.teams.every((team) => team.teamSize === 2 && team.teamCapacity === 2 && !team.isPartial), true);
   assert.equal(new Set(tickets.map((ticket) => ticket.teamId)).size, 25);
   assert.equal(tickets.every((ticket) => ticket.teamSize === 2 && ticket.teamPosition >= 1 && ticket.teamPosition <= 2), true);
+  assert.equal(new Set(tickets.map((ticket) => JSON.stringify(ticket.spawn.position))).size, 50);
   for (const team of match.teams) {
     assert.equal(team.playerIds.length, 2);
+    const members = tickets.filter((ticket) => ticket.teamId === team.teamId);
+    assert.equal(members.length, 2);
+    assert.equal(members.every((ticket) => ticket.spawn.zoneId === team.spawnZoneId), true);
+    assert.equal(new Set(members.map((ticket) => JSON.stringify(ticket.spawn.position))).size, 2);
     assert.equal(team.playerIds.every((playerId) =>
       tickets.some((ticket) => ticket.playerId === playerId && ticket.teamId === team.teamId)
     ), true);
@@ -114,6 +129,12 @@ test("marks the final underfilled Squad team instead of inventing bot players", 
   assert.equal(tickets.filter((ticket) => !ticket.teamIsPartial).length, 48);
   assert.equal(new Set(match.teams.flatMap((team) => team.playerIds)).size, 50);
   assert.equal(tickets.every((ticket) => ticket.status === "matched" && ticket.teamId && ticket.teamIndex), true);
+  assert.equal(new Set(tickets.map((ticket) => JSON.stringify(ticket.spawn.position))).size, 50);
+  for (const team of match.teams) {
+    const members = tickets.filter((ticket) => ticket.teamId === team.teamId);
+    assert.equal(members.length, team.teamSize);
+    assert.equal(members.every((ticket) => ticket.spawn.zoneId === team.spawnZoneId), true);
+  }
 });
 
 test("joining twice is idempotent and does not create two queue entries", async () => {
