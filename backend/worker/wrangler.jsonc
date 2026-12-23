@@ -28,6 +28,10 @@
         "class_name": "Matchmaker"
       },
       {
+        "name": "MATCH_INSTANCES",
+        "class_name": "MatchInstance"
+      },
+      {
         "name": "MATCH_ROOMS",
         "class_name": "MatchRoom",
         "script_name": "zero-survivors-api"
@@ -36,6 +40,10 @@
   },
   "exports": {
     "Matchmaker": {
+      "type": "durable-object",
+      "storage": "sqlite"
+    },
+    "MatchInstance": {
       "type": "durable-object",
       "storage": "sqlite"
     }
