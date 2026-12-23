@@ -21,6 +21,9 @@
 - [x] Server-owned 200 HP health state, idempotent trusted damage events, elimination and crate placeholder (source/backend tests only)
 - [x] 200 MP reserve, trusted server-side MP awards and gradual MP-to-HP conversion (source/backend tests only)
 - [x] Original 18-hero roster, character selector and local training skill prototypes (Godot source only)
+- [x] Eighteen original low-poly procedural hero model palettes and basic walk-cycle source
+- [x] Dynamic hero portrait preview in the character selector (Godot source only)
+- [ ] Artist-authored hero models, richer animation sets, remote hero model replication and Godot/Android visual validation
 - [x] Server-authoritative character selection, skill activation/cooldown validation, heal/MP updates and shield absorption (backend source/tests only)
 - [x] Server-authoritative speed, dash, jump, team aura, scan result and stealth-state effects (source/backend tests; multiplayer runtime pending)
 - [x] Connect Godot character selection and skill button to online server messages and responses (Godot source only)
