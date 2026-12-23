@@ -4,7 +4,7 @@ export const CHARACTER_SKILLS = Object.freeze({
   kael_vanguard: { type: "speed", durationMs: 6000, cooldownMs: 32000, value: 1.35 },
   mira_tide: { type: "heal", durationMs: 0, cooldownMs: 48000, value: 30 },
   ren_sol: { type: "jump", durationMs: 7000, cooldownMs: 36000, value: 1.45 },
-  aya_kestrel: { type: "dash", durationMs: 0, cooldownMs: 28000, value: 12 },
+  aya_kestrel: { type: "dash", durationMs: 900, cooldownMs: 28000, value: 2.4 },
   taro_ember: { type: "shield", durationMs: 8000, cooldownMs: 42000, value: 35 },
   sena_void: { type: "stealth", durationMs: 5000, cooldownMs: 44000, value: 0.35 },
   dax_storm: { type: "speed", durationMs: 4000, cooldownMs: 38000, value: 1.55 },
@@ -15,7 +15,7 @@ export const CHARACTER_SKILLS = Object.freeze({
   kairo_nova: { type: "jump", durationMs: 5000, cooldownMs: 34000, value: 1.7 },
   vesper_quill: { type: "scan", durationMs: 6000, cooldownMs: 42000, value: 36 },
   bram_iron: { type: "shield", durationMs: 9000, cooldownMs: 52000, value: 65 },
-  zuri_flash: { type: "dash", durationMs: 0, cooldownMs: 30000, value: 15 },
+  zuri_flash: { type: "dash", durationMs: 900, cooldownMs: 30000, value: 2.4 },
   noa_harmony: { type: "heal", durationMs: 0, cooldownMs: 54000, value: 45 },
   silas_echo: { type: "scan", durationMs: 5000, cooldownMs: 50000, value: 44 },
   rhea_comet: { type: "balanced", durationMs: 6000, cooldownMs: 45000, value: 1.18 }
