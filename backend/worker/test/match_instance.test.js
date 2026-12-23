@@ -476,7 +476,7 @@ test("server damage is bounded, idempotent and updates health without client aut
   assert.equal(packets.some((packet) => packet.type === "player_update"), true);
 });
 
-test("server damage eliminates at zero health and creates one loot-crate placeholder", async () => {
+test("server damage eliminates at zero health and transfers carried items into one loot cache", async () => {
   const { instance, storage } = makeInstance();
   storage.data.set("player:target-player", {
     playerId: "target-player",
@@ -485,18 +485,26 @@ test("server damage eliminates at zero health and creates one loot-crate placeho
     health: 25,
     eliminated: false,
     connected: true,
-    connectionId: "connection-target"
+    connectionId: "connection-target",
+    inventory: {
+      items: { arc_tool: 1, field_kit: 2, energy_cell: 8 },
+      equipped: { tool: "arc_tool", gadget: null },
+      armorLevel: 0
+    }
   });
 
   const result = await instance.applyServerDamage("target-player", 40, "damage_event_0002", "storm");
   assert.equal(result.ok, true);
   assert.equal(result.player.health, 0);
   assert.equal(result.player.eliminated, true);
-  assert.equal(result.player.lootCrate.contentsStatus, "visual_placeholder_inventory_not_connected");
+  assert.equal(result.player.lootCrate.itemCount, 10);
+  assert.equal(Object.hasOwn(result.player.lootCrate, "contents"), false);
 
-  const storedCrate = await storage.get("loot-crate:target-player");
+  const storedCrate = await storage.get("loot-crate:" + result.player.lootCrate.crateId);
   assert.equal(storedCrate.crateId, result.player.lootCrate.crateId);
   assert.deepEqual(storedCrate.position, { x: 8, y: 1.2, z: 12 });
+  assert.deepEqual(storedCrate.contents, { field_kit: 2, energy_cell: 8 });
+  assert.deepEqual((await storage.get("player:target-player")).inventory.items, { arc_tool: 1 });
 
   const repeated = await instance.applyServerDamage("target-player", 10, "damage_event_0003", "storm");
   assert.deepEqual(repeated, { ok: false, code: "PLAYER_ALREADY_ELIMINATED" });
