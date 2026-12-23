@@ -17,6 +17,7 @@ const COMBAT_FEEDBACK_SCRIPT := preload("res://scripts/combat_feedback.gd")
 const MINIMAP_SCRIPT := preload("res://scripts/veyra_minimap.gd")
 const AIRDROP_VISUAL_SCRIPT := preload("res://scripts/airdrop_flyover.gd")
 const VEHICLE_VISUAL_SCRIPT := preload("res://scripts/vehicle_visual.gd")
+const SETTINGS_MENU_SCRIPT := preload("res://scripts/settings_menu.gd")
 
 var player: CharacterBody3D
 var status_label: Label
@@ -99,6 +100,8 @@ var vehicle_lights_enabled := false
 var vehicle_ui_refresh_remaining := 0.0
 var day_night_environment: WorldEnvironment
 var day_night_sun: DirectionalLight3D
+var settings_menu: PanelContainer
+var settings_button: Button
 
 func _ready() -> void:
     _build_world()
@@ -109,6 +112,7 @@ func _ready() -> void:
     combat_feedback.name = "CombatFeedback"
     add_child(combat_feedback)
     _build_hud()
+    _build_settings_ui()
     _build_character_ui()
     _build_touch_controls()
     _build_pickups()
@@ -1223,6 +1227,51 @@ func _build_hud() -> void:
     hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     hint.add_theme_font_size_override("font_size", 13)
     hud_layer.add_child(hint)
+
+
+func _build_settings_ui() -> void:
+    settings_button = Button.new()
+    settings_button.name = "SettingsButton"
+    settings_button.text = "⚙ SETTINGS"
+    settings_button.anchor_left = 0.02
+    settings_button.anchor_top = 0.02
+    settings_button.anchor_right = 0.02
+    settings_button.anchor_bottom = 0.02
+    settings_button.offset_left = 300
+    settings_button.offset_top = 12
+    settings_button.offset_right = 410
+    settings_button.offset_bottom = 52
+    settings_button.z_index = 20
+    settings_button.pressed.connect(_toggle_settings)
+    hud_layer.add_child(settings_button)
+
+    settings_menu = SETTINGS_MENU_SCRIPT.new()
+    settings_menu.name = "SettingsMenu"
+    settings_menu.settings_changed.connect(_apply_game_settings)
+    hud_layer.add_child(settings_menu)
+
+func _toggle_settings() -> void:
+    if is_instance_valid(settings_menu):
+        settings_menu.visible = not settings_menu.visible
+
+func _apply_game_settings(values: Dictionary) -> void:
+    if is_instance_valid(player):
+        player.set_sensitivity_multiplier(float(values.get("general_sensitivity", 1.0)))
+    var fps := int(values.get("fps_limit", 60))
+    Engine.max_fps = clampi(fps, 30, 60)
+    var preset := int(values.get("graphics_preset", 1))
+    var far_distance := [100.0, 160.0, 240.0, 320.0][clampi(preset, 0, 3)]
+    if is_instance_valid(player) and is_instance_valid(player.camera):
+        player.camera.far = far_distance
+    var allow_shadows := bool(values.get("shadows", false)) and preset >= 2
+    if is_instance_valid(day_night_sun):
+        day_night_sun.shadow_enabled = allow_shadows
+    if is_instance_valid(day_night_environment) and is_instance_valid(day_night_environment.environment):
+        day_night_environment.environment.ambient_light_energy = 0.8 if preset >= 2 else 0.65
+        day_night_environment.environment.glow_enabled = preset >= 3
+    if is_instance_valid(storm_visual) and storm_visual.material_override is StandardMaterial3D:
+        var material: StandardMaterial3D = storm_visual.material_override
+        material.emission_energy_multiplier = 2.2 if int(values.get("effects", 1)) >= 2 else (1.5 if int(values.get("effects", 1)) == 1 else 0.8)
 
 func _build_character_ui() -> void:
     character_roster = CHARACTER_ROSTER_SCRIPT.get_all()
