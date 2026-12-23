@@ -3,7 +3,7 @@ import { CHARACTER_SKILLS, activateCharacterSkill, absorbShieldDamage } from "./
 import { addInventoryItem, consumeInventoryItem, createPlayerInventory, equipInventoryItem, getPublicEquipment, publicInventory, splitInventoryForLoot, transferInventoryContents } from "./game_items.js";
 import { ARC_TOOL, WEAPONS, normalizeCombatMessage, findArcToolTarget } from "./combat_rules.js";
 import { STORM_DAMAGE_PER_TICK, STORM_TICK_MS, getStormState, isOutsideStorm } from "./storm_rules.js";
-import { ENERGY_WALL, createEnergyWall, isEnergyWallActive, isEnergyWallBlocked } from "./energy_wall_rules.js";
+import { ENERGY_WALL, createEnergyWall, damageEnergyWall, findEnergyWallOnSegment, isEnergyWallActive, isEnergyWallBlocked } from "./energy_wall_rules.js";
 
 const MAX_PLAYERS = 50;
 const GRANT_TTL_MAX_MS = 2 * 60 * 1000;
@@ -1363,16 +1363,27 @@ export class MatchInstance {
     }
     let hit = false;
     let targetHealth = null;
+    let wallHit = null;
     if (result.targetId) {
-      const damage = await this.applyServerDamage(
-        result.targetId,
-        result.weapon.damage,
-        "arc_" + result.attacker.playerId.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 48) + "_" + String(payload.seq),
-        "gameplay",
-        result.attacker.playerId
-      );
-      hit = damage.ok;
-      targetHealth = damage.ok ? damage.player.health : null;
+      const targetPlayer = await this.storage.get("player:" + result.targetId);
+      if (targetPlayer?.position) {
+        const walls = await this.getEnergyWallSnapshot(now);
+        const blockingWall = findEnergyWallOnSegment(result.attacker.position, targetPlayer.position, walls, now);
+        if (blockingWall) {
+          wallHit = await this.applyEnergyWallDamage(blockingWall.wallId, result.weapon.damage, now);
+        }
+      }
+      if (!wallHit) {
+        const damage = await this.applyServerDamage(
+          result.targetId,
+          result.weapon.damage,
+          "arc_" + result.attacker.playerId.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 48) + "_" + String(payload.seq),
+          "gameplay",
+          result.attacker.playerId
+        );
+        hit = damage.ok;
+        targetHealth = damage.ok ? damage.player.health : null;
+      }
     }
     const ammo = result.attacker.weaponAmmo[result.weapon.id];
     ws.send(JSON.stringify({
@@ -1380,9 +1391,10 @@ export class MatchInstance {
       action: result.weapon.id + "_pulse",
       weaponId: result.weapon.id,
       hit,
+      wallHit: Boolean(wallHit),
       targetRef: hit ? result.targetRef : null,
       targetHealth,
-      damage: hit ? result.weapon.damage : 0,
+      damage: hit ? result.weapon.damage : (wallHit ? result.weapon.damage : 0),
       ammo,
       magazineSize: result.weapon.magazine,
       player: publicPlayer(result.attacker)
@@ -1397,6 +1409,17 @@ export class MatchInstance {
     const hitPosition = hit && result.targetId
       ? (await this.storage.get("player:" + result.targetId))?.position || null
       : null;
+    if (wallHit) {
+      await this.broadcastCombatEvent({
+        type: "combat_event",
+        event: wallHit.destroyed ? "energy_wall_destroyed" : "energy_wall_hit",
+        wallId: wallHit.wallId,
+        durability: wallHit.durability,
+        shooterRef: result.attacker.playerRef,
+        serverTime: now
+      });
+      await this.broadcastEnergyWalls();
+    }
     await this.broadcastCombatEvent({
       type: "combat_event",
       event: "shot",
@@ -1576,6 +1599,24 @@ export class MatchInstance {
     for (const socket of this.state.getWebSockets()) {
       try { socket.send(packet); } catch {}
     }
+  }
+
+  async applyEnergyWallDamage(wallId, amount, now = Date.now()) {
+    if (typeof wallId !== "string" || !Number.isFinite(amount) || amount <= 0) return null;
+    const updated = await this.storage.transaction(async (txn) => {
+      const key = "energy-wall:" + wallId;
+      const wall = await txn.get(key);
+      if (!isEnergyWallActive(wall, now)) return null;
+      const damaged = damageEnergyWall(wall, amount, now);
+      if (!damaged) return null;
+      if (damaged.durability <= 0) {
+        await txn.delete(key);
+        return { wallId, durability: 0, destroyed: true };
+      }
+      await txn.put(key, damaged);
+      return { wallId, durability: damaged.durability, destroyed: false };
+    });
+    return updated;
   }
 
   async handleEnergyWallDeploy(ws, attachment) {
