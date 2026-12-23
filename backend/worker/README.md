@@ -94,7 +94,7 @@ The Worker source exports `MatchInstance` as a separate SQLite-backed Durable Ob
 - The Worker creates a 256-bit one-time connection grant, stores only its SHA-256 digest in the instance, and returns a short-lived WSS URL.
 - `GET /v1/instances/{instanceId}/connect?grant=...` upgrades to WebSocket. The Durable Object consumes the grant once and attaches the player to the instance.
 
-The room stores the last bounded movement input from each client. A 20 Hz Durable Object alarm advances each player's position using server time, expires stale input after 250 ms, persists positions, and broadcasts a room snapshot. Client-supplied positions and delta times are ignored. A reconnect uses a fresh grant and resumes the persisted player position; stale close events cannot mark a newer connection offline.
+The room stores the last bounded movement input from each client. On each accepted input, the Durable Object advances the previous input using server-measured elapsed time (capped per step), expires stale input after 250 ms, persists the resulting position and broadcasts player updates. Client-supplied positions and delta times are ignored. This is event-driven movement, not a 20 Hz background simulation loop. A reconnect uses a fresh grant and resumes the persisted player position; stale close events cannot mark a newer connection offline.
 
 The Godot API client requests the grant, polls the WebSocket, submits horizontal movement input, and reads snapshots. The local player follows the server position and other players appear as simple placeholder capsules.
 
