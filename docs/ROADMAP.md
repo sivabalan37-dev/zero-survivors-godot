@@ -24,9 +24,14 @@
 - [x] Firebase email/password REST client and profile panel source
 - [ ] Firebase Console setup, secure Firestore rules and Android verification
 - [ ] Native Google sign-in plugin integration
-- [ ] Trusted unique-username claim endpoint and token verification
-- [ ] Backend API and identity verification
-- [ ] Multiplayer transport proof-of-concept
+- [x] Cloudflare Worker source for Firebase ID-token verification and 15-minute signed game sessions
+- [x] D1 atomic username-claim endpoint source and schema
+- [x] Authenticated WebSocket room gateway source using existing MatchRoom namespace
+- [ ] Apply D1 schema and deploy separate zero-survivors-api-v2 Worker
+- [ ] Configure Cloudflare session-signing secret and Godot API URL
+- [ ] Backend integration tests against deployed Firebase and Cloudflare resources
+- [ ] Matchmaking queue and match assignment
+- [ ] Multiplayer transport proof-of-concept with reconnect and room lifecycle
 - [ ] Server-authoritative inventory validation
 - [ ] Android profiling on target devices
 - [ ] QA and release packaging
