@@ -221,14 +221,14 @@ test("slides along a building wall and prevents movement through it", () => {
   assert.equal(towardTower.z, 0);
   assert.equal(isWorldPositionBlocked(towardTower.x, towardTower.z), false);
 
-  const diagonal = stepPlayerPosition(
-    { x: -5, y: 1.2, z: -5 },
+  const alongWall = stepPlayerPosition(
+    { x: -5, y: 1.2, z: 0 },
     { moveX: 1, moveZ: 1 },
     0.1
   );
-  assert.ok(diagonal.x > -5, "The player should slide along the wall on the open axis");
-  assert.equal(diagonal.z, -5, "The blocked axis should not move into the tower");
-  assert.equal(isWorldPositionBlocked(diagonal.x, diagonal.z), false);
+  assert.ok(alongWall.x < -4.5 && alongWall.x > -4.8, "The player should remain outside the tower wall");
+  assert.ok(alongWall.z > 0.5, "The player should slide along the wall on the open axis");
+  assert.equal(isWorldPositionBlocked(alongWall.x, alongWall.z), false);
 });
 
 test("validates movement input and ignores client-supplied position values", () => {
