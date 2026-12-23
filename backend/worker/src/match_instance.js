@@ -129,6 +129,8 @@ export class MatchInstance {
       || !Number.isSafeInteger(team.teamIndex) || team.teamIndex < 1
       || !Number.isSafeInteger(team.teamPosition) || team.teamPosition < 1
       || !Number.isSafeInteger(team.teamSize) || team.teamSize < 1 || team.teamSize > 4
+      || !Number.isSafeInteger(team.teamCapacity) || team.teamCapacity < 1 || team.teamCapacity > 4
+      || team.teamPosition > team.teamSize || team.teamSize > team.teamCapacity
       || !validSpawn(spawn)
       || !Number.isSafeInteger(expiresAt) || expiresAt <= Date.now()
       || expiresAt > Date.now() + GRANT_TTL_MAX_MS + 5000) {
@@ -138,7 +140,7 @@ export class MatchInstance {
     const grantKey = "grant:" + grantHash;
     const result = await this.storage.transaction(async (txn) => {
       const existingMeta = await txn.get("meta");
-      if (existingMeta && existingMeta.matchId !== matchId) return "INSTANCE_CONFLICT";
+      if (existingMeta && (existingMeta.matchId !== matchId || existingMeta.instanceId !== instanceId)) return "INSTANCE_CONFLICT";
       const existingGrant = await txn.get(grantKey);
       if (existingGrant) return "GRANT_EXISTS";
       const player = await txn.get("player:" + playerId);
@@ -159,6 +161,7 @@ export class MatchInstance {
         playerId,
         playerRef,
         matchId,
+        instanceId,
         ticketId,
         team,
         spawn,
@@ -193,6 +196,8 @@ export class MatchInstance {
         if (entry) await txn.delete(grantKey);
         return null;
       }
+      const meta = await txn.get("meta");
+      if (!meta || meta.matchId !== entry.matchId || meta.instanceId !== entry.instanceId) return null;
       const existing = await txn.get("player:" + entry.playerId);
       const roster = await txn.list({ prefix: "player:", limit: MAX_PLAYERS + 1 });
       if (!existing && roster.size >= MAX_PLAYERS) return null;
@@ -214,8 +219,6 @@ export class MatchInstance {
         lastSeenAt: Date.now()
       };
       await txn.put("player:" + entry.playerId, player);
-      const meta = await txn.get("meta");
-      if (!meta || meta.matchId !== entry.matchId) return null;
       await txn.put("meta", { ...meta, runtimeStatus: "active", lastActivityAt: Date.now() });
       return { player, meta };
     });
