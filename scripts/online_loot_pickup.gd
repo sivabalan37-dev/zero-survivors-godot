@@ -5,14 +5,16 @@ signal claim_requested(drop_id: String)
 
 var drop_id := ""
 var item_id := ""
+var is_crate := false
 var amount := 1
 var pending := false
 var pickup_label: Label3D
 
 func configure(drop: Dictionary) -> void:
-    drop_id = str(drop.get("dropId", ""))
+    is_crate = drop.has("crateId")
+    drop_id = str(drop.get("crateId", drop.get("dropId", "")))
     item_id = str(drop.get("itemId", ""))
-    amount = maxi(1, int(drop.get("amount", 1)))
+    amount = maxi(0 if is_crate else 1, int(drop.get("itemCount", drop.get("amount", 1))))
     var position_data: Dictionary = drop.get("position", {}) if drop.get("position", {}) is Dictionary else {}
     position = Vector3(
         float(position_data.get("x", 0.0)),
@@ -36,7 +38,7 @@ func _ready() -> void:
 func _build_visual() -> void:
     var mesh_node := MeshInstance3D.new()
     var mesh := BoxMesh.new()
-    mesh.size = Vector3(0.72, 0.42, 0.72)
+    mesh.size = Vector3(1.0, 0.68, 0.82) if is_crate else Vector3(0.72, 0.42, 0.72)
     mesh_node.mesh = mesh
     mesh_node.position.y = 0.35
     var material := StandardMaterial3D.new()
@@ -47,7 +49,7 @@ func _build_visual() -> void:
     add_child(mesh_node)
 
     pickup_label = Label3D.new()
-    pickup_label.text = _display_name().to_upper()
+    pickup_label.text = _display_name().to_upper() + ("  •  %d ITEMS" % amount if is_crate else "")
     pickup_label.position.y = 1.0
     pickup_label.font_size = 22
     pickup_label.outline_size = 5
@@ -57,7 +59,7 @@ func _build_visual() -> void:
 func set_pending(value: bool) -> void:
     pending = value
     if is_instance_valid(pickup_label):
-        pickup_label.text = "CLAIMING…" if pending else _display_name().to_upper()
+        pickup_label.text = "CLAIMING…" if pending else _display_name().to_upper() + ("  •  %d ITEMS" % amount if is_crate else "")
 
 func _on_body_entered(body: Node3D) -> void:
     if pending or body.name != "Player" or drop_id.is_empty():
@@ -66,6 +68,8 @@ func _on_body_entered(body: Node3D) -> void:
     claim_requested.emit(drop_id)
 
 func _display_name() -> String:
+    if is_crate:
+        return "Elimination Cache"
     match item_id:
         "arc_tool": return "Arc Tool"
         "barrier_pod": return "Barrier Pod"
@@ -75,6 +79,8 @@ func _display_name() -> String:
         _: return "Supply"
 
 func _item_color() -> Color:
+    if is_crate:
+        return Color("#d99036")
     match item_id:
         "field_kit": return Color("#45d483")
         "armor_plate": return Color("#b8c7d9")
