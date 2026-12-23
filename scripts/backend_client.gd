@@ -8,6 +8,7 @@ signal match_instance_connected(details: Dictionary)
 signal match_instance_state_updated(state: Dictionary)
 signal match_results_received(results: Dictionary)
 signal storm_state_received(storm: Dictionary)
+signal squad_ping_received(ping: Dictionary)
 signal match_instance_disconnected(code: int, reason: String)
 signal character_action_updated(action: String, details: Dictionary)
 signal match_scan_results(details: Dictionary)
@@ -178,6 +179,17 @@ func equip_online_item(item_id: String) -> bool:
         "itemId": item_id
     })) == OK
 
+func send_squad_ping(world_position: Vector2) -> bool:
+    if not is_match_connected():
+        return false
+    if absf(world_position.x) > 110.0 or absf(world_position.y) > 110.0:
+        return false
+    return match_socket.send_text(JSON.stringify({
+        "type": "squad_ping",
+        "x": world_position.x,
+        "z": world_position.y
+    })) == OK
+
 func send_movement_input(move: Vector2, yaw: float = 0.0, jump: bool = false) -> bool:
     if not is_match_connected():
         return false
@@ -258,6 +270,8 @@ func _handle_match_socket_message(raw: String) -> void:
             match_results_received.emit(parsed.get("results", {}))
         "storm_state":
             storm_state_received.emit(parsed)
+        "squad_ping":
+            squad_ping_received.emit(parsed.get("ping", {}))
         "player_update":
             match_instance_state_updated.emit(parsed)
         "character_selected":
