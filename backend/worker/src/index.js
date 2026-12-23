@@ -1,0 +1,337 @@
+const SESSION_ISSUER = "https://zero-survivors-api";
+const SESSION_AUDIENCE = "zero-survivors-client";
+export const SESSION_TTL_SECONDS = 15 * 60;
+const MAX_JSON_BYTES = 4096;
+const FIREBASE_LOOKUP_BASE = "https://identitytoolkit.googleapis.com/v1/accounts:lookup";
+const ALLOWED_BROWSER_ORIGINS = new Set(["https://zero-survivors.pages.dev"]);
+const RESERVED_USERNAMES = new Set(["admin", "administrator", "moderator", "system", "support", "zero_survivors"]);
+
+class ApiError extends Error {
+  constructor(code, message, status) {
+    super(message);
+    this.name = "ApiError";
+    this.code = code;
+    this.status = status;
+  }
+}
+
+function encodeBase64Url(value) {
+  const bytes = typeof value === "string" ? new TextEncoder().encode(value) : new Uint8Array(value);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function decodeBase64Url(value) {
+  if (typeof value !== "string" || !/^[A-Za-z0-9_-]+$/.test(value)) {
+    throw new Error("Invalid base64url value");
+  }
+  const padded = value.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - value.length % 4) % 4);
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+function decodeJsonPart(value) {
+  return JSON.parse(new TextDecoder().decode(decodeBase64Url(value)));
+}
+
+async function importSessionKey(secret) {
+  if (typeof secret !== "string" || new TextEncoder().encode(secret).length < 32) {
+    throw new ApiError("SERVER_NOT_CONFIGURED", "The game session signing secret is not configured.", 503);
+  }
+  return crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign", "verify"]
+  );
+}
+
+export async function signSessionToken(uid, secret, now = Math.floor(Date.now() / 1000)) {
+  if (typeof uid !== "string" || uid.length < 1 || uid.length > 128) {
+    throw new TypeError("A valid Firebase UID is required.");
+  }
+  const header = { alg: "HS256", typ: "JWT" };
+  const payload = {
+    iss: SESSION_ISSUER,
+    aud: SESSION_AUDIENCE,
+    sub: uid,
+    iat: now,
+    exp: now + SESSION_TTL_SECONDS,
+    jti: crypto.randomUUID()
+  };
+  const signingInput = encodeBase64Url(JSON.stringify(header)) + "." + encodeBase64Url(JSON.stringify(payload));
+  const key = await importSessionKey(secret);
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(signingInput));
+  return signingInput + "." + encodeBase64Url(signature);
+}
+
+export async function verifySessionToken(token, secret, now = Math.floor(Date.now() / 1000)) {
+  try {
+    if (typeof token !== "string" || token.length > 4096) return null;
+    const parts = token.split(".");
+    if (parts.length !== 3) return null;
+
+    const header = decodeJsonPart(parts[0]);
+    const payload = decodeJsonPart(parts[1]);
+    if (!header || header.alg !== "HS256" || header.typ !== "JWT") return null;
+    if (!payload || payload.iss !== SESSION_ISSUER || payload.aud !== SESSION_AUDIENCE) return null;
+    if (typeof payload.sub !== "string" || payload.sub.length < 1) return null;
+    if (!Number.isInteger(payload.iat) || !Number.isInteger(payload.exp)) return null;
+    if (payload.iat > now + 30 || payload.exp <= now) return null;
+    if (payload.exp <= payload.iat || payload.exp - payload.iat > SESSION_TTL_SECONDS) return null;
+    if (typeof payload.jti !== "string" || payload.jti.length < 16) return null;
+
+    const key = await importSessionKey(secret);
+    const valid = await crypto.subtle.verify(
+      "HMAC",
+      key,
+      decodeBase64Url(parts[2]),
+      new TextEncoder().encode(parts[0] + "." + parts[1])
+    );
+    return valid ? payload : null;
+  } catch {
+    return null;
+  }
+}
+
+export function normalizeUsername(value) {
+  if (typeof value !== "string") throw new TypeError("Enter a username.");
+  const username = value.trim();
+  if (username.length < 3 || username.length > 20 || !/^[A-Za-z0-9_]+$/.test(username)) {
+    throw new TypeError("Username must be 3–20 characters and use only letters, numbers or underscores.");
+  }
+  const normalized = username.toLowerCase();
+  if (RESERVED_USERNAMES.has(normalized)) throw new TypeError("That username is reserved.");
+  return { username, normalized };
+}
+
+export async function verifyFirebaseIdToken(idToken, apiKey, fetcher = fetch) {
+  if (typeof idToken !== "string" || idToken.length < 20 || idToken.length > 8192) {
+    throw new ApiError("INVALID_FIREBASE_TOKEN", "Sign in again to continue.", 401);
+  }
+  if (typeof apiKey !== "string" || apiKey.length < 10) {
+    throw new ApiError("SERVER_NOT_CONFIGURED", "Firebase verification is not configured.", 503);
+  }
+
+  const endpoint = new URL(FIREBASE_LOOKUP_BASE);
+  endpoint.searchParams.set("key", apiKey);
+
+  let response;
+  try {
+    response = await fetcher(endpoint.toString(), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ idToken }),
+      redirect: "error"
+    });
+  } catch {
+    throw new ApiError("FIREBASE_VERIFY_UNAVAILABLE", "Firebase verification is temporarily unavailable.", 503);
+  }
+
+  if (!response.ok) {
+    if (response.status >= 500 || response.status === 429) {
+      throw new ApiError("FIREBASE_VERIFY_UNAVAILABLE", "Firebase verification is temporarily unavailable.", 503);
+    }
+    throw new ApiError("INVALID_FIREBASE_TOKEN", "Your sign-in session is invalid or expired. Sign in again.", 401);
+  }
+
+  let result;
+  try {
+    result = await response.json();
+  } catch {
+    throw new ApiError("FIREBASE_VERIFY_UNAVAILABLE", "Firebase returned an unreadable verification response.", 503);
+  }
+
+  const user = Array.isArray(result?.users) ? result.users[0] : null;
+  if (!user || typeof user.localId !== "string" || user.localId.length < 1 || user.disabled === true) {
+    throw new ApiError("INVALID_FIREBASE_TOKEN", "Your sign-in session is invalid. Sign in again.", 401);
+  }
+
+  return {
+    uid: user.localId,
+    email: typeof user.email === "string" ? user.email : ""
+  };
+}
+
+function bearerToken(request) {
+  const value = request.headers.get("authorization") || "";
+  const match = /^Bearer\s+([^\s]+)$/i.exec(value);
+  return match ? match[1] : "";
+}
+
+function corsHeaders(request) {
+  const headers = new Headers();
+  const origin = request.headers.get("origin");
+  if (origin && ALLOWED_BROWSER_ORIGINS.has(origin)) {
+    headers.set("access-control-allow-origin", origin);
+    headers.set("vary", "Origin");
+  }
+  headers.set("access-control-allow-methods", "GET, POST, OPTIONS");
+  headers.set("access-control-allow-headers", "authorization, content-type");
+  headers.set("access-control-max-age", "600");
+  return headers;
+}
+
+function jsonResponse(request, body, status = 200) {
+  const headers = corsHeaders(request);
+  headers.set("content-type", "application/json; charset=utf-8");
+  headers.set("cache-control", "no-store");
+  headers.set("x-content-type-options", "nosniff");
+  headers.set("referrer-policy", "no-referrer");
+  return new Response(JSON.stringify(body), { status, headers });
+}
+
+async function readJson(request) {
+  const contentType = request.headers.get("content-type") || "";
+  if (!contentType.toLowerCase().includes("application/json")) {
+    throw new ApiError("JSON_REQUIRED", "Send a JSON request body.", 415);
+  }
+  const declaredLength = Number(request.headers.get("content-length") || 0);
+  if (declaredLength > MAX_JSON_BYTES) throw new ApiError("BODY_TOO_LARGE", "Request body is too large.", 413);
+  const text = await request.text();
+  if (new TextEncoder().encode(text).length > MAX_JSON_BYTES) {
+    throw new ApiError("BODY_TOO_LARGE", "Request body is too large.", 413);
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new ApiError("INVALID_JSON", "Request body must be valid JSON.", 400);
+  }
+}
+
+async function requireSession(request, env) {
+  const token = bearerToken(request);
+  if (!token) throw new ApiError("AUTH_REQUIRED", "A game session is required.", 401);
+  const payload = await verifySessionToken(token, env.SESSION_SIGNING_SECRET);
+  if (!payload) throw new ApiError("SESSION_INVALID", "Your game session expired. Sign in again.", 401);
+  return payload;
+}
+
+async function claimUsername(env, uid, value) {
+  if (!env.DB) throw new ApiError("DATABASE_UNAVAILABLE", "Username service is not configured.", 503);
+  const { username, normalized } = normalizeUsername(value);
+  const now = Math.floor(Date.now() / 1000);
+
+  // A single INSERT is the atomic uniqueness gate. The primary key and UNIQUE user_id
+  // constraint decide races safely, even when two clients submit at the same time.
+  await env.DB.prepare(
+    "INSERT OR IGNORE INTO player_usernames (normalized_username, username, user_id, created_at) VALUES (?, ?, ?, ?)"
+  ).bind(normalized, username, uid, now).run();
+
+  const owned = await env.DB.prepare(
+    "SELECT username, normalized_username FROM player_usernames WHERE user_id = ? LIMIT 1"
+  ).bind(uid).first();
+
+  if (owned) {
+    if (owned.normalized_username === normalized) {
+      return { username: owned.username, normalizedUsername: normalized, alreadyOwned: true };
+    }
+    throw new ApiError("USERNAME_ALREADY_CLAIMED", "This account already has a different username.", 409);
+  }
+
+  const owner = await env.DB.prepare(
+    "SELECT user_id FROM player_usernames WHERE normalized_username = ? LIMIT 1"
+  ).bind(normalized).first();
+
+  if (owner) throw new ApiError("USERNAME_TAKEN", "That username is already taken.", 409);
+  throw new ApiError("USERNAME_CLAIM_FAILED", "The username could not be reserved. Please try again.", 503);
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+
+    if (request.method === "OPTIONS") {
+      const origin = request.headers.get("origin");
+      if (origin && !ALLOWED_BROWSER_ORIGINS.has(origin)) {
+        return new Response(null, { status: 403, headers: { "cache-control": "no-store" } });
+      }
+      return new Response(null, { status: 204, headers: corsHeaders(request) });
+    }
+
+    try {
+      if (url.pathname === "/health" && request.method === "GET") {
+        return jsonResponse(request, {
+          ok: true,
+          service: "ZERO SURVIVORS API",
+          version: "0.2.0-session-foundation",
+          authentication: env.FIREBASE_API_KEY && env.SESSION_SIGNING_SECRET ? "configured" : "setup_required",
+          database: env.DB ? "bound" : "missing",
+          matchRooms: env.MATCH_ROOMS ? "bound" : "missing",
+          onlineGameplay: "not_enabled"
+        });
+      }
+
+      if (url.pathname === "/v1/sessions" && request.method === "POST") {
+        const idToken = bearerToken(request);
+        if (!idToken) throw new ApiError("FIREBASE_TOKEN_REQUIRED", "Sign in with Firebase before requesting a game session.", 401);
+        if (!env.SESSION_SIGNING_SECRET) throw new ApiError("SERVER_NOT_CONFIGURED", "Game sessions are not configured yet.", 503);
+
+        const firebaseUser = await verifyFirebaseIdToken(idToken, env.FIREBASE_API_KEY);
+        const sessionToken = await signSessionToken(firebaseUser.uid, env.SESSION_SIGNING_SECRET);
+        const expiresAt = Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS;
+        return jsonResponse(request, {
+          ok: true,
+          sessionToken,
+          expiresAt,
+          expiresIn: SESSION_TTL_SECONDS
+        });
+      }
+
+      if (url.pathname === "/v1/me" && request.method === "GET") {
+        const session = await requireSession(request, env);
+        return jsonResponse(request, { ok: true, playerId: session.sub, expiresAt: session.exp });
+      }
+
+      if (url.pathname === "/v1/usernames/claim" && request.method === "POST") {
+        const session = await requireSession(request, env);
+        const body = await readJson(request);
+        const claim = await claimUsername(env, session.sub, body?.username);
+        return jsonResponse(request, { ok: true, ...claim });
+      }
+
+      const roomMatch = /^\/v1\/rooms\/([A-Za-z0-9_-]{3,48})$/.exec(url.pathname);
+      if (roomMatch) {
+        if (request.method !== "GET" || (request.headers.get("upgrade") || "").toLowerCase() !== "websocket") {
+          throw new ApiError("WEBSOCKET_REQUIRED", "Use a WebSocket connection for this room endpoint.", 426);
+        }
+        if (!env.MATCH_ROOMS) throw new ApiError("ROOM_SERVICE_UNAVAILABLE", "Room service is not configured.", 503);
+
+        const session = await requireSession(request, env);
+        const headers = new Headers(request.headers);
+        headers.set("x-player-uid", session.sub);
+        // The client cannot choose this header: the Worker overwrites it after
+        // validating the signed game session.
+        const authenticatedRequest = new Request(request, { headers });
+        const room = env.MATCH_ROOMS.getByName(roomMatch[1]);
+        return room.fetch(authenticatedRequest);
+      }
+
+      if (url.pathname.startsWith("/v1/")) {
+        throw new ApiError("NOT_FOUND", "API endpoint not found.", 404);
+      }
+
+      return jsonResponse(request, {
+        name: "ZERO SURVIVORS",
+        service: "multiplayer backend",
+        apiVersion: "v1",
+        health: "/health"
+      });
+    } catch (error) {
+      if (error instanceof ApiError) {
+        return jsonResponse(request, { ok: false, code: error.code, message: error.message }, error.status);
+      }
+      return jsonResponse(request, {
+        ok: false,
+        code: "INTERNAL_ERROR",
+        message: "The server could not complete the request."
+      }, 500);
+    }
+  }
+};
