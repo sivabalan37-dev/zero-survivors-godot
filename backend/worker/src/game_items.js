@@ -20,7 +20,13 @@ export const GAME_ITEMS = Object.freeze({
 
 export function createPlayerInventory(existing = null) {
   const source = existing && typeof existing === "object" ? existing : {};
-  const items = source.items && typeof source.items === "object" ? { ...source.items } : { arc_tool: 1 };
+  const rawItems = source.items && typeof source.items === "object" ? source.items : {};
+  const items = {};
+  for (const [itemId, rawCount] of Object.entries(rawItems)) {
+    const definition = GAME_ITEMS[itemId];
+    if (!definition || !Number.isSafeInteger(rawCount) || rawCount < 1) continue;
+    items[itemId] = Math.min(definition.maxStack, rawCount);
+  }
   if (!Number.isSafeInteger(items.arc_tool) || items.arc_tool < 1) items.arc_tool = 1;
   const equippedSource = source.equipped && typeof source.equipped === "object" ? source.equipped : {};
   const equipped = {
@@ -31,9 +37,7 @@ export function createPlayerInventory(existing = null) {
       && items[equippedSource.gadget] > 0
       ? equippedSource.gadget : null
   };
-  const armorLevel = Number.isSafeInteger(source.armorLevel)
-    ? Math.max(0, Math.min(3, source.armorLevel))
-    : Math.max(0, Math.min(3, Number.isSafeInteger(items.armor_plate) ? items.armor_plate : 0));
+  const armorLevel = Math.max(0, Math.min(3, Number.isSafeInteger(items.armor_plate) ? items.armor_plate : 0));
   return { items, equipped, armorLevel, maxStacks: MAX_INVENTORY_STACKS };
 }
 
