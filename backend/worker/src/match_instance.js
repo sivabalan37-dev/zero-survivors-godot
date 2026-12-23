@@ -635,6 +635,7 @@ export class MatchInstance {
         return { code: "PLAYER_NOT_ACTIVE" };
       }
       if (player.eliminated === true) return { code: "PLAYER_ELIMINATED" };
+      if (player.vehicleId) return { code: "IN_VEHICLE" };
       const lastInputSeq = Number.isSafeInteger(player.lastInputSeq) ? player.lastInputSeq : 0;
       if (input.seq <= lastInputSeq) return { code: "STALE_INPUT" };
       if (player.lastMessageAt > 0 && now - player.lastMessageAt < MIN_INPUT_INTERVAL_MS) {
@@ -708,7 +709,7 @@ export class MatchInstance {
       return { player: updated };
     });
 
-    if (result.code === "STALE_INPUT" || result.code === "PLAYER_ELIMINATED") {
+    if (result.code === "STALE_INPUT" || result.code === "PLAYER_ELIMINATED" || result.code === "IN_VEHICLE") {
       ws.send(JSON.stringify({ type: "error", code: result.code }));
       return;
     }
@@ -1556,6 +1557,24 @@ export class MatchInstance {
       const now = Date.now();
       let lootCrate = player.lootCrate || null;
       let remainingInventory = player.inventory;
+      let vehicleChanged = false;
+      if (eliminated && player.vehicleId) {
+        const vehicleKey = "vehicle:" + player.vehicleId;
+        const vehicle = await txn.get(vehicleKey);
+        if (vehicle) {
+          const wasDriver = vehicle.driverId === player.playerId;
+          await txn.put(vehicleKey, {
+            ...vehicle,
+            driverId: wasDriver ? "" : vehicle.driverId,
+            driverRef: wasDriver ? "" : vehicle.driverRef,
+            passengerId: vehicle.passengerId === player.playerId ? "" : vehicle.passengerId,
+            passengerRef: vehicle.passengerId === player.playerId ? "" : vehicle.passengerRef,
+            speed: wasDriver ? 0 : vehicle.speed,
+            lastInputAt: wasDriver ? 0 : vehicle.lastInputAt
+          });
+          vehicleChanged = true;
+        }
+      }
       if (eliminated && !player.eliminated) {
         const extracted = splitInventoryForLoot(player.inventory);
         remainingInventory = extracted.remainingInventory;
@@ -1577,6 +1596,8 @@ export class MatchInstance {
         inventory: remainingInventory,
         eliminated,
         lootCrate,
+        vehicleId: eliminated ? "" : (player.vehicleId || ""),
+        vehicleSeat: eliminated ? "" : (player.vehicleSeat || ""),
         eliminatedAt: eliminated ? now : (player.eliminatedAt || null),
         lastDamageAt: now,
         lastDamageCause: cause
@@ -1603,12 +1624,13 @@ export class MatchInstance {
         cause,
         createdAt: now
       });
-      return { code: "OK", player: updated, attacker, damageApplied: healthBefore - healthAfter, shieldAbsorbed: shieldResult.absorbed, armorAbsorbed: Math.round(armorAbsorbed * 1000) / 1000 };
+      return { code: "OK", player: updated, attacker, vehicleChanged, damageApplied: healthBefore - healthAfter, shieldAbsorbed: shieldResult.absorbed, armorAbsorbed: Math.round(armorAbsorbed * 1000) / 1000 };
     });
 
     if (result.code !== "OK") return { ok: false, code: result.code };
     await this.broadcastPlayerUpdate(result.player);
     if (result.attacker) await this.broadcastPlayerUpdate(result.attacker);
+    if (result.vehicleChanged) await this.broadcastVehicleSnapshot();
     await this.broadcastCombatEvent({
       type: "damage_state",
       targetRef: result.player.playerRef || "",
