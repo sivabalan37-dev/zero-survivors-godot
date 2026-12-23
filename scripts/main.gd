@@ -25,9 +25,9 @@ var pickup_notice: Label
 var notice_time := 0.0
 var match_rules
 var bot_count := 4
-var account_panel: Control
+var account_panel
 var backend_client: Node
-var matchmaking_panel: Control
+var matchmaking_panel
 
 func _ready() -> void:
     _build_world()
@@ -125,6 +125,7 @@ func _build_backend_client() -> void:
 func _build_account_panel() -> void:
     account_panel = ACCOUNT_PANEL_SCRIPT.new()
     account_panel.backend = backend_client
+    account_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
     account_panel.name = "AccountPanel"
     account_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
     hud_layer.add_child(account_panel)
