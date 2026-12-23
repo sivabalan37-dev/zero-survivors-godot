@@ -1,6 +1,7 @@
+import { WORLD_LIMIT, PLAYER_COLLISION_RADIUS, isWorldPositionBlocked, isWorldPositionSafe } from "./world_collision.js";
+
 const MAX_PLAYERS = 50;
 const GRANT_TTL_MAX_MS = 2 * 60 * 1000;
-const WORLD_LIMIT = 106;
 const PLAYER_SPEED = 5.5;
 const MIN_INPUT_INTERVAL_MS = 20;
 const MAX_MESSAGE_BYTES = 2048;
@@ -29,10 +30,9 @@ function validSpawn(spawn) {
   if (!validText(spawn.zoneId, 1, 32)) return false;
   const p = spawn.position;
   return !!p && typeof p === "object"
-    && isFiniteNumber(p.x) && Math.abs(p.x) <= 110
-    && isFiniteNumber(p.y) && p.y >= 0 && p.y <= 20
-    && isFiniteNumber(p.z) && Math.abs(p.z) <= 110
-    && isFiniteNumber(spawn.rotationY);
+    && isFiniteNumber(p.x) && isFiniteNumber(p.y) && p.y >= 0 && p.y <= 20
+    && isFiniteNumber(p.z) && isFiniteNumber(spawn.rotationY)
+    && isWorldPositionSafe(p.x, p.z);
 }
 
 export function normalizeMovementInput(payload) {
@@ -54,12 +54,31 @@ export function normalizeMovementInput(payload) {
   return { seq: payload.seq, moveX, moveZ, yaw };
 }
 
+function moveAxisWithCollision(position, amount, axis) {
+  const maxCoordinate = WORLD_LIMIT - PLAYER_COLLISION_RADIUS;
+  const delta = Math.max(-maxCoordinate * 2, Math.min(maxCoordinate * 2, amount));
+  const stepCount = Math.max(1, Math.ceil(Math.abs(delta) / 0.1));
+  const increment = delta / stepCount;
+  let coordinate = position[axis];
+
+  for (let index = 0; index < stepCount; index++) {
+    const next = Math.max(-maxCoordinate, Math.min(maxCoordinate, coordinate + increment));
+    const candidateX = axis === "x" ? next : position.x;
+    const candidateZ = axis === "z" ? next : position.z;
+    if (isWorldPositionBlocked(candidateX, candidateZ)) break;
+    coordinate = next;
+  }
+  return coordinate;
+}
+
 export function stepPlayerPosition(position, input, elapsedSeconds) {
   const dt = Math.max(0, Math.min(0.1, isFiniteNumber(elapsedSeconds) ? elapsedSeconds : 0));
-  const nextX = Math.max(-WORLD_LIMIT, Math.min(WORLD_LIMIT,
-    position.x + input.moveX * PLAYER_SPEED * dt));
-  const nextZ = Math.max(-WORLD_LIMIT, Math.min(WORLD_LIMIT,
-    position.z + input.moveZ * PLAYER_SPEED * dt));
+  const deltaX = input.moveX * PLAYER_SPEED * dt;
+  const deltaZ = input.moveZ * PLAYER_SPEED * dt;
+  // Resolve axes separately so a blocked direction can still slide along a wall.
+  const nextX = moveAxisWithCollision(position, deltaX, "x");
+  const afterX = { x: nextX, y: position.y, z: position.z };
+  const nextZ = moveAxisWithCollision(afterX, deltaZ, "z");
   return { x: nextX, y: position.y, z: nextZ };
 }
 
