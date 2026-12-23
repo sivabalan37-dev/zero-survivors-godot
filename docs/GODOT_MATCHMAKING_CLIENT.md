@@ -19,3 +19,14 @@ The main scene creates one shared backend client and passes it to both the accou
 ## Current limits
 
 This is API-client source only. It does not yet add matchmaking buttons or queue UI to the Godot scene, persist the session across app restarts, automatically refresh sessions, or connect a matched ticket to a playable match room. The server-side Matchmaker binding/migration also remains undeployed. No Godot editor import or Android device test has been performed.
+
+
+## Phase 14 handoff fields
+
+When the server returns a matched ticket, the existing `matchmaking_ticket_updated(ticket)` signal includes:
+
+- `instance.instanceId`, `mapId`, `mapVersion`, `region` and `runtimeStatus`.
+- `teamId`, `teamIndex`, `teamPosition` and team size metadata.
+- `spawn.zoneId`, `spawn.position` (`x`, `y`, `z`) and `spawn.rotationY`.
+
+The matchmaking overlay displays the assigned team and spawn X/Z values. It does not teleport the local training player or connect to a server: `runtimeStatus` remains `not_provisioned` until an authoritative game runtime is built and deployed.
