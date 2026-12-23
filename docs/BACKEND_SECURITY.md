@@ -41,3 +41,10 @@ Apply backend/worker/schema.sql once to D1. The SESSION_SIGNING_SECRET binding i
 - Load, abuse, security and Android device testing
 
 The separate MatchInstance Durable Object now has prototype source for one-time connection grants, WebSocket membership, event-driven server-authoritative horizontal movement, per-player state updates and reconnect persistence. It ignores stale input and client-supplied positions. It is not deployed or validated in the Cloudflare runtime, and it is not a production 50-player game server.
+
+
+## MatchInstance movement cadence clarification
+
+The current MatchInstance source is **event-driven**, not a 20 Hz background tick. Each accepted input advances the previous bounded input using elapsed server time, caps the simulation step, persists the position and broadcasts an update. Stale movement input is ignored after 250 ms. The client cannot submit coordinates or a delta time.
+
+A continuous fixed-rate simulation loop, heartbeat/idle timeout policy, interpolation/reconciliation and obstacle collision checks remain future work. Do not describe this prototype as a 20 Hz server simulation.
