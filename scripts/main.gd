@@ -1,10 +1,12 @@
 extends Node3D
 
 const PLAYER_SCRIPT := preload("res://scripts/player_controller.gd")
+const JOYSTICK_SCRIPT := preload("res://scripts/virtual_joystick.gd")
 
 var player: CharacterBody3D
 var status_label: Label
 var timer_label: Label
+var storm_label: Label
 var elapsed := 0.0
 var match_length := 600.0
 var storm_radius := 95.0
@@ -16,7 +18,7 @@ func _ready() -> void:
     _build_player()
     _build_hud()
     _build_touch_controls()
-    _set_status("TRAINING ZONE • Prototype build")
+    _set_status("TRAINING ZONE • PHASE 2")
 
 func _process(delta: float) -> void:
     elapsed += delta
@@ -24,8 +26,12 @@ func _process(delta: float) -> void:
     timer_label.text = "SIMULATION  %02d:%02d" % [int(remaining) / 60, int(remaining) % 60]
     if elapsed > 30.0:
         storm_radius = maxf(18.0, storm_radius - delta * 0.45)
-        if storm_visual:
-            storm_visual.scale = Vector3(storm_radius / 95.0, 1.0, storm_radius / 95.0)
+        if is_instance_valid(storm_visual):
+            var scale_factor := storm_radius / 95.0
+            storm_visual.scale = Vector3(scale_factor, 1.0, scale_factor)
+        storm_label.text = "NULL STORM  •  CONTRACTING"
+    else:
+        storm_label.text = "NULL STORM  •  STABLE"
 
 func _build_world() -> void:
     var ground := MeshInstance3D.new()
@@ -92,58 +98,81 @@ func _build_player() -> void:
 func _build_hud() -> void:
     hud_layer = CanvasLayer.new()
     add_child(hud_layer)
+
     var panel := PanelContainer.new()
-    panel.position = Vector2(18, 16)
-    panel.custom_minimum_size = Vector2(330, 76)
+    panel.anchor_left = 0.02
+    panel.anchor_top = 0.02
+    panel.offset_right = 290
+    panel.offset_bottom = 82
     hud_layer.add_child(panel)
+
     var column := VBoxContainer.new()
     panel.add_child(column)
     status_label = Label.new()
     status_label.text = "ZERO SURVIVORS"
-    status_label.add_theme_font_size_override("font_size", 20)
+    status_label.add_theme_font_size_override("font_size", 19)
     column.add_child(status_label)
+
     timer_label = Label.new()
     timer_label.text = "SIMULATION  10:00"
     column.add_child(timer_label)
 
+    storm_label = Label.new()
+    storm_label.text = "NULL STORM  •  STABLE"
+    storm_label.add_theme_font_size_override("font_size", 14)
+    column.add_child(storm_label)
+
     var hint := Label.new()
-    hint.text = "MOVE: WASD / ARROWS  •  LOOK: DRAG SCREEN"
-    hint.position = Vector2(18, 104)
-    hint.add_theme_font_size_override("font_size", 15)
+    hint.text = "RIGHT SIDE: DRAG TO LOOK"
+    hint.anchor_left = 0.5
+    hint.anchor_right = 0.5
+    hint.anchor_top = 1.0
+    hint.anchor_bottom = 1.0
+    hint.offset_left = -105
+    hint.offset_top = -36
+    hint.offset_right = 105
+    hint.offset_bottom = -12
+    hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    hint.add_theme_font_size_override("font_size", 13)
     hud_layer.add_child(hint)
 
 func _build_touch_controls() -> void:
-    var layer := hud_layer
-    var directions := [
-        ["UP", Vector2(92, -76), "move_forward"],
-        ["DOWN", Vector2(92, 76), "move_back"],
-        ["LEFT", Vector2(16, 0), "move_left"],
-        ["RIGHT", Vector2(168, 0), "move_right"]
-    ]
-    var base := Vector2(100, 570)
-    for entry in directions:
-        var button := Button.new()
-        button.text = entry[0]
-        button.position = base + entry[1]
-        button.size = Vector2(68, 58)
-        button.button_down.connect(_set_action.bind(entry[2], true))
-        button.button_up.connect(_set_action.bind(entry[2], false))
-        layer.add_child(button)
+    var joystick := Control.new()
+    joystick.set_script(JOYSTICK_SCRIPT)
+    joystick.name = "VirtualJoystick"
+    joystick.anchor_left = 0.0
+    joystick.anchor_top = 1.0
+    joystick.anchor_right = 0.0
+    joystick.anchor_bottom = 1.0
+    joystick.offset_left = 22
+    joystick.offset_top = -190
+    joystick.offset_right = 190
+    joystick.offset_bottom = -22
+    hud_layer.add_child(joystick)
+    joystick.vector_changed.connect(player.set_touch_move)
 
     var jump := Button.new()
     jump.text = "JUMP"
-    jump.position = Vector2(1090, 570)
-    jump.size = Vector2(110, 62)
+    jump.anchor_left = 1.0
+    jump.anchor_top = 1.0
+    jump.anchor_right = 1.0
+    jump.anchor_bottom = 1.0
+    jump.offset_left = -132
+    jump.offset_top = -104
+    jump.offset_right = -24
+    jump.offset_bottom = -28
+    jump.add_theme_font_size_override("font_size", 18)
     jump.button_down.connect(_set_action.bind("jump", true))
     jump.button_up.connect(_set_action.bind("jump", false))
-    layer.add_child(jump)
+    hud_layer.add_child(jump)
 
 func _set_action(action: String, pressed: bool) -> void:
-    if InputMap.has_action(action):
-        if pressed:
-            Input.action_press(action)
-        else:
-            Input.action_release(action)
+    if not InputMap.has_action(action):
+        return
+    if pressed:
+        Input.action_press(action)
+    else:
+        Input.action_release(action)
 
 func _set_status(value: String) -> void:
     status_label.text = value
