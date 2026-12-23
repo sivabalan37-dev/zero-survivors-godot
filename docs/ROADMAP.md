@@ -9,13 +9,18 @@
 - [x] Veyra Island 12-location greybox source
 - [x] Connected road, water-channel and bridge blockouts
 - [x] Five visual Reboot Beacon placeholders
-- [ ] Godot import/runtime validation for Phases 1–3
+- [x] Local inventory component and stack limits
+- [x] Proximity pickups for six original item types
+- [x] Inventory panel and pickup notifications
+- [ ] Godot import/runtime validation for Phases 1–4
 - [ ] Touch testing and profiling on target Android devices
 - [ ] Enterable buildings, doors and interior navigation
-- [ ] Pickups and inventory prototype
+- [ ] Health, armor absorption and item-use actions
+- [ ] Loot tables, item dropping and backpack capacity
 - [ ] Match state machine and bot navigation
 - [ ] Backend API and identity verification
 - [ ] Multiplayer transport proof-of-concept
+- [ ] Server-authoritative inventory validation
 - [ ] Android profiling on target devices
 - [ ] QA and release packaging
 
