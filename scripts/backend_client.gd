@@ -161,6 +161,7 @@ func send_movement_input(move: Vector2, yaw: float = 0.0, jump: bool = false) ->
     return match_socket.send_text(JSON.stringify(payload)) == OK
 
 func close_match_instance() -> void:
+    pending_loot_drop_id = ""
     if is_instance_valid(match_socket):
         match_socket.close(1000, "Leaving match")
     match_socket = null
