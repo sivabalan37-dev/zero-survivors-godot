@@ -63,7 +63,7 @@
 - [x] Server-owned weapon switching, magazine state and reserve-ammo reload transfer
 - [x] Weapon and ammunition loot pickups plus mobile inventory switching controls (source only)
 - [x] Eight fixed, collision-safe Trail Rover and Sand Buggy spawns with two seats each
-- [x] Server-authoritative enter/exit, driver-only steering/throttle, bounded vehicle speed, map/vehicle collision, occupant synchronization and disconnect/elimination seat cleanup (backend 109/109 tests passed)
+- [x] Server-authoritative enter/exit, driver-only steering/throttle, bounded vehicle speed, map/vehicle collision, occupant synchronization and disconnect/elimination seat cleanup (backend 111/111 tests passed)
 - [x] Original low-poly off-road vehicle models, driver/passenger labels and mobile enter/exit controls (Godot 4 headless import/startup passed)
 - [ ] Android vehicle handling/performance test, multiplayer passenger view validation, engine audio, suspension and wheel animation
 - [x] Weapon-specific attack poses and recoil, local pulse tracer, server-confirmed hit feedback and procedural placeholder sounds (source)
