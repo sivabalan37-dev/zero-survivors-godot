@@ -6,7 +6,9 @@ signal matchmaking_ticket_updated(ticket: Dictionary)
 signal match_instance_connecting
 signal match_instance_connected(details: Dictionary)
 signal match_instance_state_updated(state: Dictionary)
-signal match_instance_disconnected(code: int, reason: String)\nsignal character_action_updated(action: String, details: Dictionary)\nsignal match_scan_results(details: Dictionary)
+signal match_instance_disconnected(code: int, reason: String)
+signal character_action_updated(action: String, details: Dictionary)
+signal match_scan_results(details: Dictionary)
 signal request_failed(action: String, message: String)
 
 var base_url := ""
@@ -181,6 +183,12 @@ func _handle_match_socket_message(raw: String) -> void:
             match_instance_state_updated.emit(parsed)
         "player_update":
             match_instance_state_updated.emit(parsed)
+        "character_selected":
+            character_action_updated.emit("selected", parsed)
+        "skill_activated":
+            character_action_updated.emit("skill_activated", parsed)
+        "scan_results":
+            match_scan_results.emit(parsed)
         "error":
             request_failed.emit("match_connect", "The match server rejected a message: %s" % str(parsed.get("code", "UNKNOWN")))
 
