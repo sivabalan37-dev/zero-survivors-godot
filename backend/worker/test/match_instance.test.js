@@ -1094,7 +1094,7 @@ test("server vehicle movement stops before overlapping another vehicle", async (
     const firstStored = await storage.get("vehicle:" + first.vehicleId);
     const secondStored = await storage.get("vehicle:" + second.vehicleId);
     await storage.put("vehicle:" + first.vehicleId, {
-      ...firstStored, position: { x: safePoint.x, y: 1.0, z: safePoint.z }, rotationY: 0
+      ...firstStored, position: { x: safePoint.x, y: 1.0, z: safePoint.z }, rotationY: 0, speed: 10
     });
     await storage.put("vehicle:" + second.vehicleId, {
       ...secondStored, position: { x: safePoint.x, y: 1.0, z: safePoint.z - 3.5 }
@@ -1122,6 +1122,11 @@ test("server vehicle movement stops before overlapping another vehicle", async (
     const stopped = await storage.get("vehicle:" + first.vehicleId);
     assert.deepEqual(stopped.position, { x: safePoint.x, y: 1.0, z: safePoint.z });
     assert.equal(stopped.speed, 0);
+    assert.equal(stopped.health, 252);
+    assert.equal(stopped.destroyed, false);
+    const impactedSecond = await storage.get("vehicle:" + second.vehicleId);
+    assert.equal(impactedSecond.health, 276);
+    assert.equal(packets.some((packet) => packet.type === "vehicle_impact" && packet.damage === 48), true);
   } finally {
     Date.now = originalNow;
   }
@@ -1178,6 +1183,157 @@ test("positive vehicle steering input turns toward the right side", async () => 
   } finally {
     Date.now = originalNow;
   }
+});
+
+test("vehicle impacts apply server-calculated damage and destroyed vehicles stop accepting driving", async () => {
+  const { instance, storage, state } = makeInstance();
+  const originalNow = Date.now;
+  let now = 100_000;
+  Date.now = () => now;
+  try {
+    const vehicles = await instance.getVehicleSnapshot();
+    const first = vehicles[0];
+    const second = vehicles[1];
+    let safePoint = null;
+    for (let x = -75; x <= 75 && !safePoint; x += 5) {
+      for (let z = -75; z <= 75; z += 5) {
+        if (isWorldPositionSafe(x, z, 1.9) && isWorldPositionSafe(x, z - 3.5, 1.9)) {
+          safePoint = { x, z };
+          break;
+        }
+      }
+    }
+    assert.ok(safePoint);
+    const firstStored = await storage.get("vehicle:" + first.vehicleId);
+    const secondStored = await storage.get("vehicle:" + second.vehicleId);
+    await storage.put("vehicle:" + first.vehicleId, {
+      ...firstStored, position: { x: safePoint.x, y: 1.0, z: safePoint.z },
+      speed: 10, health: 25, destroyed: false
+    });
+    await storage.put("vehicle:" + second.vehicleId, {
+      ...secondStored, position: { x: safePoint.x, y: 1.0, z: safePoint.z - 3.5 }
+    });
+    storage.data.set("player:impact-driver", {
+      playerId: "impact-driver", playerRef: "P-IMPACT001",
+      connectionId: "impact-driver-connection",
+      position: { x: safePoint.x, y: 1.2, z: safePoint.z },
+      groundY: 1.2, rotationY: 0, health: 200, mp: 0,
+      eliminated: false, connected: true
+    });
+    const packets = [];
+    const socket = {
+      deserializeAttachment: () => ({ playerId: "impact-driver", connectionId: "impact-driver-connection" }),
+      send: (raw) => packets.push(JSON.parse(raw))
+    };
+    state.sockets.push(socket);
+    await instance.webSocketMessage(socket, JSON.stringify({
+      type: "vehicle_enter", vehicleId: first.vehicleId
+    }));
+    now += 100;
+    await instance.webSocketMessage(socket, JSON.stringify({
+      type: "vehicle_input", seq: 1, steer: 0, throttle: 1,
+      damage: 0, health: 300, impactDamage: 0
+    }));
+    const destroyed = await storage.get("vehicle:" + first.vehicleId);
+    assert.equal(destroyed.health, 0);
+    assert.equal(destroyed.destroyed, true);
+    assert.equal(destroyed.speed, 0);
+    assert.equal(packets.some((packet) => packet.type === "vehicle_impact" && packet.destroyed === true), true);
+    now += 100;
+    await instance.webSocketMessage(socket, JSON.stringify({
+      type: "vehicle_input", seq: 2, steer: 0, throttle: 1
+    }));
+    assert.equal(packets.at(-1).code, "VEHICLE_DESTROYED");
+    const entered = await instance.storage.get("player:impact-driver");
+    assert.equal(entered.vehicleId, first.vehicleId);
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
+test("vehicle repair consumes one repair kit and restores at most the server repair amount", async () => {
+  const { instance, storage, state } = makeInstance();
+  const originalNow = Date.now;
+  let now = 120_000;
+  Date.now = () => now;
+  try {
+    const vehicles = await instance.getVehicleSnapshot();
+    const vehicle = vehicles[0];
+    const storedVehicle = await storage.get("vehicle:" + vehicle.vehicleId);
+    await storage.put("vehicle:" + vehicle.vehicleId, {
+      ...storedVehicle, health: 100, destroyed: true, speed: 0
+    });
+    storage.data.set("player:repairer", {
+      playerId: "repairer", playerRef: "P-REPAIR001",
+      connectionId: "repairer-connection",
+      position: { x: vehicle.position.x, y: 1.2, z: vehicle.position.z },
+      groundY: 1.2, rotationY: 0, health: 200, mp: 0,
+      eliminated: false, connected: true, vehicleId: "", vehicleSeat: "",
+      inventory: { items: { vehicle_repair_kit: 2 } }
+    });
+    const packets = [];
+    const socket = {
+      deserializeAttachment: () => ({ playerId: "repairer", connectionId: "repairer-connection" }),
+      send: (raw) => packets.push(JSON.parse(raw))
+    };
+    state.sockets.push(socket);
+    await instance.webSocketMessage(socket, JSON.stringify({
+      type: "vehicle_repair", vehicleId: vehicle.vehicleId,
+      amount: 9999, health: 300
+    }));
+    const repaired = await storage.get("vehicle:" + vehicle.vehicleId);
+    const repairedPlayer = await storage.get("player:repairer");
+    assert.equal(repaired.health, 225);
+    assert.equal(repaired.destroyed, false);
+    assert.equal(repairedPlayer.inventory.items.vehicle_repair_kit, 1);
+    assert.equal(packets.some((packet) => packet.type === "vehicle_repaired" && packet.restored === 125), true);
+
+    await instance.webSocketMessage(socket, JSON.stringify({
+      type: "vehicle_repair", vehicleId: vehicle.vehicleId
+    }));
+    assert.equal(packets.at(-1).code, "REPAIR_COOLDOWN");
+
+    now += 2000;
+    await instance.webSocketMessage(socket, JSON.stringify({
+      type: "vehicle_repair", vehicleId: vehicle.vehicleId
+    }));
+    assert.equal((await storage.get("vehicle:" + vehicle.vehicleId)).health, 300);
+    assert.equal((await storage.get("player:repairer")).inventory.items.vehicle_repair_kit, undefined);
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
+test("vehicle repair rejects missing kits and players outside repair range", async () => {
+  const { instance, storage, state } = makeInstance();
+  const vehicles = await instance.getVehicleSnapshot();
+  const vehicle = vehicles[0];
+  const storedVehicle = await storage.get("vehicle:" + vehicle.vehicleId);
+  await storage.put("vehicle:" + vehicle.vehicleId, { ...storedVehicle, health: 100 });
+  storage.data.set("player:no-kit", {
+    playerId: "no-kit", connectionId: "no-kit-connection",
+    position: { x: vehicle.position.x, y: 1.2, z: vehicle.position.z },
+    health: 200, eliminated: false, connected: true, inventory: { items: {} }
+  });
+  storage.data.set("player:far-away", {
+    playerId: "far-away", connectionId: "far-away-connection",
+    position: { x: vehicle.position.x + 80, y: 1.2, z: vehicle.position.z },
+    health: 200, eliminated: false, connected: true, inventory: { items: { vehicle_repair_kit: 1 } }
+  });
+  const packets = new Map();
+  for (const id of ["no-kit", "far-away"]) {
+    const messages = [];
+    packets.set(id, messages);
+    const socket = {
+      deserializeAttachment: () => ({ playerId: id, connectionId: id + "-connection" }),
+      send: (raw) => messages.push(JSON.parse(raw))
+    };
+    state.sockets.push(socket);
+    await instance.webSocketMessage(socket, JSON.stringify({ type: "vehicle_repair", vehicleId: vehicle.vehicleId }));
+  }
+  assert.equal(packets.get("no-kit").at(-1).code, "NO_REPAIR_KIT");
+  assert.equal(packets.get("far-away").at(-1).code, "VEHICLE_TOO_FAR");
+  assert.equal((await storage.get("vehicle:" + vehicle.vehicleId)).health, 100);
 });
 
 test("server validates vehicle seats, driver controls, passenger sync and safe exit", async () => {
