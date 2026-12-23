@@ -63,3 +63,19 @@ The Worker and Godot source have not been runtime-tested in this phase. D1 schem
 10. Verify match assignment, player handoff, reconnect and gameplay simulation separately; the current "matched" status is only a stored grouping, not a running game.
 
 No live Phase 8 matchmaking deployment or real-account integration test has been performed. Duo/Squad party grouping, game-server allocation and authoritative gameplay remain unimplemented.
+
+
+## Phase 9 — Godot matchmaking screen validation
+
+1. Import the project in Godot 4.x and confirm `scripts/matchmaking_panel.gd` parses without script errors.
+2. Confirm the MATCH HUD button opens and closes the matchmaking overlay.
+3. Confirm Solo, Duo and Squad options and Asia, Europe and North America region options can be selected.
+4. Without a signed-in game session, confirm FIND MATCH is disabled and sign-in guidance is visible.
+5. Sign in through ACCOUNT; confirm the account panel and matchmaking panel share the same backend client and session.
+6. With Matchmaker Durable Object deployed, join a queue and confirm queue status and position appear.
+7. Confirm queue status refreshes automatically every five seconds while queued.
+8. Confirm CANCEL leaves the selected mode/region queue and stops polling.
+9. Confirm an assembled 50-player group is labelled as grouped only; do not show it as a playable match until a match server is allocated.
+10. Test portrait/landscape layout, touch targets and overlay input on target Android phones.
+
+The screen and client methods are source-only at this point. Matchmaking live deployment is still pending because the Worker needs its MATCHMAKERS Durable Object binding and migration. Godot import/runtime and Android touch tests have not been performed.
