@@ -138,7 +138,7 @@ function stepVehicleMotion(vehicle, steer, throttle, elapsedSeconds) {
   speed = Math.max(-VEHICLE_MAX_REVERSE_SPEED, Math.min(VEHICLE_MAX_FORWARD_SPEED, speed));
   if (Math.abs(speed) < 0.035) speed = 0;
   const steerScale = Math.min(1, Math.abs(speed) / 2.2);
-  let yaw = vehicle.rotationY + steer * VEHICLE_STEER_RATE * steerScale * (speed < 0 ? -1 : 1) * dt;
+  let yaw = vehicle.rotationY - steer * VEHICLE_STEER_RATE * steerScale * (speed < 0 ? -1 : 1) * dt;
   yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
   const distance = speed * dt;
   const deltaX = -Math.sin(yaw) * distance;
