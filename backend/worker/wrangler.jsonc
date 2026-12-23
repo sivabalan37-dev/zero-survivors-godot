@@ -1,0 +1,43 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "zero-survivors-api-v2",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-23",
+  "workers_dev": true,
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.1
+    }
+  },
+  "vars": {
+    "FIREBASE_API_KEY": "AIzaSyAPAXPxasxRi1BElbCC-Scox-x6hyS5P0k"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "zero-survivors-db",
+      "database_id": "e79fe213-b58d-4190-b8f6-1b80074ddf6a"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "MATCHMAKERS",
+        "class_name": "Matchmaker"
+      },
+      {
+        "name": "MATCH_ROOMS",
+        "class_name": "MatchRoom",
+        "script_name": "zero-survivors-api"
+      }
+    ]
+  },
+  "exports": {
+    "Matchmaker": {
+      "type": "durable-object",
+      "storage": "sqlite"
+    }
+  }
+}
