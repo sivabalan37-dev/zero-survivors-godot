@@ -28,6 +28,8 @@ var bot_count := 4
 var account_panel
 var backend_client: Node
 var matchmaking_panel
+var remote_players: Dictionary = {}
+var local_player_ref := ""
 
 func _ready() -> void:
     _build_world()
@@ -60,6 +62,11 @@ func _process(delta: float) -> void:
         if is_instance_valid(storm_visual):
             var scale_factor := match_rules.storm_radius / 95.0
             storm_visual.scale = Vector3(scale_factor, 1.0, scale_factor)
+
+    for remote in remote_players.values():
+        if is_instance_valid(remote):
+            var target: Vector3 = remote.get_meta("target_position", remote.position)
+            remote.position = remote.position.lerp(target, 1.0 - exp(-16.0 * delta))
 
 func _build_match_rules() -> void:
     match_rules = MATCH_RULES_SCRIPT.new()
@@ -121,6 +128,74 @@ func _build_backend_client() -> void:
     backend_client = BACKEND_SCRIPT.new()
     backend_client.name = "GameBackend"
     add_child(backend_client)
+    player.configure_multiplayer_backend(backend_client)
+    backend_client.match_instance_connected.connect(_on_match_instance_connected)
+    backend_client.match_instance_state_updated.connect(_on_match_instance_state_updated)
+    backend_client.match_instance_disconnected.connect(_on_match_instance_disconnected)
+
+func _on_match_instance_connected(details: Dictionary) -> void:
+    var local_info: Dictionary = details.get("player", {}) if details.get("player", {}) is Dictionary else {}
+    local_player_ref = str(local_info.get("playerRef", ""))
+    if not local_player_ref.is_empty():
+        player.enter_network_match(local_info)
+        _set_status("MATCH INSTANCE CONNECTED")
+
+func _on_match_instance_state_updated(snapshot: Dictionary) -> void:
+    var roster: Array = snapshot.get("players", []) if snapshot.get("players", []) is Array else []
+    var seen := {}
+    for entry in roster:
+        if not entry is Dictionary:
+            continue
+        var player_ref := str(entry.get("playerRef", ""))
+        if player_ref.is_empty():
+            continue
+        var position_data: Dictionary = entry.get("position", {}) if entry.get("position", {}) is Dictionary else {}
+        var target := Vector3(
+            float(position_data.get("x", 0.0)),
+            float(position_data.get("y", 1.2)),
+            float(position_data.get("z", 0.0))
+        )
+        var server_yaw := float(entry.get("rotationY", 0.0))
+        if player_ref == local_player_ref:
+            player.apply_authoritative_transform(target, server_yaw)
+            continue
+
+        seen[player_ref] = true
+        var remote: Node3D = remote_players.get(player_ref)
+        if not is_instance_valid(remote):
+            remote = _create_remote_player(player_ref, int(entry.get("teamIndex", 0)), target)
+            remote_players[player_ref] = remote
+        remote.set_meta("target_position", target)
+        remote.rotation.y = server_yaw
+        remote.visible = bool(entry.get("connected", false))
+
+    for player_ref in remote_players.keys():
+        if not seen.has(player_ref) and is_instance_valid(remote_players[player_ref]):
+            remote_players[player_ref].visible = false
+
+func _create_remote_player(player_ref: String, team_index: int, at: Vector3) -> Node3D:
+    var remote := Node3D.new()
+    remote.name = "Remote_" + player_ref
+    remote.position = at
+    remote.set_meta("target_position", at)
+
+    var body := MeshInstance3D.new()
+    var capsule := CapsuleMesh.new()
+    capsule.radius = 0.42
+    capsule.height = 1.8
+    body.mesh = capsule
+    body.position.y = 0.9
+
+    var material := StandardMaterial3D.new()
+    material.albedo_color = Color.from_hsv(float(posmod(team_index, 12)) / 12.0, 0.55, 0.95)
+    material.roughness = 0.8
+    body.material_override = material
+    remote.add_child(body)
+    add_child(remote)
+    return remote
+
+func _on_match_instance_disconnected(_code: int, _reason: String) -> void:
+    _set_status("MATCH CONNECTION LOST • RECONNECT TO RESUME")
 
 func _build_account_panel() -> void:
     account_panel = ACCOUNT_PANEL_SCRIPT.new()
