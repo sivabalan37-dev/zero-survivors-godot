@@ -25,6 +25,10 @@ var health_text: Label
 var shield_text: Label
 var spectator_button: Button
 var spectator_target_ref := ""
+var results_panel: PanelContainer
+var results_title: Label
+var results_subtitle: Label
+var results_list: VBoxContainer
 var mp_bar: ProgressBar
 var mp_text: Label
 var elapsed := 0.0
@@ -192,6 +196,7 @@ func _build_backend_client() -> void:
     player.configure_multiplayer_backend(backend_client)
     backend_client.match_instance_connected.connect(_on_match_instance_connected)
     backend_client.match_instance_state_updated.connect(_on_match_instance_state_updated)
+    backend_client.match_results_received.connect(_on_match_results_received)
     backend_client.match_instance_disconnected.connect(_on_match_instance_disconnected)
     backend_client.character_action_updated.connect(_on_character_action_updated)
     backend_client.match_scan_results.connect(_on_match_scan_results)
@@ -705,6 +710,7 @@ func _build_hud() -> void:
     spectator_button.visible = false
     spectator_button.pressed.connect(_cycle_spectator_target)
     hud_layer.add_child(spectator_button)
+    _build_results_panel()
 
     var hint := Label.new()
     hint.text = "RIGHT SIDE: DRAG TO LOOK"
@@ -916,6 +922,114 @@ func _reload_arc_tool() -> void:
     if is_instance_valid(backend_client) and backend_client.reload_online_arc_tool():
         pickup_notice.text = "ARC TOOL RELOADING…"
         notice_time = 2.0
+
+func _build_results_panel() -> void:
+    results_panel = PanelContainer.new()
+    results_panel.name = "MatchResultsPanel"
+    results_panel.anchor_left = 0.06
+    results_panel.anchor_right = 0.94
+    results_panel.anchor_top = 0.12
+    results_panel.anchor_bottom = 0.88
+    results_panel.visible = false
+    results_panel.z_index = 30
+    hud_layer.add_child(results_panel)
+
+    var layout := VBoxContainer.new()
+    layout.add_theme_constant_override("separation", 10)
+    results_panel.add_child(layout)
+
+    results_title = Label.new()
+    results_title.text = "ZERO SURVIVORS"
+    results_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    results_title.add_theme_font_size_override("font_size", 26)
+    layout.add_child(results_title)
+
+    results_subtitle = Label.new()
+    results_subtitle.text = "MATCH RESULTS"
+    results_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    results_subtitle.add_theme_font_size_override("font_size", 15)
+    layout.add_child(results_subtitle)
+
+    var divider := HSeparator.new()
+    layout.add_child(divider)
+
+    var header := Label.new()
+    header.text = "PLACE     PLAYER             KILLS    DAMAGE    TIME"
+    header.add_theme_font_size_override("font_size", 11)
+    layout.add_child(header)
+
+    var scroll := ScrollContainer.new()
+    scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    layout.add_child(scroll)
+
+    results_list = VBoxContainer.new()
+    results_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    scroll.add_child(results_list)
+
+    var close_button := Button.new()
+    close_button.text = "CLOSE RESULTS"
+    close_button.pressed.connect(func(): results_panel.visible = false)
+    layout.add_child(close_button)
+
+func _on_match_results_received(results: Dictionary) -> void:
+    if not is_instance_valid(results_panel):
+        return
+    for child in results_list.get_children():
+        child.queue_free()
+
+    var entries: Array = results.get("players", []) if results.get("players", []) is Array else []
+    var winner_ref := ""
+    var my_entry: Dictionary = {}
+    for entry_value in entries:
+        if not entry_value is Dictionary:
+            continue
+        var entry: Dictionary = entry_value
+        if bool(entry.get("winner", false)) and winner_ref.is_empty():
+            winner_ref = str(entry.get("playerRef", ""))
+        if str(entry.get("playerRef", "")) == local_player_ref:
+            my_entry = entry
+
+    if not my_entry.is_empty() and bool(my_entry.get("winner", false)):
+        results_title.text = "VICTORY • ZERO SURVIVOR"
+    elif not my_entry.is_empty():
+        results_title.text = "MATCH COMPLETE"
+    else:
+        results_title.text = "ZERO SURVIVORS • RESULTS"
+
+    results_subtitle.text = "%d PLAYERS  •  %d TEAMS" % [
+        int(results.get("playerCount", entries.size())),
+        int(results.get("teamCount", 0))
+    ]
+    if not my_entry.is_empty():
+        results_subtitle.text += "  •  YOUR PLACE #%d" % int(my_entry.get("placement", 0))
+
+    for entry_value in entries:
+        if not entry_value is Dictionary:
+            continue
+        var entry: Dictionary = entry_value
+        var place := int(entry.get("placement", 0))
+        var player_ref := str(entry.get("playerRef", "UNKNOWN"))
+        var survival := int(entry.get("survivalSeconds", 0))
+        var row := Label.new()
+        row.text = "#%02d   %-16s   %2d      %4.0f      %02d:%02d" % [
+            place,
+            player_ref,
+            int(entry.get("kills", 0)),
+            float(entry.get("damageDealt", 0.0)),
+            survival / 60,
+            survival % 60
+        ]
+        row.add_theme_font_size_override("font_size", 12)
+        if bool(entry.get("winner", false)):
+            row.text = "★ " + row.text
+        if player_ref == local_player_ref:
+            row.text = "▶ " + row.text
+        results_list.add_child(row)
+
+    results_panel.visible = true
+    if is_instance_valid(status_label):
+        status_label.text = "MATCH COMPLETE • RESULTS"
 
 func _cycle_spectator_target() -> void:
     var candidates: Array[String] = []
