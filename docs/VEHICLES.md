@@ -21,4 +21,4 @@ This is a first driving implementation, not a production vehicle physics stack. 
 
 ## Validation status
 
-Backend CI passed 110/110 tests for the seat, driving, safe-exit, elimination cleanup and vehicle-to-vehicle blocking paths. Godot 4 headless project import and scene startup passed for the vehicle visuals, mobile controls and minimap integration. Physical Android handling and performance tests, Cloudflare deployment and live multi-device passenger verification remain outstanding.
+Backend CI passed 111/111 tests for vehicle spawning, seat assignment, right-steering direction, driving authority, safe exits, elimination cleanup and vehicle-to-vehicle blocking. Godot 4 headless project import and scene startup passed for the vehicle visuals, mobile controls and minimap integration. Physical Android handling and performance tests, Cloudflare deployment and live multi-device passenger verification remain outstanding.
