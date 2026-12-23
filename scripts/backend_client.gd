@@ -8,6 +8,7 @@ signal match_instance_connected(details: Dictionary)
 signal match_instance_state_updated(state: Dictionary)
 signal match_results_received(results: Dictionary)
 signal storm_state_received(storm: Dictionary)
+signal airdrop_state_updated(airdrops: Array)
 signal squad_ping_received(ping: Dictionary)
 signal match_instance_disconnected(code: int, reason: String)
 signal character_action_updated(action: String, details: Dictionary)
@@ -262,6 +263,8 @@ func _handle_match_socket_message(raw: String) -> void:
             match_instance_info = parsed
             if parsed.get("storm", {}) is Dictionary:
                 storm_state_received.emit(parsed.get("storm", {}))
+            if parsed.get("airdrops", []) is Array:
+                airdrop_state_updated.emit(parsed.get("airdrops", []))
             if parsed.get("inventory", {}) is Dictionary:
                 inventory_updated.emit(parsed.get("inventory", {}))
             if parsed.get("loot", []) is Array or parsed.get("crates", []) is Array:
@@ -273,6 +276,8 @@ func _handle_match_socket_message(raw: String) -> void:
             match_results_received.emit(parsed.get("results", {}))
         "storm_state":
             storm_state_received.emit(parsed)
+            if parsed.get("airdrops", []) is Array:
+                airdrop_state_updated.emit(parsed.get("airdrops", []))
         "squad_ping":
             squad_ping_received.emit(parsed.get("ping", {}))
         "player_update":
