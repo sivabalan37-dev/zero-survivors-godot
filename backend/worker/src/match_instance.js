@@ -74,6 +74,97 @@ const AIRDROP_RELEASE_AFTER_MS = 6_000;
 const AIRDROP_LANDING_AFTER_MS = 18_000;
 const AIRDROP_ALTITUDE = 32;
 const AIRDROP_FLIGHT_HALF_LENGTH = 42;
+const MAX_VEHICLES = 8;
+const VEHICLE_INTERACT_RADIUS = 7.0;
+const VEHICLE_COLLISION_RADIUS = 1.9;
+const VEHICLE_MAX_FORWARD_SPEED = 12.0;
+const VEHICLE_MAX_REVERSE_SPEED = 4.5;
+const VEHICLE_ACCELERATION = 8.5;
+const VEHICLE_BRAKE_RATE = 15.0;
+const VEHICLE_STEER_RATE = 1.5;
+
+function buildVehicleSeeds() {
+  const candidates = [];
+  for (let x = -90; x <= 90; x += 15) {
+    for (let z = -90; z <= 90; z += 15) {
+      if (isWorldPositionSafe(x, z, VEHICLE_COLLISION_RADIUS)) candidates.push({ x, z });
+    }
+  }
+  const selected = [];
+  const target = Math.min(MAX_VEHICLES, candidates.length);
+  for (let slot = 0; slot < target; slot++) {
+    const centerIndex = Math.floor(slot * (candidates.length - 1) / Math.max(1, target - 1));
+    let chosen = null;
+    for (let offset = 0; offset < candidates.length; offset++) {
+      const candidate = candidates[(centerIndex + offset) % candidates.length];
+      if (selected.every((entry) => Math.hypot(entry.x - candidate.x, entry.z - candidate.z) >= 28)) {
+        chosen = candidate;
+        break;
+      }
+    }
+    if (chosen) selected.push(chosen);
+  }
+  return selected.map((position, index) => ({
+    vehicleId: (index % 2 === 0 ? "rover_" : "buggy_") + String(Math.floor(index / 2) + 1).padStart(2, "0"),
+    vehicleType: index % 2 === 0 ? "trail_rover" : "sand_buggy",
+    position: { x: position.x, y: 1.0, z: position.z },
+    rotationY: index % 4 * Math.PI / 2
+  }));
+}
+
+const VEHICLE_SEEDS = buildVehicleSeeds();
+
+function publicVehicle(vehicle) {
+  return {
+    vehicleId: vehicle.vehicleId,
+    vehicleType: vehicle.vehicleType,
+    position: vehicle.position,
+    rotationY: vehicle.rotationY,
+    speed: Number.isFinite(vehicle.speed) ? vehicle.speed : 0,
+    driverRef: vehicle.driverRef || "",
+    passengerRef: vehicle.passengerRef || "",
+    seatCount: 2
+  };
+}
+
+function stepVehicleMotion(vehicle, steer, throttle, elapsedSeconds) {
+  const dt = Math.max(0, Math.min(0.1, isFiniteNumber(elapsedSeconds) ? elapsedSeconds : 0));
+  let speed = isFiniteNumber(vehicle.speed) ? vehicle.speed : 0;
+  if (Math.abs(throttle) > 0.04) {
+    speed += throttle * VEHICLE_ACCELERATION * dt;
+  } else {
+    speed = Math.sign(speed) * Math.max(0, Math.abs(speed) - VEHICLE_BRAKE_RATE * dt);
+  }
+  speed = Math.max(-VEHICLE_MAX_REVERSE_SPEED, Math.min(VEHICLE_MAX_FORWARD_SPEED, speed));
+  if (Math.abs(speed) < 0.035) speed = 0;
+  const steerScale = Math.min(1, Math.abs(speed) / 2.2);
+  let yaw = vehicle.rotationY + steer * VEHICLE_STEER_RATE * steerScale * (speed < 0 ? -1 : 1) * dt;
+  yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
+  const distance = speed * dt;
+  const deltaX = -Math.sin(yaw) * distance;
+  const deltaZ = -Math.cos(yaw) * distance;
+  const steps = Math.max(1, Math.ceil(Math.hypot(deltaX, deltaZ) / 0.35));
+  let x = vehicle.position.x;
+  let z = vehicle.position.z;
+  let blocked = false;
+  for (let index = 0; index < steps; index++) {
+    const nextX = x + deltaX / steps;
+    const nextZ = z + deltaZ / steps;
+    if (!isWorldPositionSafe(nextX, nextZ, VEHICLE_COLLISION_RADIUS)) {
+      blocked = true;
+      speed = 0;
+      break;
+    }
+    x = nextX;
+    z = nextZ;
+  }
+  return {
+    position: { x, y: vehicle.position.y, z },
+    rotationY: yaw,
+    speed,
+    blocked
+  };
+}
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -208,6 +299,8 @@ function publicPlayer(player) {
     teamPosition: player.teamPosition,
     position: player.position,
     rotationY: player.rotationY,
+    vehicleId: player.vehicleId || "",
+    vehicleSeat: player.vehicleSeat || "",
     connected: player.connected,
     kills: Number.isSafeInteger(player.kills) ? player.kills : 0,
     damageDealt: Number.isFinite(player.damageDealt) ? Math.max(0, player.damageDealt) : 0,
@@ -385,6 +478,8 @@ export class MatchInstance {
         teamPosition: entry.team.teamPosition,
         spawnZoneId: entry.spawn.zoneId,
         position: initialPosition,
+        vehicleId: "",
+        vehicleSeat: "",
         health: existing?.health ?? MAX_HEALTH,
         mp: existing?.mp ?? 0,
         eliminated: existing?.eliminated ?? false,
