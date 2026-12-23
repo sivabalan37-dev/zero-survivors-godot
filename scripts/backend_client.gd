@@ -12,6 +12,7 @@ signal match_scan_results(details: Dictionary)
 signal loot_state_updated(state: Dictionary)
 signal inventory_updated(inventory: Dictionary)
 signal loot_claim_updated(details: Dictionary)
+signal item_use_updated(details: Dictionary)
 signal request_failed(action: String, message: String)
 
 var base_url := ""
@@ -129,6 +130,14 @@ func claim_online_loot(drop_id: String) -> bool:
         return true
     return false
 
+func use_online_item(item_id: String) -> bool:
+    if not is_match_connected() or item_id not in ["field_kit", "energy_cell"]:
+        return false
+    return match_socket.send_text(JSON.stringify({
+        "type": "use_item",
+        "itemId": item_id
+    })) == OK
+
 func equip_online_item(item_id: String) -> bool:
     if not is_match_connected() or item_id.is_empty():
         return false
@@ -225,6 +234,9 @@ func _handle_match_socket_message(raw: String) -> void:
             loot_claim_updated.emit({"ok": true, "dropId": str(parsed.get("dropId", "")), "itemId": str(parsed.get("itemId", "")), "amount": int(parsed.get("amount", 0))})
         "equipment_updated":
             inventory_updated.emit(parsed.get("inventory", {}))
+        "item_used":
+            inventory_updated.emit(parsed.get("inventory", {}))
+            item_use_updated.emit(parsed)
         "error":
             var code := str(parsed.get("code", "UNKNOWN"))
             if pending_loot_drop_id != "":
