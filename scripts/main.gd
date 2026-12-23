@@ -137,8 +137,7 @@ func _build_hud() -> void:
     hud_layer.add_child(hint)
 
 func _build_touch_controls() -> void:
-    var joystick := Control.new()
-    joystick.set_script(JOYSTICK_SCRIPT)
+    var joystick = JOYSTICK_SCRIPT.new()
     joystick.name = "VirtualJoystick"
     joystick.anchor_left = 0.0
     joystick.anchor_top = 1.0
