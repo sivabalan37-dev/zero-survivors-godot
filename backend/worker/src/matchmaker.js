@@ -122,6 +122,12 @@ function buildInstance(matchId, region, playerCount, now) {
 function makePlayerHandoff(instance, team, memberIndex, slot) {
   const [offsetX, offsetZ] = TEAM_SPAWN_OFFSETS[memberIndex] || [0, 0];
   return {
+    teamId: team.teamId,
+    teamIndex: team.teamIndex,
+    teamPosition: memberIndex + 1,
+    teamSize: team.teamSize,
+    teamCapacity: team.teamCapacity,
+    teamIsPartial: team.isPartial,
     instance: {
       instanceId: instance.instanceId,
       mapId: instance.mapId,
