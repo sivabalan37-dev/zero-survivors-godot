@@ -13,6 +13,7 @@ signal loot_state_updated(state: Dictionary)
 signal inventory_updated(inventory: Dictionary)
 signal loot_claim_updated(details: Dictionary)
 signal item_use_updated(details: Dictionary)
+signal combat_action_updated(details: Dictionary)
 signal request_failed(action: String, message: String)
 
 var base_url := ""
@@ -118,6 +119,19 @@ func activate_online_skill() -> bool:
     if not is_match_connected():
         return false
     return match_socket.send_text(JSON.stringify({"type": "skill_activate"})) == OK
+
+func fire_online_arc_tool(sequence: int) -> bool:
+    if not is_match_connected() or sequence < 1:
+        return false
+    return match_socket.send_text(JSON.stringify({
+        "type": "combat_fire",
+        "seq": sequence
+    })) == OK
+
+func reload_online_arc_tool() -> bool:
+    if not is_match_connected():
+        return false
+    return match_socket.send_text(JSON.stringify({"type": "combat_reload"})) == OK
 
 func claim_online_loot(drop_id: String) -> bool:
     if not is_match_connected() or pending_loot_drop_id != "" or not drop_id.begins_with("loot_"):
@@ -243,6 +257,8 @@ func _handle_match_socket_message(raw: String) -> void:
             character_action_updated.emit("skill_activated", parsed)
         "scan_results":
             match_scan_results.emit(parsed)
+        "combat_result", "combat_reloading":
+            combat_action_updated.emit(parsed)
         "loot_state":
             loot_state_updated.emit(parsed)
         "crate_claimed":
