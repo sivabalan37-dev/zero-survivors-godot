@@ -255,7 +255,7 @@ test("advances previous movement using server time and ignores client-supplied c
       playerId: "firebase-user-001",
       playerRef: "P-ABCDEFGH",
       connectionId: "connection-current",
-      position: { x: 1, y: 1.2, z: 2 },
+      position: { x: 10, y: 1.2, z: 2 },
       rotationY: 0,
       connected: true,
       teamIndex: 1,
@@ -287,7 +287,7 @@ test("advances previous movement using server time and ignores client-supplied c
     }));
 
     const player = await storage.get("player:firebase-user-001");
-    assert.ok(Math.abs(player.position.x - 1.275) < 1e-9);
+    assert.ok(Math.abs(player.position.x - 10.275) < 1e-9);
     assert.equal(player.position.y, 1.2);
     assert.equal(player.position.z, 2);
     assert.equal(player.rotationY, 0.5);
@@ -309,7 +309,7 @@ test("serializes concurrent duplicate input sequences in one storage transaction
       playerId: "firebase-user-001",
       playerRef: "P-ABCDEFGH",
       connectionId: "connection-current",
-      position: { x: 1, y: 1.2, z: 2 },
+      position: { x: 10, y: 1.2, z: 2 },
       rotationY: 0,
       connected: true,
       lastInputSeq: 0,
