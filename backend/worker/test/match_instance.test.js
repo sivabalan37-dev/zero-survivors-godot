@@ -4,6 +4,7 @@ import { MatchInstance, normalizeMovementInput, stepPlayerPosition, stepPlayerPh
 import { isWorldPositionBlocked, isWorldPositionSafe, isSafeTeamSpawnCenter } from "../src/world_collision.js";
 import { activateCharacterSkill, absorbShieldDamage } from "../src/character_skills.js";
 import { consumeInventoryItem, publicInventory, splitInventoryForLoot, transferInventoryContents } from "../src/game_items.js";
+import { ARC_TOOL, findArcToolTarget, normalizeCombatMessage } from "../src/combat_rules.js";
 
 class MemoryStorage {
   constructor() {
@@ -1280,4 +1281,88 @@ test("full item stacks leave cache contents untouched instead of overwriting inv
   assert.equal(packets.at(-1).code, "INVENTORY_FULL");
   assert.equal((await storage.get("loot-crate:" + crateId)).itemCount, 1);
   assert.equal((await storage.get("player:full-survivor")).inventory.items.barrier_pod, 1);
+});
+
+
+test("Arc Tool combat input is restricted to fire sequence or reload messages", () => {
+  assert.deepEqual(normalizeCombatMessage({ type: "combat_fire", seq: 1 }), { type: "combat_fire", seq: 1 });
+  assert.deepEqual(normalizeCombatMessage({ type: "combat_reload" }), { type: "combat_reload" });
+  assert.equal(normalizeCombatMessage({ type: "combat_fire", seq: -1 }), null);
+  assert.equal(normalizeCombatMessage({ type: "combat_fire", seq: 1, damage: 999 }), null);
+  assert.equal(ARC_TOOL.damage, 25);
+});
+
+test("Arc Tool target selection is server-positioned, forward-only and excludes teammates", () => {
+  const attacker = {
+    playerId: "attacker", teamId: "team-a",
+    position: { x: 0, y: 1.2, z: 0 }, rotationY: 0
+  };
+  const teammate = {
+    playerId: "friend", teamId: "team-a", connected: true, eliminated: false,
+    position: { x: 0, y: 1.2, z: -3 }
+  };
+  const behind = {
+    playerId: "behind", teamId: "team-b", connected: true, eliminated: false,
+    position: { x: 0, y: 1.2, z: 4 }
+  };
+  const enemy = {
+    playerId: "enemy", playerRef: "P-ENEMY01", teamId: "team-b", connected: true, eliminated: false,
+    position: { x: 0, y: 1.2, z: -8 }
+  };
+  assert.equal(findArcToolTarget(attacker, [teammate, behind, enemy]), enemy);
+});
+
+test("online Arc Tool consumes server-owned ammo and applies fixed damage to a valid enemy", async () => {
+  const { instance, storage, state } = makeInstance();
+  const attackerId = "combat-attacker";
+  const targetId = "combat-target";
+  storage.data.set("player:" + attackerId, {
+    playerId: attackerId, playerRef: "P-ATTACKER", teamId: "team-a",
+    connectionId: "attack-connection", connected: true, eliminated: false,
+    position: { x: 0, y: 1.2, z: 0 }, rotationY: 0,
+    health: 200, mp: 0, shield: 0, arcAmmo: 12, lastCombatAt: 0, lastCombatSeq: 0,
+    inventory: { items: { arc_tool: 1 }, equipped: { tool: "arc_tool", gadget: null }, armorLevel: 0 }
+  });
+  storage.data.set("player:" + targetId, {
+    playerId: targetId, playerRef: "P-TARGET01", teamId: "team-b",
+    connectionId: "target-connection", connected: true, eliminated: false,
+    position: { x: 0, y: 1.2, z: -8 }, rotationY: Math.PI,
+    health: 200, mp: 0, shield: 0,
+    inventory: { items: { arc_tool: 1 }, equipped: { tool: "arc_tool", gadget: null }, armorLevel: 0 }
+  });
+  const packets = [];
+  const socket = {
+    deserializeAttachment: () => ({ playerId: attackerId, connectionId: "attack-connection" }),
+    send: raw => packets.push(JSON.parse(raw))
+  };
+  state.sockets.push(socket);
+  await instance.webSocketMessage(socket, JSON.stringify({ type: "combat_fire", seq: 1, damage: 2000, targetId }));
+  const attacker = await storage.get("player:" + attackerId);
+  const target = await storage.get("player:" + targetId);
+  assert.equal(attacker.arcAmmo, 11);
+  assert.equal(target.health, 175);
+  assert.equal(packets.some(packet => packet.type === "combat_result" && packet.hit === true && packet.damage === 25), true);
+  await instance.webSocketMessage(socket, JSON.stringify({ type: "combat_fire", seq: 2 }));
+  assert.equal(packets.at(-1).code, "FIRE_RATE_LIMITED");
+});
+
+test("Arc Tool reload is server timed and cannot refill ammo instantly", async () => {
+  const { instance, storage, state } = makeInstance();
+  const playerId = "reload-player";
+  storage.data.set("player:" + playerId, {
+    playerId, playerRef: "P-RELOAD01", connectionId: "reload-connection",
+    connected: true, eliminated: false, arcAmmo: 3, arcReloadingUntil: 0,
+    inventory: { items: { arc_tool: 1 }, equipped: { tool: "arc_tool", gadget: null }, armorLevel: 0 }
+  });
+  const packets = [];
+  const socket = {
+    deserializeAttachment: () => ({ playerId, connectionId: "reload-connection" }),
+    send: raw => packets.push(JSON.parse(raw))
+  };
+  state.sockets.push(socket);
+  await instance.webSocketMessage(socket, JSON.stringify({ type: "combat_reload" }));
+  const player = await storage.get("player:" + playerId);
+  assert.equal(player.arcAmmo, 3);
+  assert.ok(player.arcReloadingUntil > Date.now());
+  assert.equal(packets.at(-1).type, "combat_reloading");
 });
