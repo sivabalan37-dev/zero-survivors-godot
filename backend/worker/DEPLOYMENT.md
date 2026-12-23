@@ -36,10 +36,11 @@ The first deployment that declares `Matchmaker` and `MatchInstance` as SQLite-ba
 ## Verify after deployment
 
 1. Request `GET https://zero-survivors-api-v2.kakarotserver.workers.dev/health`.
-2. Confirm `authentication` is `configured`, `database` is `bound`, and `matchRooms` is `bound`.
-3. Confirm the deployed Worker has the `MATCHMAKERS` binding.
+2. Confirm `authentication` is `configured`, `database` is `bound`, and both `MATCHMAKERS` and `MATCH_INSTANCES` are reported as bound.
+3. Confirm the deployed Worker has the `MATCHMAKERS` and `MATCH_INSTANCES` bindings, while the legacy `MATCH_ROOMS` binding still points to `zero-survivors-api`.
 4. Test authenticated matchmaking with separate test accounts. Never test by supplying a player ID in the client body; identity must come from the signed session.
-5. Confirm a 50-ticket group is only reported as assembled. It is not a playable match until a separate authoritative game server and room handoff exist.
+5. Verify that each player's one-time connection grant expires and is consumed once, then test WebSocket connect, horizontal movement, disconnect and reconnect.
+6. Treat the current room as a basic movement/collision prototype only. It is not a complete 50-player battle-royale simulation; load, cost and security testing are required before enabling real players.
 
 ## Safety and rollback notes
 
