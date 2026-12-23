@@ -64,6 +64,11 @@ function buildLootSeeds() {
 }
 
 const LOOT_SEEDS = buildLootSeeds();
+const AIRDROP_SCHEDULE = [
+  { id: "loot_90", atMs: 120_000, seedIndex: 3, itemId: "nova_repeater", amount: 1 },
+  { id: "loot_91", atMs: 300_000, seedIndex: 11, itemId: "pulse_carbine", amount: 1 },
+  { id: "loot_92", atMs: 450_000, seedIndex: 19, itemId: "barrier_pod", amount: 2 }
+];
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -615,8 +620,33 @@ export class MatchInstance {
         dropId: drop.dropId,
         itemId: drop.itemId,
         amount: drop.amount,
-        position: drop.position
+        position: drop.position,
+        ...(drop.airdrop === true ? { airdrop: true, spawnedAt: drop.spawnedAt } : {})
       }));
+  }
+
+  async spawnScheduledAirdrops(meta, now) {
+    if (!meta?.startedAt) return false;
+    const elapsed = Math.max(0, now - meta.startedAt);
+    let changed = false;
+    for (const schedule of AIRDROP_SCHEDULE) {
+      if (elapsed < schedule.atMs || await this.storage.get("loot:drop:" + schedule.id)) continue;
+      const seed = LOOT_SEEDS[schedule.seedIndex % LOOT_SEEDS.length];
+      if (!seed) continue;
+      await this.storage.put("loot:drop:" + schedule.id, {
+        dropId: schedule.id,
+        itemId: schedule.itemId,
+        amount: schedule.amount,
+        position: { x: seed.position.x, y: 0.25, z: seed.position.z },
+        claimed: false,
+        airdrop: true,
+        spawnedAt: now,
+        scheduledAt: meta.startedAt + schedule.atMs,
+        createdAt: now
+      });
+      changed = true;
+    }
+    return changed;
   }
 
   async getLootCrateSnapshot() {
@@ -1349,6 +1379,8 @@ export class MatchInstance {
     if (!meta?.startedAt || meta.matchResults || meta.runtimeStatus === "results") return;
 
     const now = Date.now();
+    const airdropsChanged = await this.spawnScheduledAirdrops(meta, now);
+    if (airdropsChanged) await this.broadcastLootSnapshot();
     const storm = getStormState(meta.startedAt, now);
     if (storm.matchComplete) {
       await this.finalizeMatchIfComplete(true);
