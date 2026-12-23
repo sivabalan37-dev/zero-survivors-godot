@@ -24,6 +24,10 @@
 - [x] Eighteen original low-poly procedural hero model palettes and basic walk-cycle source
 - [x] Dynamic hero portrait preview in the character selector (Godot source only)
 - [ ] Artist-authored hero models, richer animation sets, remote hero model replication and Godot/Android visual validation
+- [x] Cosmetic Arc Tool prop attached to original hero rigs
+- [x] Basic idle, walk, jump/fall and skill-action poses
+- [x] Remote player appearance uses server-selected original hero ID
+- [ ] Functional in-game equipment, server-synchronized action animation and full animation set
 - [x] Server-authoritative character selection, skill activation/cooldown validation, heal/MP updates and shield absorption (backend source/tests only)
 - [x] Server-authoritative speed, dash, jump, team aura, scan result and stealth-state effects (source/backend tests; multiplayer runtime pending)
 - [x] Connect Godot character selection and skill button to online server messages and responses (Godot source only)
