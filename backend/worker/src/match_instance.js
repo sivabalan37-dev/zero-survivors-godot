@@ -581,6 +581,14 @@ export class MatchInstance {
       ws.send(JSON.stringify({ type: "pong", serverTime: Date.now() }));
       return;
     }
+    if (payload?.type === "vehicle_enter" || payload?.type === "vehicle_exit") {
+      await this.handleVehicleAction(ws, attachment, payload);
+      return;
+    }
+    if (payload?.type === "vehicle_input") {
+      await this.handleVehicleInput(ws, attachment, payload);
+      return;
+    }
     if (payload?.type === "squad_ping") {
       await this.handleSquadPing(ws, attachment, payload);
       return;
@@ -706,6 +714,213 @@ export class MatchInstance {
     await this.broadcastPlayerUpdate(result.player);
   }
 
+
+  async getVehicleSnapshot() {
+    await this.storage.transaction(async (txn) => {
+      if (await txn.get("vehicles:seeded")) return;
+      const createdAt = Date.now();
+      for (const seed of VEHICLE_SEEDS) {
+        await txn.put("vehicle:" + seed.vehicleId, {
+          ...seed,
+          speed: 0,
+          driverId: "",
+          passengerId: "",
+          driverRef: "",
+          passengerRef: "",
+          lastInputAt: 0,
+          lastSimulatedAt: createdAt,
+          lastInputSeq: 0,
+          createdAt
+        });
+      }
+      await txn.put("vehicles:seeded", { createdAt, count: VEHICLE_SEEDS.length });
+    });
+    const stored = await this.storage.list({ prefix: "vehicle:", limit: MAX_VEHICLES });
+    return [...stored.values()]
+      .filter((vehicle) => vehicle && typeof vehicle.vehicleId === "string")
+      .sort((a, b) => a.vehicleId.localeCompare(b.vehicleId))
+      .map(publicVehicle);
+  }
+
+  async broadcastVehicleSnapshot() {
+    const packet = JSON.stringify({
+      type: "vehicle_state",
+      vehicles: await this.getVehicleSnapshot(),
+      serverTime: Date.now()
+    });
+    for (const socket of this.state.getWebSockets()) {
+      try { socket.send(packet); } catch {}
+    }
+  }
+
+  async handleVehicleAction(ws, attachment, payload) {
+    const action = payload.type === "vehicle_enter" ? "enter" : "exit";
+    if (action === "enter" && (typeof payload.vehicleId !== "string" || !/^((rover|buggy)_[0-9]{2})$/.test(payload.vehicleId))) {
+      ws.send(JSON.stringify({ type: "vehicle_action", action, ok: false, code: "INVALID_VEHICLE_ID" }));
+      return;
+    }
+    await this.getVehicleSnapshot();
+    const now = Date.now();
+    const result = await this.storage.transaction(async (txn) => {
+      const playerKey = "player:" + attachment.playerId;
+      const player = await txn.get(playerKey);
+      if (!player || !player.connected || player.connectionId !== attachment.connectionId) return { code: "PLAYER_NOT_ACTIVE" };
+      if (player.eliminated === true) return { code: "PLAYER_ELIMINATED" };
+
+      if (action === "enter") {
+        if (player.vehicleId) return { code: "ALREADY_IN_VEHICLE" };
+        const vehicleKey = "vehicle:" + payload.vehicleId;
+        const vehicle = await txn.get(vehicleKey);
+        if (!vehicle) return { code: "VEHICLE_NOT_FOUND" };
+        const distance = Math.hypot(player.position.x - vehicle.position.x, player.position.z - vehicle.position.z);
+        if (!Number.isFinite(distance) || distance > VEHICLE_INTERACT_RADIUS) return { code: "VEHICLE_TOO_FAR" };
+        const seat = !vehicle.driverId ? "driver" : (!vehicle.passengerId ? "passenger" : "");
+        if (!seat) return { code: "VEHICLE_FULL" };
+        const updatedVehicle = {
+          ...vehicle,
+          [seat === "driver" ? "driverId" : "passengerId"]: player.playerId,
+          [seat === "driver" ? "driverRef" : "passengerRef"]: player.playerRef,
+          lastInputAt: seat === "driver" ? 0 : vehicle.lastInputAt
+        };
+        const updatedPlayer = {
+          ...player,
+          vehicleId: vehicle.vehicleId,
+          vehicleSeat: seat,
+          position: { x: vehicle.position.x, y: player.groundY ?? 1.2, z: vehicle.position.z },
+          rotationY: vehicle.rotationY,
+          input: { moveX: 0, moveZ: 0, yaw: vehicle.rotationY, jump: false },
+          lastInputAt: now,
+          lastSimulatedAt: now
+        };
+        await txn.put(vehicleKey, updatedVehicle);
+        await txn.put(playerKey, updatedPlayer);
+        return { player: updatedPlayer, vehicle: updatedVehicle, seat };
+      }
+
+      if (!player.vehicleId) return { code: "NOT_IN_VEHICLE" };
+      const vehicleKey = "vehicle:" + player.vehicleId;
+      const vehicle = await txn.get(vehicleKey);
+      if (!vehicle) return { code: "VEHICLE_NOT_FOUND" };
+      if (Math.abs(Number(vehicle.speed) || 0) > 1.5) return { code: "VEHICLE_MOVING" };
+
+      const side = player.vehicleSeat === "driver" ? -1 : 1;
+      const yaw = Number.isFinite(vehicle.rotationY) ? vehicle.rotationY : 0;
+      const rightX = Math.cos(yaw);
+      const rightZ = -Math.sin(yaw);
+      const candidates = [
+        { x: vehicle.position.x + rightX * side * 2.8, z: vehicle.position.z + rightZ * side * 2.8 },
+        { x: vehicle.position.x - rightX * side * 2.8, z: vehicle.position.z - rightZ * side * 2.8 },
+        { x: vehicle.position.x - Math.sin(yaw) * 3.0, z: vehicle.position.z - Math.cos(yaw) * 3.0 },
+        { x: vehicle.position.x + Math.sin(yaw) * 3.0, z: vehicle.position.z + Math.cos(yaw) * 3.0 }
+      ];
+      const exitPoint = candidates.find((point) => isWorldPositionSafe(point.x, point.z, 0.8));
+      if (!exitPoint) return { code: "VEHICLE_EXIT_BLOCKED" };
+
+      const updatedVehicle = {
+        ...vehicle,
+        driverId: player.vehicleSeat === "driver" ? "" : vehicle.driverId,
+        driverRef: player.vehicleSeat === "driver" ? "" : vehicle.driverRef,
+        passengerId: player.vehicleSeat === "passenger" ? "" : vehicle.passengerId,
+        passengerRef: player.vehicleSeat === "passenger" ? "" : vehicle.passengerRef,
+        speed: player.vehicleSeat === "driver" ? 0 : vehicle.speed,
+        lastInputAt: player.vehicleSeat === "driver" ? 0 : vehicle.lastInputAt
+      };
+      const updatedPlayer = {
+        ...player,
+        vehicleId: "",
+        vehicleSeat: "",
+        position: { x: exitPoint.x, y: player.groundY ?? 1.2, z: exitPoint.z },
+        rotationY: yaw,
+        input: { moveX: 0, moveZ: 0, yaw, jump: false },
+        lastInputAt: now,
+        lastSimulatedAt: now
+      };
+      await txn.put(vehicleKey, updatedVehicle);
+      await txn.put(playerKey, updatedPlayer);
+      return { player: updatedPlayer, vehicle: updatedVehicle, seat: "on_foot" };
+    });
+
+    if (!result.player) {
+      ws.send(JSON.stringify({ type: "vehicle_action", action, ok: false, code: result.code }));
+      return;
+    }
+    ws.send(JSON.stringify({
+      type: "vehicle_action",
+      action,
+      ok: true,
+      seat: result.seat,
+      vehicle: publicVehicle(result.vehicle),
+      player: publicPlayer(result.player)
+    }));
+    await this.broadcastPlayerUpdate(result.player);
+    await this.broadcastVehicleSnapshot();
+  }
+
+  async handleVehicleInput(ws, attachment, payload) {
+    if (!Number.isSafeInteger(payload.seq) || payload.seq < 1
+      || !isFiniteNumber(payload.steer) || Math.abs(payload.steer) > 1
+      || !isFiniteNumber(payload.throttle) || Math.abs(payload.throttle) > 1) {
+      ws.send(JSON.stringify({ type: "error", code: "INVALID_VEHICLE_INPUT" }));
+      return;
+    }
+    const now = Date.now();
+    const result = await this.storage.transaction(async (txn) => {
+      const playerKey = "player:" + attachment.playerId;
+      const player = await txn.get(playerKey);
+      if (!player || !player.connected || player.connectionId !== attachment.connectionId) return { code: "PLAYER_NOT_ACTIVE" };
+      if (player.eliminated === true) return { code: "PLAYER_ELIMINATED" };
+      if (player.vehicleSeat !== "driver" || !player.vehicleId) return { code: "DRIVER_SEAT_REQUIRED" };
+      if (payload.seq <= (player.lastVehicleInputSeq || 0)) return { code: "STALE_VEHICLE_INPUT" };
+      if (Number.isFinite(player.lastVehicleMessageAt) && now - player.lastVehicleMessageAt < MIN_INPUT_INTERVAL_MS) {
+        return { code: "RATE_LIMITED" };
+      }
+      const vehicleKey = "vehicle:" + player.vehicleId;
+      const vehicle = await txn.get(vehicleKey);
+      if (!vehicle || vehicle.driverId !== player.playerId) return { code: "DRIVER_SEAT_REQUIRED" };
+      const previousTime = Number.isFinite(vehicle.lastSimulatedAt) ? vehicle.lastSimulatedAt : now;
+      const elapsed = Math.min(0.1, Math.max(0, (now - previousTime) / 1000));
+      const motion = stepVehicleMotion(vehicle, payload.steer, payload.throttle, elapsed);
+      const updatedVehicle = {
+        ...vehicle,
+        position: motion.position,
+        rotationY: motion.rotationY,
+        speed: motion.speed,
+        lastInputAt: now,
+        lastSimulatedAt: now,
+        lastInputSeq: payload.seq
+      };
+      await txn.put(vehicleKey, updatedVehicle);
+      const updatedPlayers = [];
+      for (const occupantId of [updatedVehicle.driverId, updatedVehicle.passengerId]) {
+        if (!occupantId) continue;
+        const occupantKey = "player:" + occupantId;
+        const occupant = await txn.get(occupantKey);
+        if (!occupant || occupant.vehicleId !== updatedVehicle.vehicleId) continue;
+        const updatedOccupant = {
+          ...occupant,
+          position: { x: motion.position.x, y: occupant.groundY ?? 1.2, z: motion.position.z },
+          rotationY: motion.rotationY,
+          lastSeenAt: now,
+          lastSimulatedAt: now
+        };
+        await txn.put(occupantKey, updatedOccupant);
+        updatedPlayers.push(updatedOccupant);
+      }
+      const updatedDriver = updatedPlayers.find((entry) => entry.playerId === player.playerId);
+      if (updatedDriver) {
+        updatedDriver.lastVehicleInputSeq = payload.seq;
+        updatedDriver.lastVehicleMessageAt = now;
+        await txn.put(playerKey, updatedDriver);
+      }
+      return { vehicle: updatedVehicle, players: updatedPlayers, blocked: motion.blocked };
+    });
+    if (!result.vehicle) {
+      ws.send(JSON.stringify({ type: "error", code: result.code }));
+      return;
+    }
+    for (const occupant of result.players) await this.broadcastPlayerUpdate(occupant);
+    await this.broadcastVehicleSnapshot();
+  }
 
   async getLootSnapshot() {
     await this.storage.transaction(async (txn) => {
