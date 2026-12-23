@@ -733,7 +733,7 @@ func _server_item_name(item_id: String) -> String:
         "nova_repeater": return "Nova Repeater"
         "pulse_cell": return "Pulse Cell"
         "nova_charge": return "Nova Charge"
-        "barrier_pod": return "Barrier Pod"
+        "barrier_pod": return "Energy Wall"
         "field_kit": return "Field Kit"
         "armor_plate": return "Armor Plate"
         "energy_cell": return "Energy Cell"
