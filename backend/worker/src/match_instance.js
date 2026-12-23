@@ -883,6 +883,16 @@ export class MatchInstance {
       const previousTime = Number.isFinite(vehicle.lastSimulatedAt) ? vehicle.lastSimulatedAt : now;
       const elapsed = Math.min(0.1, Math.max(0, (now - previousTime) / 1000));
       const motion = stepVehicleMotion(vehicle, payload.steer, payload.throttle, elapsed);
+      const fleet = await txn.list({ prefix: "vehicle:", limit: MAX_VEHICLES });
+      for (const other of fleet.values()) {
+        if (!other || other.vehicleId === vehicle.vehicleId || !other.position) continue;
+        if (Math.hypot(motion.position.x - other.position.x, motion.position.z - other.position.z) < 4.4) {
+          motion.position = { ...vehicle.position };
+          motion.speed = 0;
+          motion.blocked = true;
+          break;
+        }
+      }
       const updatedVehicle = {
         ...vehicle,
         position: motion.position,
