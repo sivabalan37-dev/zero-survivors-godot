@@ -84,3 +84,29 @@ test("rejects malformed queue requests", async () => {
   const response = await send(matchmaker, "/queue", "POST", { playerId: "x", mode: "ranked", region: "mars" });
   assert.equal(response.status, 400);
 });
+
+test("expires abandoned queue tickets after the queue TTL", async () => {
+  const { matchmaker, storage } = makeMatchmaker();
+  const queuedAt = Date.now() - 31 * 60 * 1000;
+  const ticket = {
+    ticketId: "ticket-old",
+    playerId: "player-old",
+    mode: "solo",
+    region: "asia",
+    status: "queued",
+    queuedAt,
+    matchId: null,
+    playersPerMatch: 50
+  };
+  storage.data.set("ticket:player-old", ticket);
+  storage.data.set(`waiting:${String(queuedAt).padStart(13, "0")}:player-old`, {
+    playerId: "player-old",
+    ticketKey: "ticket:player-old",
+    queuedAt
+  });
+
+  const response = await send(matchmaker, "/status?playerId=player-old", "GET");
+  const payload = await response.json();
+  assert.equal(payload.ticket.status, "expired");
+  assert.equal((await storage.list({ prefix: "waiting:" })).size, 0);
+});
