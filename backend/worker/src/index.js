@@ -303,14 +303,11 @@ export default {
         }
         if (!env.MATCH_ROOMS) throw new ApiError("ROOM_SERVICE_UNAVAILABLE", "Room service is not configured.", 503);
 
-        const session = await requireSession(request, env);
-        const headers = new Headers(request.headers);
-        headers.set("x-player-uid", session.sub);
-        // The client cannot choose this header: the Worker overwrites it after
-        // validating the signed game session.
-        const authenticatedRequest = new Request(request, { headers });
+        // Validate before forwarding. Keep the original WebSocket Request intact:
+        // cloning an Upgrade request with new headers is not portable.
+        await requireSession(request, env);
         const room = env.MATCH_ROOMS.getByName(roomMatch[1]);
-        return room.fetch(authenticatedRequest);
+        return room.fetch(request);
       }
 
       if (url.pathname.startsWith("/v1/")) {
