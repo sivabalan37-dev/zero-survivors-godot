@@ -38,6 +38,10 @@ var storm_radius := 95.0
 var storm_visual: MeshInstance3D
 var minimap
 var storm_warning: Label
+var ping_compass: Label
+var ping_category_button: Button
+var ping_category_index := 0
+var active_squad_ping: Dictionary = {}
 var player_outside_storm := false
 var server_storm_state: Dictionary = {}
 var server_storm_received_at_ms := 0
@@ -100,6 +104,17 @@ func _process(delta: float) -> void:
     var online_match := is_instance_valid(player) and player.network_mode_enabled
     if is_instance_valid(match_rules) and not online_match:
         match_rules.advance(delta)
+    if is_instance_valid(ping_compass) and not active_squad_ping.is_empty() and is_instance_valid(player):
+        var expires := int(active_squad_ping.get("expiresAt", 0))
+        if expires <= int(Time.get_unix_time_from_system() * 1000.0):
+            active_squad_ping.clear()
+            ping_compass.text = ""
+        else:
+            var dx := float(active_squad_ping.get("x", 0.0)) - player.global_position.x
+            var dz := float(active_squad_ping.get("z", 0.0)) - player.global_position.z
+            var angle := wrapf(rad_to_deg(atan2(dx, dz)) - rad_to_deg(player.rotation.y), -180.0, 180.0)
+            var direction := "N" if absf(angle) < 22.5 else ("E" if angle > 157.5 or angle < -157.5 else ("R" if angle > 0.0 else "L"))
+            ping_compass.text = "SQUAD PING  •  %s  •  %.0f m" % [direction, Vector2(dx,dz).length()]
     if character_notice_time > 0.0:
         character_notice_time -= delta
         if character_notice_time <= 0.0 and is_instance_valid(character_skill_status):
@@ -813,6 +828,33 @@ func _build_hud() -> void:
     hud_layer.add_child(minimap)
     minimap.ping_requested.connect(_on_minimap_ping_requested)
 
+    ping_category_button = Button.new()
+    ping_category_button.text = "PING: LOCATION"
+    ping_category_button.anchor_left = 1.0
+    ping_category_button.anchor_right = 1.0
+    ping_category_button.anchor_top = 0.0
+    ping_category_button.anchor_bottom = 0.0
+    ping_category_button.offset_left = -166
+    ping_category_button.offset_right = -8
+    ping_category_button.offset_top = 306
+    ping_category_button.offset_bottom = 342
+    ping_category_button.z_index = 9
+    ping_category_button.pressed.connect(_cycle_ping_category)
+    hud_layer.add_child(ping_category_button)
+
+    ping_compass = Label.new()
+    ping_compass.anchor_left = 0.5
+    ping_compass.anchor_right = 0.5
+    ping_compass.anchor_top = 0.0
+    ping_compass.anchor_bottom = 0.0
+    ping_compass.offset_left = -130
+    ping_compass.offset_right = 130
+    ping_compass.offset_top = 52
+    ping_compass.offset_bottom = 78
+    ping_compass.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    ping_compass.z_index = 9
+    hud_layer.add_child(ping_compass)
+
     storm_warning = Label.new()
     storm_warning.name = "StormWarning"
     storm_warning.text = "⚠ OUTSIDE SAFE ZONE • RETURN NOW"
@@ -1095,12 +1137,18 @@ func _build_results_panel() -> void:
     close_button.pressed.connect(func(): results_panel.visible = false)
     layout.add_child(close_button)
 
+func _cycle_ping_category() -> void:
+    ping_category_index = (ping_category_index + 1) % 3
+    var names := ["LOCATION", "DANGER", "LOOT"]
+    ping_category_button.text = "PING: %s" % names[ping_category_index]
+
 func _on_minimap_ping_requested(world_position: Vector2) -> void:
     if not is_instance_valid(backend_client) or not backend_client.is_match_connected():
         pickup_notice.text = "SQUAD PINGS REQUIRE AN ONLINE MATCH"
         notice_time = 2.5
         return
-    if not backend_client.send_squad_ping(world_position):
+    var types := ["location", "danger", "loot"]
+    if not backend_client.send_squad_ping(world_position, types[ping_category_index]):
         pickup_notice.text = "PING COULD NOT BE SENT"
         notice_time = 2.5
 
@@ -1108,8 +1156,10 @@ func _on_squad_ping_received(ping: Dictionary) -> void:
     if not is_instance_valid(minimap) or ping.is_empty():
         return
     minimap.call("add_squad_ping", ping)
+    active_squad_ping = ping.duplicate(true)
     if str(ping.get("playerRef", "")) != local_player_ref:
-        pickup_notice.text = "SQUAD PING • MARKED LOCATION"
+        var kind := str(ping.get("pingType", "location")).to_upper()
+        pickup_notice.text = "SQUAD %s PING • MARKED LOCATION" % kind
         notice_time = 2.5
 
 func _on_storm_state_received(storm: Dictionary) -> void:
