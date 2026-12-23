@@ -50,9 +50,14 @@ test("queues players and assembles a match at exactly 50 players", async () => {
   ));
   const payloads = await Promise.all(responses.map((response) => response.json()));
   assert.equal(payloads.every((item) => item.ok), true);
-  const matched = payloads.filter((item) => item.ticket.status === "matched");
-  assert.equal(matched.length, 50);
-  assert.equal(new Set(matched.map((item) => item.ticket.matchId)).size, 1);
+  // The first 49 join responses correctly reflect their state at join time.
+  // Read every ticket after player 50 triggers the group assembly.
+  const statuses = await Promise.all(Array.from({ length: 50 }, (_, i) =>
+    send(matchmaker, "/status?playerId=player-" + i, "GET")
+  ));
+  const tickets = await Promise.all(statuses.map(async (response) => (await response.json()).ticket));
+  assert.equal(tickets.every((ticket) => ticket.status === "matched"), true);
+  assert.equal(new Set(tickets.map((ticket) => ticket.matchId)).size, 1);
   const matches = await storage.list({ prefix: "match:" });
   assert.equal(matches.size, 1);
   assert.equal([...matches.values()][0].playerCount, 50);
