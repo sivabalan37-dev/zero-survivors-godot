@@ -25,7 +25,8 @@ ZERO SURVIVORS is intended for Google Play distribution. This checklist is a rel
 ## High refresh rate and performance
 - The settings menu offers 30, 45, 60, 90, 120, 144, 165, 180, 240 FPS and Uncapped.
 - An FPS cap is only a requested engine limit. Actual presentation is limited by display refresh rate, device performance, thermal state, Android scheduling and the renderer.
-- [ ] Add/verify Android display refresh-rate capability detection before claiming support for a given refresh tier.
+- [x] Read the current display refresh rate through Godot DisplayServer and cap a selected FPS target to the reported refresh rate when available (source-level; device validation pending).
+- [ ] Verify Android display mode selection / high-refresh opt-in behavior on real devices; this game currently reads the active refresh rate but does not force the phone into a higher system refresh mode.
 - [ ] Profile frame pacing, thermals, memory and battery on real devices at each supported tier.
 - [ ] Keep a stable adaptive fallback for devices that cannot sustain a selected target.
 
