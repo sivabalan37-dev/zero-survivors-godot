@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Matchmaker } from "../src/matchmaker.js";
-import { isSafeTeamSpawnCenter } from "../src/world_collision.js";
+import { isSafeTeamSpawnCenter, isWorldPositionBlocked } from "../src/world_collision.js";
 
 class MemoryStorage {
   constructor() {
