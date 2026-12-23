@@ -1,6 +1,6 @@
-# MP — Momentum Points
+# MP Energy Reserve
 
-MP is ZERO SURVIVORS' own energy reserve. The HUD shows it separately from health.
+MP is ZERO SURVIVORS' own energy reserve; the in-game resource is labelled simply “MP”. The HUD shows it separately from health.
 
 ## Current prototype rules
 
