@@ -38,6 +38,8 @@ var active_action := ""
 var accent_material: StandardMaterial3D
 var trim_material: StandardMaterial3D
 var dark_material: StandardMaterial3D
+var weapon_recoil := 0.0
+var active_weapon_id := "arc_tool"
 
 func _ready() -> void:
     base_y = position.y
@@ -74,6 +76,7 @@ func build(character_id: String) -> void:
 
 func set_equipment(equipment: Dictionary) -> void:
     current_equipment = equipment.duplicate(true)
+    active_weapon_id = str(current_equipment.get("tool", current_equipment.get("equippedWeapon", active_weapon_id)))
     var gadget_id := str(current_equipment.get("gadget", ""))
     if gadget_id == "barrier_pod":
         if is_instance_valid(gadget_root):
@@ -123,14 +126,29 @@ func animate(delta: float, horizontal_speed: float, vertical_speed: float = 0.0,
         elif animation_state == "skill":
             swing = 0.0
         animated_limbs[index].rotation.x = swing
+    weapon_recoil = move_toward(weapon_recoil, 0.0, delta * 5.5)
     if is_instance_valid(right_arm_pivot):
-        right_arm_pivot.rotation.x = -0.38 if animation_state in ["idle", "skill"] else animated_limbs[1].rotation.x
+        var aim_pose := -0.58 if animation_state in ["idle", "skill", "attack"] else animated_limbs[1].rotation.x
+        right_arm_pivot.rotation.x = aim_pose
         right_arm_pivot.rotation.z = -0.12
+    if is_instance_valid(weapon_root):
+        weapon_root.position = Vector3(0.10, -0.24 + weapon_recoil * 0.025, -0.22 + weapon_recoil * 0.12)
+        weapon_root.rotation.x = -weapon_recoil * (0.55 if active_weapon_id == "nova_repeater" else 0.28)
 
 func play_action(action_name: String, duration: float = 0.35) -> void:
     active_action = action_name
     animation_state = action_name
     action_pose_time = maxf(0.0, duration)
+
+func play_weapon_action(weapon_id: String) -> void:
+    active_weapon_id = weapon_id if weapon_id in ["arc_tool", "pulse_carbine", "nova_repeater"] else "arc_tool"
+    weapon_recoil = 1.0 if active_weapon_id == "nova_repeater" else (0.72 if active_weapon_id == "pulse_carbine" else 0.48)
+    play_action("attack", 0.22 if active_weapon_id == "pulse_carbine" else 0.32)
+
+func get_muzzle_position() -> Vector3:
+    if is_instance_valid(weapon_root):
+        return weapon_root.global_position + (-global_transform.basis.z * 0.34)
+    return global_position + Vector3.UP * 1.2 + (-global_transform.basis.z * 0.5)
 
 func _build_energy_tool(primary: Material) -> void:
     weapon_root = Node3D.new()
