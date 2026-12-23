@@ -137,6 +137,10 @@ func play_visual_action(action_name: String, duration: float = 0.35) -> void:
     if is_instance_valid(hero_visual):
         hero_visual.play_action(action_name, duration)
 
+func play_weapon_visual_action(weapon_id: String) -> void:
+    if is_instance_valid(hero_visual):
+        hero_visual.play_weapon_action(weapon_id)
+
 func set_selected_character(character: Dictionary) -> void:
     selected_character = character.duplicate(true)
     if is_instance_valid(hero_visual):
