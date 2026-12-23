@@ -1048,6 +1048,110 @@ test("scheduled airdrops become claimable only after parachutes reach safe landi
   assert.ok(await storage.get("loot:drop:loot_90"));
 });
 
+test("vehicle spawns are seeded once at separated collision-safe island locations", async () => {
+  const { instance, storage } = makeInstance();
+  const vehicles = await instance.getVehicleSnapshot();
+  assert.equal(vehicles.length, 8);
+  assert.equal((await instance.getVehicleSnapshot()).length, 8);
+  assert.ok(await storage.get("vehicles:seeded"));
+  for (const vehicle of vehicles) {
+    assert.equal(isWorldPositionSafe(vehicle.position.x, vehicle.position.z, 1.9), true);
+    assert.equal(vehicle.seatCount, 2);
+    assert.equal(vehicle.speed, 0);
+    assert.equal(vehicle.driverRef, "");
+    assert.equal(vehicle.passengerRef, "");
+  }
+  for (let index = 0; index < vehicles.length; index++) {
+    for (let other = index + 1; other < vehicles.length; other++) {
+      const a = vehicles[index].position;
+      const b = vehicles[other].position;
+      assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= 28);
+    }
+  }
+});
+
+test("server validates vehicle seats, driver controls, passenger sync and safe exit", async () => {
+  const { instance, storage, state } = makeInstance();
+  const originalNow = Date.now;
+  let now = 50_000;
+  Date.now = () => now;
+  try {
+    const vehicles = await instance.getVehicleSnapshot();
+    const vehicle = vehicles[0];
+    let safePoint = null;
+    for (let x = -75; x <= 75 && !safePoint; x += 5) {
+      for (let z = -75; z <= 75; z += 5) {
+        if (isWorldPositionSafe(x, z, 1.9)
+          && isWorldPositionSafe(x, z - 0.2, 1.9)
+          && isWorldPositionSafe(x - 2.8, z, 0.8)
+          && isWorldPositionSafe(x + 2.8, z, 0.8)) {
+          safePoint = { x, z };
+          break;
+        }
+      }
+    }
+    assert.ok(safePoint, "tests require an open vehicle bay");
+    const storedVehicle = await storage.get("vehicle:" + vehicle.vehicleId);
+    await storage.put("vehicle:" + vehicle.vehicleId, {
+      ...storedVehicle,
+      position: { x: safePoint.x, y: 1.0, z: safePoint.z },
+      rotationY: 0
+    });
+
+    const messages = new Map();
+    const sockets = {};
+    for (const [id, playerRef] of [["driver", "P-DRIVER01"], ["passenger", "P-PASSENGER"], ["third", "P-THIRD0001"]]) {
+      storage.data.set("player:" + id, {
+        playerId: id, playerRef, connectionId: id + "-connection",
+        position: { x: safePoint.x, y: 1.2, z: safePoint.z },
+        groundY: 1.2, rotationY: 0, health: 200, mp: 0,
+        eliminated: false, connected: true, vehicleId: "", vehicleSeat: ""
+      });
+      messages.set(id, []);
+      sockets[id] = {
+        deserializeAttachment: () => ({ playerId: id, connectionId: id + "-connection" }),
+        send: (raw) => messages.get(id).push(JSON.parse(raw))
+      };
+      state.sockets.push(sockets[id]);
+    }
+
+    await instance.webSocketMessage(sockets.driver, JSON.stringify({ type: "vehicle_enter", vehicleId: vehicle.vehicleId }));
+    assert.equal((await storage.get("player:driver")).vehicleSeat, "driver");
+    await instance.webSocketMessage(sockets.passenger, JSON.stringify({ type: "vehicle_enter", vehicleId: vehicle.vehicleId }));
+    assert.equal((await storage.get("player:passenger")).vehicleSeat, "passenger");
+    await instance.webSocketMessage(sockets.third, JSON.stringify({ type: "vehicle_enter", vehicleId: vehicle.vehicleId }));
+    assert.equal(messages.get("third").at(-1).code, "VEHICLE_FULL");
+
+    now += 100;
+    await instance.webSocketMessage(sockets.driver, JSON.stringify({
+      type: "vehicle_input", seq: 1, steer: 0, throttle: 1,
+      x: 99999, z: 99999, damage: 99999
+    }));
+    const movedVehicle = await storage.get("vehicle:" + vehicle.vehicleId);
+    const movedDriver = await storage.get("player:driver");
+    const movedPassenger = await storage.get("player:passenger");
+    assert.ok(movedVehicle.position.z < safePoint.z);
+    assert.ok(Math.abs(movedDriver.position.z - movedVehicle.position.z) < 1e-9);
+    assert.ok(Math.abs(movedPassenger.position.z - movedVehicle.position.z) < 1e-9);
+    assert.equal(movedVehicle.speed <= 12.0, true);
+    await instance.webSocketMessage(sockets.passenger, JSON.stringify({ type: "vehicle_input", seq: 1, steer: 1, throttle: 1 }));
+    assert.equal(messages.get("passenger").at(-1).code, "DRIVER_SEAT_REQUIRED");
+
+    now += 100;
+    await instance.webSocketMessage(sockets.driver, JSON.stringify({ type: "vehicle_exit" }));
+    const exited = await storage.get("player:driver");
+    const parkedVehicle = await storage.get("vehicle:" + vehicle.vehicleId);
+    assert.equal(exited.vehicleId, "");
+    assert.equal(exited.vehicleSeat, "");
+    assert.equal(parkedVehicle.driverId, "");
+    assert.equal(parkedVehicle.speed, 0);
+    assert.equal(isWorldPositionSafe(exited.position.x, exited.position.z, 0.8), true);
+    assert.equal(parkedVehicle.passengerId, "passenger");
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
 test("loot claim checks range, stores inventory on server and broadcasts consumed drop", async () => {
   const { instance, storage, state } = makeInstance();
   const drops = await instance.getLootSnapshot();
