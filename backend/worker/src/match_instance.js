@@ -1,4 +1,5 @@
 import { WORLD_LIMIT, PLAYER_COLLISION_RADIUS, isWorldPositionBlocked, isWorldPositionSafe } from "./world_collision.js";
+import { CHARACTER_SKILLS, activateCharacterSkill, absorbShieldDamage } from "./character_skills.js";
 
 const MAX_PLAYERS = 50;
 const GRANT_TTL_MAX_MS = 2 * 60 * 1000;
@@ -149,7 +150,11 @@ function publicPlayer(player) {
     mp: Number.isFinite(player.mp) ? player.mp : 0,
     maxMp: MAX_MP,
     eliminated: player.eliminated === true,
-    lootCrate: player.lootCrate || null
+    lootCrate: player.lootCrate || null,
+    characterId: player.characterId || "kael_vanguard",
+    shield: Number.isFinite(player.shield) ? player.shield : 0,
+    skillCooldownUntil: player.skillCooldownUntil || 0,
+    skillActive: player.activeSkill && player.activeSkill.expiresAt > Date.now() ? player.activeSkill : null
   };
 }
 
@@ -385,6 +390,11 @@ export class MatchInstance {
       return;
     }
 
+    if (payload?.type === "character_select" || payload?.type === "skill_activate") {
+      await this.handleCharacterMessage(ws, attachment, payload);
+      return;
+    }
+
     const input = normalizeMovementInput(payload);
     if (!input) {
       ws.send(JSON.stringify({ type: "error", code: "INVALID_INPUT" }));
@@ -456,6 +466,42 @@ export class MatchInstance {
   }
 
 
+  async handleCharacterMessage(ws, attachment, payload) {
+    const now = Date.now();
+    const result = await this.storage.transaction(async (txn) => {
+      const key = "player:" + attachment.playerId;
+      const player = await txn.get(key);
+      if (!player || !player.connected || player.connectionId !== attachment.connectionId) return { code: "PLAYER_NOT_ACTIVE" };
+      if (player.eliminated === true) return { code: "PLAYER_ELIMINATED" };
+      if (payload.type === "character_select") {
+        if (typeof payload.characterId !== "string" || !Object.hasOwn(CHARACTER_SKILLS, payload.characterId)) {
+          return { code: "INVALID_CHARACTER" };
+        }
+        const updated = { ...player, characterId: payload.characterId, activeSkill: null };
+        await txn.put(key, updated);
+        return { code: "OK", player: updated, selected: true };
+      }
+      if (payload.type === "skill_activate") {
+        const activated = activateCharacterSkill(player, now);
+        if (!activated.ok) return { code: activated.code, retryAt: activated.retryAt };
+        await txn.put(key, activated.player);
+        return { code: "OK", player: activated.player, skill: activated.skill };
+      }
+      return { code: "INVALID_ACTION" };
+    });
+    if (result.code !== "OK") {
+      ws.send(JSON.stringify({ type: "error", code: result.code, retryAt: result.retryAt || null }));
+      return;
+    }
+    ws.send(JSON.stringify({
+      type: result.selected ? "character_selected" : "skill_activated",
+      characterId: result.player.characterId,
+      skill: result.skill || null,
+      player: publicPlayer(result.player)
+    }));
+    await this.broadcastPlayerUpdate(result.player);
+  }
+
   // Trusted server-side gameplay systems only. This method is deliberately
   // not exposed as an HTTP route or accepted as a WebSocket client message.
   // Future server-validated hazards/interactions must call this method after
@@ -480,7 +526,8 @@ export class MatchInstance {
       const healthBefore = Number.isFinite(player.health)
         ? Math.max(0, Math.min(MAX_HEALTH, player.health))
         : MAX_HEALTH;
-      const healthAfter = Math.max(0, healthBefore - amount);
+      const shieldResult = absorbShieldDamage(player, amount);
+      const healthAfter = Math.max(0, healthBefore - shieldResult.remainingDamage);
       const eliminated = healthAfter <= 0;
       const now = Date.now();
       const lootCrate = eliminated ? {
@@ -507,7 +554,7 @@ export class MatchInstance {
         createdAt: now
       });
       if (lootCrate) await txn.put("loot-crate:" + targetPlayerId, lootCrate);
-      return { code: "OK", player: updated, damageApplied: healthBefore - healthAfter };
+      return { code: "OK", player: updated, damageApplied: healthBefore - healthAfter, shieldAbsorbed: shieldResult.absorbed };
     });
 
     if (result.code !== "OK") return { ok: false, code: result.code };
