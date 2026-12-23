@@ -30,3 +30,20 @@ The phase schedule is a prototype timing model, not yet tuned from live-match pl
 8. Test invalid credentials, offline mode, duplicate email, short password and network timeout.
 9. Google sign-in is not considered complete until a native Google Identity plugin supplies a verified ID token and the Firebase exchange succeeds.
 10. Test username collision handling only after the trusted username-claim endpoint exists.
+
+
+## Phase 7 — Cloudflare identity and session foundation
+1. Run backend source checks in backend/worker: npm test and npm run check.
+2. Apply backend/worker/schema.sql to the existing zero-survivors-db D1 database once.
+3. Deploy only the separate zero-survivors-api-v2 Worker after configuring SESSION_SIGNING_SECRET; do not overwrite zero-survivors-api.
+4. Confirm GET /health reports Firebase verification, D1 and MatchRoom bindings configured.
+5. Sign in with a real ZERO SURVIVORS Firebase account and request POST /v1/sessions; confirm a 15-minute session is returned.
+6. Confirm a missing/invalid Firebase ID token is rejected with HTTP 401.
+7. Call GET /v1/me with a valid session and confirm the UID is derived from the signed token.
+8. Claim a username and confirm a second Firebase UID cannot claim the same name, including casing variations.
+9. Confirm invalid, reserved and malformed usernames are rejected.
+10. Confirm the room WebSocket endpoint rejects missing/expired session tokens before forwarding to MatchRoom.
+11. Set the HTTPS API URL in Godot Project Settings (zero_survivors/api_base_url) and test the account panel on Android.
+12. Record Godot version, phone model, request results and logs. Do not mark production multiplayer complete until authoritative simulation and load/security tests pass.
+
+The Worker and Godot source have not been runtime-tested in this phase. D1 schema application and Cloudflare deployment are intentionally still pending.
