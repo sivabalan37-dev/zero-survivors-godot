@@ -22,7 +22,9 @@
 - [x] 200 MP reserve, trusted server-side MP awards and gradual MP-to-HP conversion (source/backend tests only)
 - [x] Original 18-hero roster, character selector and local training skill prototypes (Godot source only)
 - [x] Server-authoritative character selection, skill activation/cooldown validation, heal/MP updates and shield absorption (backend source/tests only)
-- [ ] Apply authoritative speed/jump/dash/stealth/scan/team effects, connect character UI to server and balance skills
+- [x] Server-authoritative speed, dash, jump, team aura, scan result and stealth-state effects (source/backend tests; multiplayer runtime pending)
+- [x] Connect Godot character selection and skill button to online server messages and responses (Godot source only)
+- [ ] Balance skills, add scan radar UI and validate full skill flow with multiple live clients
 - [ ] Armor absorption, server-authoritative inventory contents, real damage sources and item-use actions
 - [ ] Loot tables, item dropping and backpack capacity
 - [ ] Match state machine and bot navigation
