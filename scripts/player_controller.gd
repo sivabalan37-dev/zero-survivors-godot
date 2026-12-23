@@ -18,6 +18,7 @@ var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var multiplayer_backend: Node
 var network_mode_enabled := false
 var network_send_elapsed := 0.0
+var network_jump_pending := false
 var has_server_position := false
 var server_target_position := Vector3.ZERO
 var server_target_yaw := 0.0
@@ -121,10 +122,13 @@ func _network_physics(delta: float) -> void:
         input_dir = touch_move
     var move_basis := Basis(Vector3.UP, yaw)
     var direction := (move_basis * Vector3(input_dir.x, 0, input_dir.y)).normalized()
+    if Input.is_action_just_pressed("jump"):
+        network_jump_pending = true
     network_send_elapsed += delta
     if network_send_elapsed >= 0.05:
         network_send_elapsed = 0.0
-        multiplayer_backend.send_movement_input(Vector2(direction.x, direction.z), yaw)
+        multiplayer_backend.send_movement_input(Vector2(direction.x, direction.z), yaw, network_jump_pending)
+        network_jump_pending = false
 
 func set_touch_move(value: Vector2) -> void:
     touch_move = value.limit_length(1.0)
