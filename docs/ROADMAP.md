@@ -18,7 +18,8 @@
 - [ ] Godot import/runtime validation for Phases 1–5
 - [ ] Touch testing and profiling on target Android devices
 - [ ] Enterable buildings, doors and interior navigation
-- [ ] Health, armor absorption and item-use actions
+- [x] Server-owned health state, idempotent trusted damage events, elimination and crate placeholder (source/backend tests only)
+- [ ] Armor absorption, server-authoritative inventory contents, real damage sources and item-use actions
 - [ ] Loot tables, item dropping and backpack capacity
 - [ ] Match state machine and bot navigation
 - [x] Firebase email/password REST client and profile panel source
