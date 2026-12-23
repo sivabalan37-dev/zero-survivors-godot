@@ -10,7 +10,11 @@ const ITEM_DATA := {
     "field_kit": {"name":"Field Kit","category":"healing","max_stack":5},
     "armor_plate": {"name":"Armor Plate","category":"armor","max_stack":3},
     "barrier_pod": {"name":"Barrier Pod","category":"utility","max_stack":3},
-    "viper_rifle": {"name":"Viper Rifle","category":"weapon","max_stack":1}
+    "viper_rifle": {"name":"Viper Rifle","category":"weapon","max_stack":1},
+    "pulse_carbine": {"name":"Pulse Carbine","category":"weapon","max_stack":1},
+    "nova_repeater": {"name":"Nova Repeater","category":"weapon","max_stack":1},
+    "pulse_cell": {"name":"Pulse Cell","category":"ammo","max_stack":120},
+    "nova_charge": {"name":"Nova Charge","category":"ammo","max_stack":90}
 }
 
 var stacks: Dictionary = {}
