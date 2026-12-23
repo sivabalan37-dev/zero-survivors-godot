@@ -11,10 +11,11 @@ export const ARC_TOOL = Object.freeze({
 export function normalizeCombatMessage(payload) {
   if (!payload || typeof payload !== "object") return null;
   if (payload.type === "combat_fire") {
+    if (Object.keys(payload).some((key) => !["type", "seq"].includes(key))) return null;
     if (!Number.isSafeInteger(payload.seq) || payload.seq < 1) return null;
     return { type: "combat_fire", seq: payload.seq };
   }
-  if (payload.type === "combat_reload") return { type: "combat_reload" };
+  if (payload.type === "combat_reload" && Object.keys(payload).length === 1) return { type: "combat_reload" };
   return null;
 }
 
