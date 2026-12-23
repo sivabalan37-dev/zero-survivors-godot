@@ -197,6 +197,7 @@ func _build_backend_client() -> void:
     backend_client.loot_claim_updated.connect(_on_loot_claim_updated)
     backend_client.item_use_updated.connect(_on_item_use_updated)
     backend_client.combat_action_updated.connect(_on_combat_action_updated)
+    backend_client.combat_event_received.connect(_on_combat_event_received)
     backend_client.request_failed.connect(_on_backend_request_failed)
 
 func _on_match_instance_connected(details: Dictionary) -> void:
@@ -883,10 +884,46 @@ func _reload_arc_tool() -> void:
         pickup_notice.text = "ARC TOOL RELOADING…"
         notice_time = 2.0
 
+func _on_combat_event_received(details: Dictionary) -> void:
+    var event_type := str(details.get("event", ""))
+    var shooter_ref := str(details.get("shooterRef", ""))
+    var weapon_id := str(details.get("weaponId", "arc_tool"))
+    var shooter: Node3D = remote_players.get(shooter_ref)
+    var shooter_visual: ZeroSurvivorsHeroVisual = shooter.get_meta("hero_visual") if is_instance_valid(shooter) else null
+    if event_type == "shot":
+        if shooter_ref != local_player_ref and is_instance_valid(shooter_visual):
+            shooter_visual.play_weapon_action(weapon_id)
+            var origin_data: Dictionary = details.get("origin", {}) if details.get("origin", {}) is Dictionary else {}
+            var direction_data: Dictionary = details.get("direction", {}) if details.get("direction", {}) is Dictionary else {}
+            var origin := Vector3(float(origin_data.get("x", 0.0)), float(origin_data.get("y", 1.2)), float(origin_data.get("z", 0.0)))
+            var direction := Vector3(float(direction_data.get("x", 0.0)), float(direction_data.get("y", 0.0)), float(direction_data.get("z", -1.0)))
+            combat_feedback.play_shot(origin, direction, weapon_id)
+        var target_ref := str(details.get("targetRef", ""))
+        if bool(details.get("hit", false)) and not target_ref.is_empty():
+            if target_ref == local_player_ref:
+                if is_instance_valid(player.hero_visual):
+                    player.hero_visual.play_hit_reaction()
+            else:
+                var target: Node3D = remote_players.get(target_ref)
+                if is_instance_valid(target):
+                    var target_visual: ZeroSurvivorsHeroVisual = target.get_meta("hero_visual")
+                    if is_instance_valid(target_visual):
+                        target_visual.play_hit_reaction()
+            var hit_data: Dictionary = details.get("hitPosition", {}) if details.get("hitPosition", {}) is Dictionary else {}
+            if not hit_data.is_empty():
+                combat_feedback.play_confirmed_hit(Vector3(float(hit_data.get("x", 0.0)), float(hit_data.get("y", 1.0)), float(hit_data.get("z", 0.0))))
+    elif event_type == "reload" and shooter_ref != local_player_ref and is_instance_valid(shooter_visual):
+        var remaining := maxf(0.35, (float(details.get("reloadUntil", 0)) - float(details.get("serverTime", Time.get_ticks_msec()))) / 1000.0)
+        shooter_visual.play_reload_action(weapon_id, remaining)
+
 func _on_combat_action_updated(details: Dictionary) -> void:
     var action_type := str(details.get("type", ""))
     if action_type == "combat_reloading":
-        pickup_notice.text = "%s RELOADING…" % _server_item_name(str(details.get("weaponId", "arc_tool"))).to_upper()
+        var reload_weapon := str(details.get("weaponId", "arc_tool"))
+        pickup_notice.text = "%s RELOADING…" % _server_item_name(reload_weapon).to_upper()
+        if is_instance_valid(player.hero_visual):
+            var reload_seconds := 1.5 if reload_weapon == "arc_tool" else (1.9 if reload_weapon == "pulse_carbine" else 2.2)
+            player.hero_visual.play_reload_action(reload_weapon, reload_seconds)
     else:
         var weapon_id := str(details.get("weaponId", "arc_tool"))
         var ammo := int(details.get("ammo", 0))
