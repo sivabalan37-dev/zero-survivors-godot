@@ -15,3 +15,11 @@
 - Sounds are generated procedurally and are placeholders, not final authored sound design.
 - No physical projectile simulation, camera recoil, spread, attachment animation, reload animation or hit reaction animation is included.
 - Godot CI import/startup checks do not replace visual inspection or Android device testing.
+
+## Synchronized multiplayer feedback
+- The match instance broadcasts server-generated shot and reload events to connected players in that instance.
+- Shot events include the server-owned shooter reference, weapon ID, muzzle-origin estimate, facing direction and (when confirmed) target reference/impact position.
+- Remote clients render the firing pulse and reload pose; the target client plays a brief hit reaction when its player reference is the confirmed target.
+- The firing client still uses its immediate local firing prediction and ignores its own echoed shot event to avoid duplicate tracers.
+- Event data is visual feedback only. Clients cannot submit these events, select targets or set damage.
+- These are event-driven visual effects, not a continuous projectile simulation. Network latency and interpolation may make effects appear slightly after the actual server action.
