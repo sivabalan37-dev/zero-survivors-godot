@@ -303,10 +303,6 @@ export class MatchInstance {
       ws.send(JSON.stringify({ type: "error", code: "INVALID_INPUT" }));
       return;
     }
-    if (input.seq <= attachment.lastInputSeq) {
-      ws.send(JSON.stringify({ type: "error", code: "STALE_INPUT" }));
-      return;
-    }
     const now = Date.now();
     const result = await this.storage.transaction(async (txn) => {
       const playerKey = "player:" + attachment.playerId;
