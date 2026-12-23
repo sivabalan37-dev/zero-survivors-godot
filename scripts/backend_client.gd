@@ -6,6 +6,7 @@ signal matchmaking_ticket_updated(ticket: Dictionary)
 signal match_instance_connecting
 signal match_instance_connected(details: Dictionary)
 signal match_instance_state_updated(state: Dictionary)
+signal match_results_received(results: Dictionary)
 signal match_instance_disconnected(code: int, reason: String)
 signal character_action_updated(action: String, details: Dictionary)
 signal match_scan_results(details: Dictionary)
@@ -250,6 +251,8 @@ func _handle_match_socket_message(raw: String) -> void:
             match_instance_connected.emit(parsed)
         "state":
             match_instance_state_updated.emit(parsed)
+        "match_results":
+            match_results_received.emit(parsed.get("results", {}))
         "player_update":
             match_instance_state_updated.emit(parsed)
         "character_selected":
