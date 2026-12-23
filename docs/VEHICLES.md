@@ -18,6 +18,14 @@ The server publishes vehicle snapshots and synchronized occupant positions. The 
 
 Each vehicle has a procedural positional engine loop that starts while at least one seat is occupied and stops when the vehicle is empty or destroyed. Audio pitch and volume respond to server-reported speed. Wheel rigs rotate from vehicle speed, front wheels visibly steer from the server-reported steering input, and the body uses a subtle speed-dependent suspension/bounce animation. These are lightweight visual/audio effects, not physical spring or tire simulation.
 
+## Lights and horn
+
+The driver can toggle server-owned headlights. Headlight state is included in vehicle snapshots, and Godot renders two low-cost SpotLight3D beams with shadows disabled. Brake lamps illuminate when a moving vehicle is coasting/braking, and reverse lamps illuminate while reverse throttle is active. The horn is available to either occupant; the MatchInstance checks seat occupancy and applies a 1.2-second per-player cooldown before broadcasting the horn event. The client plays a short positional procedural horn tone.
+
+## Match day/night
+
+A lightweight 10-minute lighting cycle follows the match clock: daylight fades toward a darker midpoint and returns toward dawn by match end. The DirectionalLight3D has shadows disabled, and ambient environment energy is adjusted smoothly to keep the scene readable on low-end mobile devices. The cycle is presentation-only and does not change gameplay visibility, AI, or server hit validation.
+
 ## Damage and repair
 
 Each vehicle starts with 300 server-owned health. Damage comes only from server-detected collisions: impact damage scales from the vehicle's previous server speed, is capped at 75 per collision event, and a vehicle-to-vehicle impact also applies half that amount to the other vehicle. Clients cannot send health, damage or impact coordinates. A vehicle at zero health is destroyed and cannot be driven or entered, but occupants can exit once it has stopped.
