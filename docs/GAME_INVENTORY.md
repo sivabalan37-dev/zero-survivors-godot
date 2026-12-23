@@ -36,8 +36,8 @@ Inventory supports 12 distinct item stacks. The client cannot choose quantities,
 
 - Damage is processed by the server in this order: shield absorption, armor reduction, then HP loss.
 - Each carried Armor Plate contributes 10% damage reduction after shields, with a 30% maximum at three plates. This is a game-balance value, not a real-world protection model.
-- When a player is eliminated, all transferable inventory stacks move into a server-owned elimination cache. The starter Arc Tool remains with the eliminated player as a cosmetic starter item.
-- Cache contents are stored privately. Other clients receive only the cache ID, position and remaining item count.
+- When a player is eliminated, all transferable inventory stacks move into a server-owned elimination cache. The starter Arc Tool remains with the eliminated player as a cosmetic starter item. An empty cache is still shown when the player had no transferable items.
+- Cache contents are stored privately. Other clients receive only the cache ID, position and remaining item count. Empty caches are visual-only and cannot be claimed.
 - A living, connected survivor can claim a nearby cache within 4.5 world units. The server transfers only the amounts that fit the survivor's item stack limits and 12-stack inventory capacity.
 - If only part of the cache fits, the remainder stays in the cache for another survivor. Empty caches are deleted.
 - The cache transfer and inventory update happen inside one storage transaction, preventing duplicate claims.
