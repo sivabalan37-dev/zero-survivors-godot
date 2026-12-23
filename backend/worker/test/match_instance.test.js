@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { MatchInstance, normalizeMovementInput, stepPlayerPosition, stepPlayerPhysics, convertMPToHealth } from "../src/match_instance.js";
 import { isWorldPositionBlocked, isWorldPositionSafe, isSafeTeamSpawnCenter } from "../src/world_collision.js";
+import { activateCharacterSkill, absorbShieldDamage } from "../src/character_skills.js";
 
 class MemoryStorage {
   constructor() {
@@ -714,4 +715,64 @@ test("the 200 HP pool requires two bounded 100 point damage events to eliminate"
   assert.equal(second.player.health, 0);
   assert.equal(second.player.eliminated, true);
   assert.equal((await storage.get("player:full-health")).health, 0);
+});
+
+
+test("server skill activation validates character, applies healing and enforces cooldown", () => {
+  const player = { characterId: "mira_tide", health: 150, mp: 10, eliminated: false };
+  const first = activateCharacterSkill(player, 10_000);
+  assert.equal(first.ok, true);
+  assert.equal(first.player.health, 180);
+  assert.equal(first.player.skillCooldownUntil, 58_000);
+  assert.deepEqual(activateCharacterSkill(first.player, 20_000), {
+    ok: false, code: "SKILL_ON_COOLDOWN", retryAt: 58_000
+  });
+  assert.deepEqual(activateCharacterSkill({ ...player, characterId: "not_a_hero" }, 10_000), {
+    ok: false, code: "CHARACTER_NOT_SELECTED"
+  });
+});
+
+test("server shield absorbs damage before health and cannot become negative", () => {
+  assert.deepEqual(absorbShieldDamage({ shield: 35 }, 20), {
+    shield: 15, remainingDamage: 0, absorbed: 20
+  });
+  assert.deepEqual(absorbShieldDamage({ shield: 10 }, 25), {
+    shield: 0, remainingDamage: 15, absorbed: 10
+  });
+});
+
+test("online WebSocket character selection and skill activation are server validated", async () => {
+  const { instance, storage, state } = makeInstance();
+  storage.data.set("player:skill-player", {
+    playerId: "skill-player",
+    playerRef: "P-SKILL001",
+    connectionId: "skill-connection",
+    position: { x: 8, y: 1.2, z: 12 },
+    health: 150,
+    mp: 0,
+    shield: 0,
+    characterId: "kael_vanguard",
+    eliminated: false,
+    connected: true
+  });
+  const messages = [];
+  const socket = {
+    deserializeAttachment: () => ({ playerId: "skill-player", connectionId: "skill-connection" }),
+    send: (raw) => messages.push(JSON.parse(raw))
+  };
+  state.sockets.push(socket);
+
+  await instance.webSocketMessage(socket, JSON.stringify({
+    type: "character_select", characterId: "mira_tide"
+  }));
+  assert.equal((await storage.get("player:skill-player")).characterId, "mira_tide");
+  await instance.webSocketMessage(socket, JSON.stringify({ type: "skill_activate" }));
+  const player = await storage.get("player:skill-player");
+  assert.equal(player.health, 180);
+  assert.ok(player.skillCooldownUntil > Date.now());
+  assert.equal(messages.some((packet) => packet.type === "skill_activated"), true);
+
+  await instance.webSocketMessage(socket, JSON.stringify({ type: "skill_activate" }));
+  assert.equal(messages.some((packet) => packet.code === "SKILL_ON_COOLDOWN"), true);
+  assert.equal((await storage.get("player:skill-player")).health, 180);
 });
