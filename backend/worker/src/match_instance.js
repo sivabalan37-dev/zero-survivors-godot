@@ -236,7 +236,10 @@ export class MatchInstance {
       ticketId: reservation.player.ticketId,
       connectionId: reservation.player.connectionId,
       lastInputSeq: 0,
-      lastMessageAt: 0
+      lastMessageAt: 0,
+      lastInputAt: Date.now(),
+      lastSimulatedAt: Date.now(),
+      input: { moveX: 0, moveZ: 0, yaw: reservation.player.rotationY }
     });
 
     server.send(JSON.stringify({
@@ -248,6 +251,8 @@ export class MatchInstance {
       player: publicPlayer(reservation.player)
     }));
     await this.broadcastSnapshot(reservation.meta.matchId);
+    const nextAlarm = await this.storage.getAlarm();
+    if (nextAlarm === null) await this.storage.setAlarm(Date.now() + 50);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -286,25 +291,62 @@ export class MatchInstance {
     }
     const now = Date.now();
     if (attachment.lastMessageAt > 0 && now - attachment.lastMessageAt < MIN_INPUT_INTERVAL_MS) return;
-
-    const playerKey = "player:" + attachment.playerId;
-    const player = await this.storage.get(playerKey);
+    const player = await this.storage.get("player:" + attachment.playerId);
     if (!player || !player.connected || player.connectionId !== attachment.connectionId) return;
-    const elapsed = attachment.lastMessageAt > 0
-      ? Math.min(0.1, Math.max(0, (now - attachment.lastMessageAt) / 1000))
-      : 0;
-    const position = stepPlayerPosition(player.position, input, elapsed);
-    const updated = {
-      ...player,
-      position,
-      rotationY: input.yaw,
-      lastSeenAt: now
-    };
-    await this.storage.put(playerKey, updated);
+
+    // Store only bounded input. The next server alarm advances position using
+    // server time; client coordinates and client delta values are never read.
     attachment.lastInputSeq = input.seq;
     attachment.lastMessageAt = now;
+    attachment.lastInputAt = now;
+    attachment.input = {
+      moveX: input.moveX,
+      moveZ: input.moveZ,
+      yaw: input.yaw
+    };
     ws.serializeAttachment(attachment);
-    await this.broadcastSnapshot((await this.storage.get("meta"))?.matchId || "");
+  }
+
+  async alarm() {
+    const sockets = this.state.getWebSockets();
+    if (sockets.length === 0) {
+      await this.storage.deleteAlarm();
+      return;
+    }
+
+    const now = Date.now();
+    for (const ws of sockets) {
+      const attachment = ws.deserializeAttachment();
+      if (!attachment?.playerId || !attachment.connectionId) continue;
+      const playerKey = "player:" + attachment.playerId;
+      const player = await this.storage.get(playerKey);
+      if (!player || !player.connected || player.connectionId !== attachment.connectionId) continue;
+
+      const simulatedAt = Number.isFinite(attachment.lastSimulatedAt) ? attachment.lastSimulatedAt : now;
+      const elapsed = Math.min(0.05, Math.max(0, (now - simulatedAt) / 1000));
+      const inputFresh = Number.isFinite(attachment.lastInputAt)
+        && now - attachment.lastInputAt <= 250;
+      const currentInput = inputFresh && attachment.input
+        ? attachment.input
+        : { moveX: 0, moveZ: 0, yaw: player.rotationY };
+      const position = stepPlayerPosition(player.position, currentInput, elapsed);
+      await this.storage.put(playerKey, {
+        ...player,
+        position,
+        rotationY: currentInput.yaw,
+        lastSeenAt: now
+      });
+      attachment.lastSimulatedAt = now;
+      ws.serializeAttachment(attachment);
+    }
+
+    const matchId = (await this.storage.get("meta"))?.matchId || "";
+    await this.broadcastSnapshot(matchId);
+    if (this.state.getWebSockets().length > 0) {
+      await this.storage.setAlarm(Date.now() + 50);
+    } else {
+      await this.storage.deleteAlarm();
+    }
   }
 
   async webSocketClose(ws, code, reason) {
@@ -329,6 +371,9 @@ export class MatchInstance {
     await this.storage.put(key, { ...player, connected: false, lastSeenAt: Date.now() });
     const meta = await this.storage.get("meta");
     await this.broadcastSnapshot(meta?.matchId || "");
+    if (this.state.getWebSockets().length === 0) {
+      await this.storage.deleteAlarm();
+    }
   }
 
   async broadcastSnapshot(matchId) {
