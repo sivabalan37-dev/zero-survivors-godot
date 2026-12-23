@@ -15,6 +15,7 @@ const HERO_VISUAL_SCRIPT := preload("res://scripts/hero_visual.gd")
 const ONLINE_LOOT_SCRIPT := preload("res://scripts/online_loot_pickup.gd")
 const COMBAT_FEEDBACK_SCRIPT := preload("res://scripts/combat_feedback.gd")
 const MINIMAP_SCRIPT := preload("res://scripts/veyra_minimap.gd")
+const AIRDROP_VISUAL_SCRIPT := preload("res://scripts/airdrop_flyover.gd")
 
 var player: CharacterBody3D
 var status_label: Label
@@ -72,6 +73,9 @@ var hero_portrait: ZeroSurvivorsHeroPortrait
 var online_loot_nodes: Dictionary = {}
 var known_airdrop_ids: Dictionary = {}
 var received_first_loot_state := false
+var airdrop_visuals: Dictionary = {}
+var active_airdrop_states: Array = []
+var landed_airdrop_markers: Array = []
 var server_inventory: Dictionary = {}
 var equip_gadget_button: Button
 var use_field_kit_button: Button
@@ -323,6 +327,7 @@ func _build_backend_client() -> void:
     backend_client.match_instance_state_updated.connect(_on_match_instance_state_updated)
     backend_client.match_results_received.connect(_on_match_results_received)
     backend_client.storm_state_received.connect(_on_storm_state_received)
+    backend_client.airdrop_state_updated.connect(_on_airdrop_state_updated)
     backend_client.squad_ping_received.connect(_on_squad_ping_received)
     backend_client.match_instance_disconnected.connect(_on_match_instance_disconnected)
     backend_client.character_action_updated.connect(_on_character_action_updated)
@@ -339,6 +344,7 @@ func _on_match_instance_connected(details: Dictionary) -> void:
     var local_info: Dictionary = details.get("player", {}) if details.get("player", {}) is Dictionary else {}
     local_player_ref = str(local_info.get("playerRef", ""))
     local_team_index = int(local_info.get("teamIndex", -1))
+    _on_airdrop_state_updated(details.get("airdrops", []) if details.get("airdrops", []) is Array else [])
     var initial_storm: Dictionary = details.get("storm", {}) if details.get("storm", {}) is Dictionary else {}
     if not initial_storm.is_empty():
         _on_storm_state_received(initial_storm)
@@ -699,13 +705,13 @@ func _on_loot_state_updated(state: Dictionary) -> void:
     var seen := {}
     var drops: Array = state.get("drops", []) if state.get("drops", []) is Array else []
     var crates: Array = state.get("crates", []) if state.get("crates", []) is Array else []
-    var active_airdrops: Array = []
+    landed_airdrop_markers.clear()
     var new_airdrop_count := 0
     for drop in drops:
         if drop is Dictionary:
             _upsert_online_loot(drop, false, seen)
             if bool(drop.get("airdrop", false)):
-                active_airdrops.append(drop)
+                landed_airdrop_markers.append(drop)
                 var airdrop_id := str(drop.get("dropId", ""))
                 if not known_airdrop_ids.has(airdrop_id):
                     known_airdrop_ids[airdrop_id] = true
@@ -715,8 +721,7 @@ func _on_loot_state_updated(state: Dictionary) -> void:
     if new_airdrop_count > 0:
         pickup_notice.text = "SUPPLY DROP LANDED • %d NEW" % new_airdrop_count
         notice_time = 4.0
-    if is_instance_valid(minimap):
-        minimap.call("set_airdrops", active_airdrops)
+    _refresh_airdrop_map_markers()
     for crate_data in crates:
         if crate_data is Dictionary:
             _upsert_online_loot(crate_data, true, seen)
@@ -726,6 +731,47 @@ func _on_loot_state_updated(state: Dictionary) -> void:
             if is_instance_valid(old_pickup):
                 old_pickup.queue_free()
             online_loot_nodes.erase(pickup_id)
+
+func _on_airdrop_state_updated(airdrops: Array) -> void:
+    active_airdrop_states = airdrops.duplicate(true)
+    var seen := {}
+    for event in active_airdrop_states:
+        if not event is Dictionary:
+            continue
+        var airdrop_id := str(event.get("airdropId", ""))
+        if airdrop_id.is_empty():
+            continue
+        seen[airdrop_id] = true
+        var visual: Node3D = airdrop_visuals.get(airdrop_id)
+        if not is_instance_valid(visual):
+            visual = Node3D.new()
+            visual.name = "AirdropFlyover_" + airdrop_id
+            visual.set_script(AIRDROP_VISUAL_SCRIPT)
+            add_child(visual)
+            airdrop_visuals[airdrop_id] = visual
+        visual.call("update_from_server", event)
+    for old_id in airdrop_visuals.keys():
+        if not seen.has(old_id):
+            var old_visual: Node3D = airdrop_visuals[old_id]
+            if is_instance_valid(old_visual):
+                old_visual.queue_free()
+            airdrop_visuals.erase(old_id)
+    _refresh_airdrop_map_markers()
+
+func _refresh_airdrop_map_markers() -> void:
+    if not is_instance_valid(minimap):
+        return
+    var markers: Array = landed_airdrop_markers.duplicate(true)
+    for event in active_airdrop_states:
+        if not event is Dictionary:
+            continue
+        var landing: Dictionary = event.get("landingPosition", {}) if event.get("landingPosition", {}) is Dictionary else {}
+        if not landing.is_empty():
+            markers.append({
+                "dropId": str(event.get("airdropId", "")),
+                "position": landing
+            })
+    minimap.call("set_airdrops", markers)
 
 func _upsert_online_loot(data: Dictionary, is_crate: bool, seen: Dictionary) -> void:
     var pickup_id := str(data.get("crateId", "") if is_crate else data.get("dropId", ""))
@@ -1230,6 +1276,8 @@ func _on_storm_state_received(storm: Dictionary) -> void:
     var radius := float(server_storm_state.get("radius", 95.0))
     if is_instance_valid(storm_visual):
         storm_visual.scale = Vector3(radius / 95.0, 1.0, radius / 95.0)
+    if storm.get("airdrops", []) is Array:
+        _on_airdrop_state_updated(storm.get("airdrops", []))
     if is_instance_valid(pickup_notice):
         pickup_notice.text = "NULL STORM • %s • SAFE ZONE %.0f m" % [phase_name, radius]
         notice_time = 3.0
