@@ -920,6 +920,7 @@ export class MatchInstance {
         const itemCount = Object.values(extracted.contents).reduce((sum, count) => sum + count, 0);
         lootCrate = itemCount > 0 ? {
           crateId: "crate_" + eventId,
+          ownerPlayerId: player.playerId,
           position: { ...player.position },
           contents: extracted.contents,
           itemCount,
