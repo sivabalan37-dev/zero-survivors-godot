@@ -101,6 +101,7 @@ func enter_network_match(player_info: Dictionary) -> void:
         float(position_data.get("z", global_position.z))
     )
     apply_authoritative_transform(server_position, float(player_info.get("rotationY", yaw)))
+    global_position = server_position
 
 func apply_authoritative_transform(server_position: Vector3, server_yaw: float) -> void:
     server_target_position = server_position
