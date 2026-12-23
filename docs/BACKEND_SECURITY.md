@@ -1,0 +1,41 @@
+# Phase 7 — backend identity and session foundation
+
+## Architecture
+
+The game client authenticates with the separate Firebase project **zero-survivors-19c4a**. It sends its Firebase ID token to the API over HTTPS. The API calls Firebase Identity Toolkit accounts:lookup, uses the returned localId as the trusted player UID, and signs a short-lived 15-minute game-session JWT with SESSION_SIGNING_SECRET.
+
+The client must use the returned game-session token for protected API requests. Player IDs are always read from the verified session, never accepted from an untrusted request body.
+
+## Routes
+
+| Method | Route | Purpose |
+| --- | --- | --- |
+| GET | /health | API and binding configuration |
+| POST | /v1/sessions | Validate Firebase ID token and issue game session |
+| GET | /v1/me | Return authenticated player ID |
+| POST | /v1/usernames/claim | Atomically reserve unique username in D1 |
+| GET | /v1/rooms/{roomId} | Authenticated WebSocket handshake routed to MatchRoom |
+
+## Username consistency
+
+The player_usernames table uses normalized_username as its primary key and user_id as a unique key. D1's unique constraints decide concurrent claim races atomically. The same player can retry the same claim; a different player cannot claim the same normalized name. Username changes are not supported by this first endpoint.
+
+A successful D1 claim is followed by the existing client-side Firestore profile write. If Firestore is temporarily unavailable, the D1 reservation remains owned by that same UID and the same username can be retried.
+
+## Cloudflare resources
+
+The config creates **zero-survivors-api-v2**, not the already-live **zero-survivors-api**. It binds to the existing D1 database **zero-survivors-db** and the existing **MatchRoom** Durable Object namespace from zero-survivors-api. No live Cloudflare resource was modified while preparing this source.
+
+Apply backend/worker/schema.sql once to D1. The SESSION_SIGNING_SECRET binding is a Cloudflare secret and must be set during deployment. It must never be stored in GitHub or in the Godot project.
+
+## Not production-ready yet
+
+- Firebase token revocation checking and refresh-token lifecycle
+- Native Android Google sign-in plugin
+- API rate limits and abuse detection
+- Matchmaking queue and match assignment
+- Authoritative movement, inventory, scoring and match result simulation
+- WebSocket reconnect, heartbeat timeout and room membership lifecycle
+- Load testing, security testing and Android device testing
+
+No 50-player gameplay is implemented by this phase. The existing Durable Object is a room transport/status prototype only.
