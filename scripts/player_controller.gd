@@ -24,6 +24,16 @@ var authoritative_max_health := 200
 var authoritative_mp := 0.0
 var authoritative_max_mp := 200.0
 var network_eliminated := false
+var selected_character: Dictionary = {}
+var skill_cooldown_remaining := 0.0
+var skill_effect_remaining := 0.0
+var skill_speed_multiplier := 1.0
+var skill_jump_multiplier := 1.0
+var skill_shield_points := 0.0
+var skill_stealth_active := false
+var passive_speed_multiplier := 1.0
+var passive_cooldown_multiplier := 1.0
+var passive_effect_multiplier := 1.0
 var body_collider: CollisionShape3D
 var has_server_position := false
 var server_target_position := Vector3.ZERO
@@ -66,13 +76,21 @@ func _ready() -> void:
     camera.current = true
 
 func _physics_process(delta: float) -> void:
+    if skill_cooldown_remaining > 0.0:
+        skill_cooldown_remaining = maxf(0.0, skill_cooldown_remaining - delta)
+    if skill_effect_remaining > 0.0:
+        skill_effect_remaining = maxf(0.0, skill_effect_remaining - delta)
+        if skill_effect_remaining <= 0.0:
+            skill_speed_multiplier = 1.0
+            skill_jump_multiplier = 1.0
+            skill_stealth_active = false
     if network_mode_enabled:
         _network_physics(delta)
         return
     if not is_on_floor():
         velocity.y -= gravity * delta
     if Input.is_action_just_pressed("jump") and is_on_floor():
-        velocity.y = jump_velocity
+        velocity.y = jump_velocity * skill_jump_multiplier
 
     var keyboard_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
     var input_dir := keyboard_dir
@@ -81,8 +99,8 @@ func _physics_process(delta: float) -> void:
     var move_basis := Basis(Vector3.UP, yaw)
     var direction := (move_basis * Vector3(input_dir.x, 0, input_dir.y)).normalized()
     if direction.length_squared() > 0.001:
-        velocity.x = direction.x * move_speed
-        velocity.z = direction.z * move_speed
+        velocity.x = direction.x * move_speed * passive_speed_multiplier * skill_speed_multiplier
+        velocity.z = direction.z * move_speed * passive_speed_multiplier * skill_speed_multiplier
     else:
         velocity.x = move_toward(velocity.x, 0.0, move_speed * 5.0 * delta)
         velocity.z = move_toward(velocity.z, 0.0, move_speed * 5.0 * delta)
@@ -95,6 +113,77 @@ func _process(delta: float) -> void:
     if is_instance_valid(camera_pivot):
         var target := global_position + Vector3.UP * 1.45
         camera_pivot.global_position = camera_pivot.global_position.lerp(target, 1.0 - exp(-camera_follow_speed * delta))
+
+func set_selected_character(character: Dictionary) -> void:
+    selected_character = character.duplicate(true)
+    passive_speed_multiplier = float(selected_character.get("passive_value", 1.0)) if str(selected_character.get("skill_type", "")) in ["speed", "balanced"] else 1.0
+    passive_cooldown_multiplier = clampf(float(selected_character.get("passive_value", 1.0)), 0.75, 1.0) if str(selected_character.get("id", "")) == "aya_kestrel" else 1.0
+    passive_effect_multiplier = float(selected_character.get("passive_value", 1.0))
+
+func activate_character_skill() -> Dictionary:
+    if selected_character.is_empty():
+        return {"ok": false, "message": "Choose a character first."}
+    if network_mode_enabled:
+        return {"ok": false, "message": "Character skills are local training prototypes; online skill authority is not connected."}
+    if skill_cooldown_remaining > 0.0:
+        return {"ok": false, "message": "Skill ready in %.1f s." % skill_cooldown_remaining}
+
+    var skill_type := str(selected_character.get("skill_type", ""))
+    var duration := float(selected_character.get("duration", 0.0))
+    var value := float(selected_character.get("value", 0.0))
+    var cooldown := float(selected_character.get("cooldown", 30.0)) * passive_cooldown_multiplier
+    var message := str(selected_character.get("skill", "Skill")) + " activated!"
+
+    match skill_type:
+        "speed":
+            skill_speed_multiplier = value
+            skill_effect_remaining = duration
+        "jump":
+            skill_jump_multiplier = value
+            skill_effect_remaining = duration
+        "dash":
+            var forward := -global_transform.basis.z
+            velocity.x = forward.x * value
+            velocity.z = forward.z * value
+            velocity.y = 1.5
+        "heal":
+            authoritative_health = mini(authoritative_max_health, authoritative_health + int(value * passive_effect_multiplier))
+            message += " +%d HP (training only)" % int(value * passive_effect_multiplier)
+        "mp":
+            authoritative_mp = minf(authoritative_max_mp, authoritative_mp + value * passive_effect_multiplier)
+            message += " +%.0f MP (training only)" % (value * passive_effect_multiplier)
+        "shield":
+            skill_shield_points = minf(100.0, skill_shield_points + value * passive_effect_multiplier)
+            skill_effect_remaining = duration
+            message += " Shield +%.0f" % skill_shield_points
+        "stealth":
+            skill_stealth_active = true
+            skill_effect_remaining = duration
+        "scan":
+            message += " Scan pulse (training bots only)"
+        "team_speed":
+            skill_speed_multiplier = value
+            skill_effect_remaining = duration
+            message += " (local player only)"
+        "balanced":
+            skill_speed_multiplier = value
+            skill_jump_multiplier = value
+            skill_effect_remaining = duration
+        _:
+            return {"ok": false, "message": "This skill is not configured."}
+
+    skill_cooldown_remaining = cooldown
+    return {"ok": true, "message": message, "cooldown": cooldown, "duration": duration}
+
+func get_character_skill_status() -> Dictionary:
+    return {
+        "character": str(selected_character.get("name", "No character")),
+        "skill": str(selected_character.get("skill", "Choose a character")),
+        "cooldown": skill_cooldown_remaining,
+        "duration": skill_effect_remaining,
+        "shield": skill_shield_points,
+        "stealth": skill_stealth_active
+    }
 
 func configure_multiplayer_backend(value: Node) -> void:
     multiplayer_backend = value
