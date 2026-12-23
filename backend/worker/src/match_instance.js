@@ -65,9 +65,9 @@ function buildLootSeeds() {
 
 const LOOT_SEEDS = buildLootSeeds();
 const AIRDROP_SCHEDULE = [
-  { id: "loot_90", atMs: 120_000, seedIndex: 3, itemId: "nova_repeater", amount: 1 },
-  { id: "loot_91", atMs: 300_000, seedIndex: 11, itemId: "pulse_carbine", amount: 1 },
-  { id: "loot_92", atMs: 450_000, seedIndex: 19, itemId: "barrier_pod", amount: 2 }
+  { id: "loot_90", atMs: 120_000, position: { x: -96, z: 96 }, itemId: "nova_repeater", amount: 1 },
+  { id: "loot_91", atMs: 300_000, position: { x: 96, z: -96 }, itemId: "pulse_carbine", amount: 1 },
+  { id: "loot_92", atMs: 450_000, position: { x: -96, z: -96 }, itemId: "barrier_pod", amount: 2 }
 ];
 
 function json(body, status = 200) {
@@ -631,13 +631,13 @@ export class MatchInstance {
     let changed = false;
     for (const schedule of AIRDROP_SCHEDULE) {
       if (elapsed < schedule.atMs || await this.storage.get("loot:drop:" + schedule.id)) continue;
-      const seed = LOOT_SEEDS[schedule.seedIndex % LOOT_SEEDS.length];
-      if (!seed) continue;
+      const point = schedule.position;
+      if (!isWorldPositionSafe(point.x, point.z, 1.0)) continue;
       await this.storage.put("loot:drop:" + schedule.id, {
         dropId: schedule.id,
         itemId: schedule.itemId,
         amount: schedule.amount,
-        position: { x: seed.position.x, y: 0.25, z: seed.position.z },
+        position: { x: point.x, y: 0.25, z: point.z },
         claimed: false,
         airdrop: true,
         spawnedAt: now,
@@ -843,6 +843,7 @@ export class MatchInstance {
       const drop = await txn.get(lootKey);
       if (!drop) return { code: "LOOT_NOT_FOUND" };
       if (drop.claimed === true) return { code: "LOOT_ALREADY_CLAIMED" };
+      if (drop.airdrop === true && now - drop.spawnedAt < 0) return { code: "AIRDROP_NOT_LANDED" };
       if (Number.isFinite(player.lastLootClaimAt) && now - player.lastLootClaimAt < 120) {
         return { code: "LOOT_RATE_LIMITED" };
       }
