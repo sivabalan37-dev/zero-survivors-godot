@@ -22,6 +22,8 @@ var brake_light_material: StandardMaterial3D
 var reverse_light_material: StandardMaterial3D
 var previous_speed := 0.0
 var visual_clock := 0.0
+var visual_update_elapsed := 0.0
+var label_lod_elapsed := 0.0
 var suspension_phase := 0.0
 var body_base_y := 0.0
 
@@ -82,7 +84,23 @@ func update_from_server(details: Dictionary) -> void:
             engine_audio.stop()
 
 func _process(delta: float) -> void:
+    visual_update_elapsed += delta
+    if visual_update_elapsed < (1.0 / 30.0):
+        return
+    delta = visual_update_elapsed
+    visual_update_elapsed = 0.0
     visual_clock += delta
+    label_lod_elapsed += delta
+    if label_lod_elapsed >= 0.25:
+        label_lod_elapsed = 0.0
+        var active_camera := get_viewport().get_camera_3d()
+        var show_labels := true
+        if is_instance_valid(active_camera):
+            show_labels = global_position.distance_to(active_camera.global_position) < 48.0
+        if is_instance_valid(seat_label):
+            seat_label.visible = show_labels
+        if is_instance_valid(health_label):
+            health_label.visible = show_labels
     var speed_ratio := clampf(absf(vehicle_speed) / 12.0, 0.0, 1.0)
     var ride_amount := 0.008 + speed_ratio * 0.035
     var ride_rate := 7.0 + speed_ratio * 7.0
