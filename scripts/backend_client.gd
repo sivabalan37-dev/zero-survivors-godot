@@ -27,6 +27,7 @@ var socket_was_open := false
 var match_input_sequence := 0
 var match_instance_info: Dictionary = {}
 var pending_loot_drop_id := ""
+var pending_loot_kind := "drop"
 
 func _ready() -> void:
     base_url = str(ProjectSettings.get_setting("zero_survivors/api_base_url", "")).strip_edges().trim_suffix("/")
@@ -127,6 +128,20 @@ func claim_online_loot(drop_id: String) -> bool:
     }))
     if error == OK:
         pending_loot_drop_id = drop_id
+        pending_loot_kind = "drop"
+        return true
+    return false
+
+func claim_online_crate(crate_id: String) -> bool:
+    if not is_match_connected() or pending_loot_drop_id != "" or not crate_id.begins_with("crate_"):
+        return false
+    var error := match_socket.send_text(JSON.stringify({
+        "type": "crate_claim",
+        "crateId": crate_id
+    }))
+    if error == OK:
+        pending_loot_drop_id = crate_id
+        pending_loot_kind = "crate"
         return true
     return false
 
@@ -162,6 +177,7 @@ func send_movement_input(move: Vector2, yaw: float = 0.0, jump: bool = false) ->
 
 func close_match_instance() -> void:
     pending_loot_drop_id = ""
+    pending_loot_kind = "drop"
     if is_instance_valid(match_socket):
         match_socket.close(1000, "Leaving match")
     match_socket = null
@@ -214,8 +230,8 @@ func _handle_match_socket_message(raw: String) -> void:
             match_instance_info = parsed
             if parsed.get("inventory", {}) is Dictionary:
                 inventory_updated.emit(parsed.get("inventory", {}))
-            if parsed.get("loot", []) is Array:
-                loot_state_updated.emit({"drops": parsed.get("loot", [])})
+            if parsed.get("loot", []) is Array or parsed.get("crates", []) is Array:
+                loot_state_updated.emit({"drops": parsed.get("loot", []), "crates": parsed.get("crates", [])})
             match_instance_connected.emit(parsed)
         "state":
             match_instance_state_updated.emit(parsed)
@@ -229,6 +245,17 @@ func _handle_match_socket_message(raw: String) -> void:
             match_scan_results.emit(parsed)
         "loot_state":
             loot_state_updated.emit(parsed)
+        "crate_claimed":
+            pending_loot_drop_id = ""
+            pending_loot_kind = "drop"
+            inventory_updated.emit(parsed.get("inventory", {}))
+            loot_claim_updated.emit({
+                "ok": true,
+                "kind": "crate",
+                "dropId": str(parsed.get("crateId", "")),
+                "remainingCount": int(parsed.get("remainingCount", 0)),
+                "transferred": parsed.get("transferred", {})
+            })
         "loot_claimed":
             pending_loot_drop_id = ""
             inventory_updated.emit(parsed.get("inventory", {}))
@@ -241,8 +268,9 @@ func _handle_match_socket_message(raw: String) -> void:
         "error":
             var code := str(parsed.get("code", "UNKNOWN"))
             if pending_loot_drop_id != "":
-                loot_claim_updated.emit({"ok": false, "dropId": pending_loot_drop_id, "code": code})
+                loot_claim_updated.emit({"ok": false, "kind": pending_loot_kind, "dropId": pending_loot_drop_id, "code": code})
                 pending_loot_drop_id = ""
+                pending_loot_kind = "drop"
             request_failed.emit("match_connect", "The match server rejected a message: %s" % code)
 
 func _validate_queue_options(mode: String, region: String) -> bool:
