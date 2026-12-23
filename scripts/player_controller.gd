@@ -310,6 +310,8 @@ func _network_physics(delta: float) -> void:
         network_jump_pending = false
 
 func set_vehicle_occupancy(next_vehicle_id: String, next_seat: String) -> void:
+    if vehicle_id == next_vehicle_id and vehicle_seat == next_seat:
+        return
     vehicle_id = next_vehicle_id
     vehicle_seat = next_seat
     vehicle_mode_enabled = not vehicle_id.is_empty()
