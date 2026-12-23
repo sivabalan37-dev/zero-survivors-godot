@@ -14,6 +14,7 @@ signal inventory_updated(inventory: Dictionary)
 signal loot_claim_updated(details: Dictionary)
 signal item_use_updated(details: Dictionary)
 signal combat_action_updated(details: Dictionary)
+signal combat_event_received(details: Dictionary)
 signal request_failed(action: String, message: String)
 
 var base_url := ""
@@ -259,6 +260,8 @@ func _handle_match_socket_message(raw: String) -> void:
             match_scan_results.emit(parsed)
         "combat_result", "combat_reloading":
             combat_action_updated.emit(parsed)
+        "combat_event":
+            combat_event_received.emit(parsed)
         "loot_state":
             loot_state_updated.emit(parsed)
         "crate_claimed":
