@@ -2,6 +2,7 @@ import { WORLD_LIMIT, PLAYER_COLLISION_RADIUS, isWorldPositionBlocked, isWorldPo
 import { CHARACTER_SKILLS, activateCharacterSkill, absorbShieldDamage } from "./character_skills.js";
 import { addInventoryItem, consumeInventoryItem, createPlayerInventory, equipInventoryItem, getPublicEquipment, publicInventory, splitInventoryForLoot, transferInventoryContents } from "./game_items.js";
 import { ARC_TOOL, WEAPONS, normalizeCombatMessage, findArcToolTarget } from "./combat_rules.js";
+import { STORM_DAMAGE_PER_TICK, STORM_MATCH_DURATION_MS, STORM_TICK_MS, getStormState, isOutsideStorm } from "./storm_rules.js";
 
 const MAX_PLAYERS = 50;
 const GRANT_TTL_MAX_MS = 2 * 60 * 1000;
@@ -400,7 +401,8 @@ export class MatchInstance {
         input: { moveX: 0, moveZ: 0, yaw: existing?.rotationY ?? entry.spawn.rotationY, jump: false }
       };
       await txn.put("player:" + entry.playerId, player);
-      await txn.put("meta", { ...meta, runtimeStatus: "active", lastActivityAt: Date.now() });
+      const startedAt = Number.isFinite(meta.startedAt) ? meta.startedAt : Date.now();
+      await txn.put("meta", { ...meta, runtimeStatus: "active", startedAt, stormLastTickAt: meta.stormLastTickAt || startedAt, lastActivityAt: Date.now() });
       return { player, meta };
     });
 
@@ -427,6 +429,9 @@ export class MatchInstance {
       }
     }
 
+    await this.storage.setAlarm(Date.now() + STORM_TICK_MS);
+    const liveMeta = await this.storage.get("meta");
+    const storm = getStormState(liveMeta?.startedAt || Date.now());
     const loot = await this.getLootSnapshot();
     const crates = await this.getLootCrateSnapshot();
     server.send(JSON.stringify({
@@ -436,6 +441,7 @@ export class MatchInstance {
       mapId: reservation.meta.mapId,
       mapVersion: reservation.meta.mapVersion,
       player: publicPlayer(reservation.player),
+      storm,
       inventory: publicInventory(reservation.player.inventory),
       loot,
       crates
@@ -1162,7 +1168,7 @@ export class MatchInstance {
     };
   }
 
-  async finalizeMatchIfComplete() {
+  async finalizeMatchIfComplete(force = false) {
     const completed = await this.storage.transaction(async (txn) => {
       const meta = await txn.get("meta");
       if (!meta || meta.matchResults) return meta?.matchResults || null;
@@ -1189,10 +1195,18 @@ export class MatchInstance {
         };
       });
       const activeTeams = rankedTeams.filter((team) => team.active);
-      if (activeTeams.length > 1) return null;
+      if (activeTeams.length > 1 && !force) return null;
 
       rankedTeams.sort((a, b) => {
         if (a.active !== b.active) return a.active ? -1 : 1;
+        if (force && a.active && b.active) {
+          const aHealth = Math.max(...a.members.filter((member) => member.eliminated !== true).map((member) => Number.isFinite(member.health) ? member.health : 0));
+          const bHealth = Math.max(...b.members.filter((member) => member.eliminated !== true).map((member) => Number.isFinite(member.health) ? member.health : 0));
+          if (aHealth !== bHealth) return bHealth - aHealth;
+          const aKills = a.members.reduce((sum, member) => sum + (Number.isSafeInteger(member.kills) ? member.kills : 0), 0);
+          const bKills = b.members.reduce((sum, member) => sum + (Number.isSafeInteger(member.kills) ? member.kills : 0), 0);
+          if (aKills !== bKills) return bKills - aKills;
+        }
         if (a.lastEliminatedAt !== b.lastEliminatedAt) return b.lastEliminatedAt - a.lastEliminatedAt;
         return String(a.teamId).localeCompare(String(b.teamId));
       });
@@ -1212,7 +1226,7 @@ export class MatchInstance {
             damageDealt: Math.round((Number.isFinite(member.damageDealt) ? member.damageDealt : 0) * 10) / 10,
             survivalSeconds: Math.max(0, Math.floor((endAt - startAt) / 1000)),
             eliminated: member.eliminated === true,
-            winner: team.active
+            winner: teamIndex === 0 && (team.active || force)
           });
         }
       });
@@ -1222,9 +1236,7 @@ export class MatchInstance {
         completedAt,
         playerCount: players.length,
         teamCount: rankedTeams.length,
-        winnerTeamIndex: activeTeams.length === 1
-          ? (Number.isSafeInteger(activeTeams[0].members[0].teamIndex) ? activeTeams[0].members[0].teamIndex : 0)
-          : 0,
+        winnerTeamIndex: Number.isSafeInteger(rankedTeams[0]?.members[0]?.teamIndex) ? rankedTeams[0].members[0].teamIndex : 0,
         players: resultPlayers
       };
       await txn.put("meta", { ...meta, runtimeStatus: "results", matchResults: result });
@@ -1269,6 +1281,44 @@ export class MatchInstance {
     if (result.code !== "OK") return { ok: false, code: result.code };
     await this.broadcastPlayerUpdate(result.player);
     return { ok: true, awarded: result.awarded, player: publicPlayer(result.player) };
+  }
+
+  async alarm() {
+    const meta = await this.storage.get("meta");
+    if (!meta?.startedAt || meta.matchResults || meta.runtimeStatus === "results") return;
+
+    const now = Date.now();
+    const storm = getStormState(meta.startedAt, now);
+    if (storm.matchComplete) {
+      await this.finalizeMatchIfComplete(true);
+      return;
+    }
+
+    const lastTickAt = Number.isFinite(meta.stormLastTickAt) ? meta.stormLastTickAt : meta.startedAt;
+    if (now - lastTickAt >= STORM_TICK_MS) {
+      const roster = await this.storage.list({ prefix: "player:", limit: MAX_PLAYERS });
+      for (const player of roster.values()) {
+        if (!player || player.eliminated === true || !isOutsideStorm(player.position, storm)) continue;
+        const eventBucket = Math.floor(now / STORM_TICK_MS);
+        const safePlayerId = String(player.playerId || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40);
+        await this.applyServerDamage(
+          player.playerId,
+          STORM_DAMAGE_PER_TICK,
+          "storm_" + safePlayerId + "_" + String(eventBucket),
+          "storm"
+        );
+      }
+      await this.storage.put("meta", { ...meta, stormLastTickAt: now });
+    }
+
+    await this.broadcastCombatEvent({
+      type: "storm_state",
+      ...storm,
+      serverTime: now,
+      damagePerTick: STORM_DAMAGE_PER_TICK,
+      tickIntervalMs: STORM_TICK_MS
+    });
+    await this.storage.setAlarm(now + STORM_TICK_MS);
   }
 
   async webSocketClose(ws, code, reason) {
