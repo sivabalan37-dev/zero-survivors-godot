@@ -6,12 +6,14 @@ signal claim_requested(drop_id: String)
 var drop_id := ""
 var item_id := ""
 var is_crate := false
+var is_airdrop := false
 var amount := 1
 var pending := false
 var pickup_label: Label3D
 
 func configure(drop: Dictionary) -> void:
     is_crate = drop.has("crateId")
+    is_airdrop = bool(drop.get("airdrop", false))
     drop_id = str(drop.get("crateId", drop.get("dropId", "")))
     item_id = str(drop.get("itemId", ""))
     amount = maxi(0 if is_crate else 1, int(drop.get("itemCount", drop.get("amount", 1))))
@@ -40,7 +42,7 @@ func _ready() -> void:
 func _build_visual() -> void:
     var mesh_node := MeshInstance3D.new()
     var mesh := BoxMesh.new()
-    mesh.size = Vector3(1.0, 0.68, 0.82) if is_crate else Vector3(0.72, 0.42, 0.72)
+    mesh.size = Vector3(1.35, 0.9, 1.05) if is_airdrop else (Vector3(1.0, 0.68, 0.82) if is_crate else Vector3(0.72, 0.42, 0.72))
     mesh_node.mesh = mesh
     mesh_node.position.y = 0.35
     var material := StandardMaterial3D.new()
@@ -49,6 +51,23 @@ func _build_visual() -> void:
     material.emission = material.albedo_color * 0.28
     mesh_node.material_override = material
     add_child(mesh_node)
+
+    if is_airdrop:
+        var beacon := MeshInstance3D.new()
+        var beam := CylinderMesh.new()
+        beam.top_radius = 0.12
+        beam.bottom_radius = 0.42
+        beam.height = 7.0
+        beacon.mesh = beam
+        beacon.position.y = 3.8
+        var beam_material := StandardMaterial3D.new()
+        beam_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+        beam_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+        beam_material.albedo_color = Color(1.0, 0.58, 0.12, 0.38)
+        beam_material.emission_enabled = true
+        beam_material.emission = Color(1.0, 0.32, 0.04)
+        beacon.material_override = beam_material
+        add_child(beacon)
 
     pickup_label = Label3D.new()
     pickup_label.text = _display_text()
@@ -70,6 +89,8 @@ func _on_body_entered(body: Node3D) -> void:
     claim_requested.emit(drop_id)
 
 func _display_text() -> String:
+    if is_airdrop:
+        return "SUPPLY DROP • %s" % _display_name().to_upper()
     if not is_crate:
         return _display_name().to_upper()
     return "ELIMINATION CACHE • EMPTY" if amount <= 0 else "ELIMINATION CACHE • %d ITEMS" % amount
@@ -86,6 +107,8 @@ func _display_name() -> String:
         _: return "Supply"
 
 func _item_color() -> Color:
+    if is_airdrop:
+        return Color("#ff9f32")
     if is_crate:
         return Color("#d99036")
     match item_id:
