@@ -17,3 +17,16 @@
 10. Test in landscape on Android and record device, Godot version, FPS and debugger output.
 
 The phase schedule is a prototype timing model, not yet tuned from live-match playtests. The storm is currently a visual boundary only: it does not apply gameplay pressure or damage. Bots use simple local roaming, not navigation meshes, matchmaking, squad logic or server authority. No Godot runtime or Android test has yet been completed.
+
+
+## Phase 6 — Firebase account checks
+1. Configure the ZERO SURVIVORS Firebase API key in Godot Project Settings; never add a service-account key.
+2. Enable Email/Password in Firebase Authentication for project zero-survivors-19c4a.
+3. Set Firestore rules to allow an authenticated user to access only profiles/{their UID}.
+4. On Android, create a test account and confirm Firebase Authentication lists it.
+5. Sign out (after sign-out UI is added) and sign back in; confirm the same UID is returned.
+6. Save a username and verify profiles/{UID} in Firestore.
+7. Confirm a different UID cannot read or overwrite that profile.
+8. Test invalid credentials, offline mode, duplicate email, short password and network timeout.
+9. Google sign-in is not considered complete until a native Google Identity plugin supplies a verified ID token and the Firebase exchange succeeds.
+10. Test username collision handling only after the trusted username-claim endpoint exists.
