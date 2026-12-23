@@ -37,7 +37,6 @@ func _build_ui() -> void:
     column.add_child(project_note)
     email_input = LineEdit.new()
     email_input.placeholder_text = "Email address"
-    email_input.keyboard_type = LineEdit.KEYBOARD_TYPE_EMAIL_ADDRESS
     column.add_child(email_input)
     password_input = LineEdit.new()
     password_input.placeholder_text = "Password (6+ characters)"
