@@ -44,7 +44,7 @@ var character_skill_button: Button
 var character_skill_status: Label
 var character_notice_time := 0.0
 var character_roster: Array = []
-var hero_portrait: Control
+var hero_portrait: ZeroSurvivorsHeroPortrait
 
 func _ready() -> void:
     _build_world()
