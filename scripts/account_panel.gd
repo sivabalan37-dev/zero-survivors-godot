@@ -20,9 +20,10 @@ func _ready() -> void:
     auth.profile_saved.connect(_on_profile_saved)
     auth.profile_failed.connect(_on_profile_failed)
 
-    backend = BACKEND_SCRIPT.new()
-    backend.name = "GameBackend"
-    add_child(backend)
+    if not is_instance_valid(backend):
+        backend = BACKEND_SCRIPT.new()
+        backend.name = "GameBackend"
+        add_child(backend)
     backend.session_created.connect(_on_server_session_created)
     backend.username_claimed.connect(_on_username_claimed)
     backend.request_failed.connect(_on_backend_request_failed)
