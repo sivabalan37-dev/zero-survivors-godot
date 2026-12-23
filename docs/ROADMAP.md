@@ -21,7 +21,7 @@
 - [ ] Health, armor absorption and item-use actions
 - [ ] Loot tables, item dropping and backpack capacity
 - [ ] Match state machine and bot navigation
-- [ ] Backend API and identity verification
+- [x] Firebase email/password REST client and profile panel source\n- [ ] Firebase Console setup, secure Firestore rules and Android verification\n- [ ] Native Google sign-in plugin integration\n- [ ] Trusted unique-username claim endpoint and token verification\n- [ ] Backend API and identity verification
 - [ ] Multiplayer transport proof-of-concept
 - [ ] Server-authoritative inventory validation
 - [ ] Android profiling on target devices
