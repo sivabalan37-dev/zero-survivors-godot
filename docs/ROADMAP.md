@@ -68,6 +68,9 @@
 - [x] Procedural positional vehicle engine audio, speed-pitched engine loop, rotating/steering wheels and speed-based suspension/bounce animation (Godot CI validation passed; tune on Android)
 - [x] Server-owned vehicle health, collision-derived impact damage, disabled/destroyed state and 125-HP repair using a proximity-validated repair kit (backend 114/114 tests passed)
 - [x] Vehicle health HUD, collision alerts and nearby repair-kit action button (Godot headless import/startup passed)
+- [x] Batched deterministic grass detail away from POIs, trees and roads; decorative-only with no collision
+- [x] Vehicle visual updates capped at 30 Hz and distant seat/health labels hidden beyond 48 units
+- [x] Vehicle proximity HUD refresh throttled to roughly 6.7 Hz to reduce per-frame work
 - [x] Server-validated vehicle headlights, occupant horn cooldown/broadcast, brake/reverse lamp state and low-cost match-timed day/night lighting (source; CI validation pending)
 - [ ] Android vehicle handling/audio/performance test and live multiplayer damage/repair verification
 - [x] Weapon-specific attack poses and recoil, local pulse tracer, server-confirmed hit feedback and procedural placeholder sounds (source)
