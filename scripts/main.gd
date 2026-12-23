@@ -253,7 +253,6 @@ func _apply_remote_player_entry(entry: Dictionary) -> void:
         mp_text.text = "MP  %.1f / %.0f" % [current_mp, max_mp]
         if eliminated:
             status_label.text = "ELIMINATED • SPECTATING"
-            _ensure_elimination_crate(player_ref, target, crate_data)
         return
 
     var remote: Node3D = remote_players.get(player_ref)
@@ -275,31 +274,6 @@ func _apply_remote_player_entry(entry: Dictionary) -> void:
     var concealed := str(skill_active.get("type", "")) == "stealth" and int(skill_active.get("expiresAt", 0)) > int(Time.get_unix_time_from_system() * 1000.0)
     remote.visible = bool(entry.get("connected", false)) and not eliminated and not concealed
     if eliminated:
-        _ensure_elimination_crate(player_ref, target, crate_data)
-
-func _ensure_elimination_crate(player_ref: String, at: Vector3, crate_data: Dictionary = {}) -> void:
-    var crate: Node3D = elimination_crates.get(player_ref)
-    if not is_instance_valid(crate):
-        crate = Node3D.new()
-        crate.name = "EliminationCrate_" + player_ref
-        var mesh := MeshInstance3D.new()
-        var box := BoxMesh.new()
-        box.size = Vector3(0.9, 0.6, 0.7)
-        mesh.mesh = box
-        mesh.position.y = 0.3
-        var material := StandardMaterial3D.new()
-        material.albedo_color = Color(0.72, 0.48, 0.16)
-        material.roughness = 0.9
-        mesh.material_override = material
-        crate.add_child(mesh)
-        add_child(crate)
-        elimination_crates[player_ref] = crate
-    var crate_position: Dictionary = crate_data.get("position", {}) if crate_data.get("position", {}) is Dictionary else {}
-    crate.position = Vector3(
-        float(crate_position.get("x", at.x)),
-        float(crate_position.get("y", at.y)),
-        float(crate_position.get("z", at.z))
-    )
 
 func _create_remote_player(player_ref: String, team_index: int, at: Vector3) -> Node3D:
     var remote := Node3D.new()
