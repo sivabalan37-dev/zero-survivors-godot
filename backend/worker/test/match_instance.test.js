@@ -751,6 +751,35 @@ test("server shield absorbs damage before health and cannot become negative", ()
   });
 });
 
+test("server damage broadcasts shield-break and health state without client authority", async () => {
+  const { instance, storage, state } = makeInstance();
+  storage.data.set("shield-break-player", {
+    playerId: "shield-break-player",
+    playerRef: "P-SHIELDBRK",
+    position: { x: 3, y: 1.2, z: 7 },
+    health: 100,
+    shield: 20,
+    eliminated: false,
+    connected: true
+  });
+  const packets = [];
+  state.sockets.push({ send: (raw) => packets.push(JSON.parse(raw)) });
+
+  const result = await instance.applyServerDamage(
+    "shield-break-player", 30, "damage_shield_break_01", "gameplay"
+  );
+  assert.equal(result.ok, true);
+  assert.equal(result.shieldAbsorbed, 20);
+  assert.equal(result.damageApplied, 10);
+  const event = packets.find((packet) => packet.type === "damage_state");
+  assert.ok(event);
+  assert.equal(event.targetRef, "P-SHIELDBRK");
+  assert.equal(event.shield, 0);
+  assert.equal(event.shieldAbsorbed, 20);
+  assert.equal(event.health, 90);
+  assert.equal(event.eliminated, false);
+});
+
 test("online WebSocket character selection and skill activation are server validated", async () => {
   const { instance, storage, state } = makeInstance();
   storage.data.set("player:skill-player", {
