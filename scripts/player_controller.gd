@@ -117,6 +117,8 @@ func _physics_process(delta: float) -> void:
     move_and_slide()
 
 func _process(delta: float) -> void:
+    if is_instance_valid(hero_visual):
+        hero_visual.animate(delta, Vector2(velocity.x, velocity.z).length())
     if network_mode_enabled and has_server_position:
         global_position = global_position.lerp(server_target_position, 1.0 - exp(-18.0 * delta))
         rotation.y = server_target_yaw
@@ -129,6 +131,8 @@ func _process(delta: float) -> void:
 
 func set_selected_character(character: Dictionary) -> void:
     selected_character = character.duplicate(true)
+    if is_instance_valid(hero_visual):
+        hero_visual.build(str(selected_character.get("id", "kael_vanguard")))
     var passive_type := str(selected_character.get("passive_type", ""))
     var passive_value := float(selected_character.get("passive_value", 1.0))
     passive_speed_multiplier = passive_value if passive_type == "speed" else 1.0
