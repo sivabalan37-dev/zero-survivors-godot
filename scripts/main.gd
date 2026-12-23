@@ -52,6 +52,8 @@ var server_inventory: Dictionary = {}
 var equip_gadget_button: Button
 var use_field_kit_button: Button
 var use_energy_cell_button: Button
+var equip_pulse_carbine_button: Button
+var equip_nova_repeater_button: Button
 var combat_fire_button: Button
 var combat_reload_button: Button
 var combat_sequence := 0
@@ -384,6 +386,18 @@ func _build_inventory_ui() -> void:
     use_energy_cell_button.pressed.connect(func(): _use_server_item("energy_cell"))
     box.add_child(use_energy_cell_button)
 
+    equip_pulse_carbine_button = Button.new()
+    equip_pulse_carbine_button.text = "EQUIP PULSE CARBINE"
+    equip_pulse_carbine_button.disabled = true
+    equip_pulse_carbine_button.pressed.connect(func(): _equip_server_weapon("pulse_carbine"))
+    box.add_child(equip_pulse_carbine_button)
+
+    equip_nova_repeater_button = Button.new()
+    equip_nova_repeater_button.text = "EQUIP NOVA REPEATER"
+    equip_nova_repeater_button.disabled = true
+    equip_nova_repeater_button.pressed.connect(func(): _equip_server_weapon("nova_repeater"))
+    box.add_child(equip_nova_repeater_button)
+
     var toggle := Button.new()
     toggle.text = "BAG"
     toggle.anchor_left = 1.0
@@ -455,10 +469,18 @@ func _refresh_server_inventory_display() -> void:
         use_field_kit_button.disabled = not online or int(items.get("field_kit", 0)) <= 0
     if is_instance_valid(use_energy_cell_button):
         use_energy_cell_button.disabled = not online or int(items.get("energy_cell", 0)) <= 0
+    if is_instance_valid(equip_pulse_carbine_button):
+        equip_pulse_carbine_button.disabled = not online or int(items.get("pulse_carbine", 0)) <= 0 or str(equipped.get("tool", "")) == "pulse_carbine"
+    if is_instance_valid(equip_nova_repeater_button):
+        equip_nova_repeater_button.disabled = not online or int(items.get("nova_repeater", 0)) <= 0 or str(equipped.get("tool", "")) == "nova_repeater"
 
 func _server_item_name(item_id: String) -> String:
     match item_id:
         "arc_tool": return "Arc Tool"
+        "pulse_carbine": return "Pulse Carbine"
+        "nova_repeater": return "Nova Repeater"
+        "pulse_cell": return "Pulse Cell"
+        "nova_charge": return "Nova Charge"
         "barrier_pod": return "Barrier Pod"
         "field_kit": return "Field Kit"
         "armor_plate": return "Armor Plate"
@@ -495,6 +517,11 @@ func _on_backend_request_failed(_action: String, message: String) -> void:
     if is_instance_valid(pickup_notice):
         pickup_notice.text = message
         notice_time = 4.0
+
+func _equip_server_weapon(weapon_id: String) -> void:
+    if is_instance_valid(backend_client) and backend_client.equip_online_item(weapon_id):
+        pickup_notice.text = "SWITCHING TO %s…" % _server_item_name(weapon_id).to_upper()
+        notice_time = 2.5
 
 func _equip_server_gadget() -> void:
     if is_instance_valid(backend_client) and backend_client.equip_online_item("barrier_pod"):
@@ -851,14 +878,15 @@ func _on_combat_action_updated(details: Dictionary) -> void:
         pickup_notice.text = "ARC TOOL RELOADING"
     else:
         var ammo := int(details.get("ammo", 0))
-        combat_fire_button.text = "PULSE %d" % ammo
+        combat_fire_button.text = "%s %d" % [_server_item_name(str(details.get("weaponId", "arc_tool"))).to_upper(), ammo]
         pickup_notice.text = "ARC PULSE HIT" if bool(details.get("hit", false)) else "ARC PULSE • NO TARGET"
         if bool(details.get("hit", false)):
             player.play_visual_action("attack", 0.25)
     notice_time = 2.0
     var server_player: Dictionary = details.get("player", {}) if details.get("player", {}) is Dictionary else {}
     if not server_player.is_empty():
-        combat_fire_button.text = "PULSE %d" % int(server_player.get("arcAmmo", 12))
+        var weapon_id := str(details.get("weaponId", server_player.get("equippedWeapon", "arc_tool")))
+        combat_fire_button.text = "%s %d" % [_server_item_name(weapon_id).to_upper(), int(details.get("ammo", server_player.get("arcAmmo", 12)))]
 
 func _set_action(action: String, pressed: bool) -> void:
     if not InputMap.has_action(action):
