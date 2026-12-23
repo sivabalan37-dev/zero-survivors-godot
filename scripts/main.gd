@@ -520,33 +520,45 @@ func _equip_server_gadget() -> void:
         notice_time = 2.5
 
 func _on_loot_state_updated(state: Dictionary) -> void:
-    var drops: Array = state.get("drops", []) if state.get("drops", []) is Array else []
     var seen := {}
+    var drops: Array = state.get("drops", []) if state.get("drops", []) is Array else []
+    var crates: Array = state.get("crates", []) if state.get("crates", []) is Array else []
     for drop in drops:
-        if not drop is Dictionary:
-            continue
-        var drop_id := str(drop.get("dropId", ""))
-        if drop_id.is_empty():
-            continue
-        seen[drop_id] = true
-        var pickup: ZeroSurvivorsOnlineLootPickup = online_loot_nodes.get(drop_id)
-        if not is_instance_valid(pickup):
-            pickup = ONLINE_LOOT_SCRIPT.new()
-            pickup.name = "ServerLoot_" + drop_id
-            pickup.configure(drop)
-            pickup.claim_requested.connect(_on_online_loot_claim_requested)
-            pickup.add_to_group("server_loot_only")
-            add_child(pickup)
-            online_loot_nodes[drop_id] = pickup
-    for drop_id in online_loot_nodes.keys():
-        if not seen.has(drop_id):
-            var old_pickup: ZeroSurvivorsOnlineLootPickup = online_loot_nodes[drop_id]
+        if drop is Dictionary:
+            _upsert_online_loot(drop, false, seen)
+    for crate_data in crates:
+        if crate_data is Dictionary:
+            _upsert_online_loot(crate_data, true, seen)
+    for pickup_id in online_loot_nodes.keys():
+        if not seen.has(pickup_id):
+            var old_pickup: ZeroSurvivorsOnlineLootPickup = online_loot_nodes[pickup_id]
             if is_instance_valid(old_pickup):
                 old_pickup.queue_free()
-            online_loot_nodes.erase(drop_id)
+            online_loot_nodes.erase(pickup_id)
+
+func _upsert_online_loot(data: Dictionary, is_crate: bool, seen: Dictionary) -> void:
+    var pickup_id := str(data.get("crateId", "") if is_crate else data.get("dropId", ""))
+    if pickup_id.is_empty():
+        return
+    seen[pickup_id] = true
+    var pickup: ZeroSurvivorsOnlineLootPickup = online_loot_nodes.get(pickup_id)
+    if not is_instance_valid(pickup):
+        pickup = ONLINE_LOOT_SCRIPT.new()
+        pickup.name = ("EliminationCache_" if is_crate else "ServerLoot_") + pickup_id
+        pickup.configure(data)
+        pickup.claim_requested.connect(_on_online_loot_claim_requested)
+        pickup.add_to_group("server_loot_only")
+        add_child(pickup)
+        online_loot_nodes[pickup_id] = pickup
+    elif is_crate:
+        pickup.configure(data)
 
 func _on_online_loot_claim_requested(drop_id: String) -> void:
-    if not is_instance_valid(backend_client) or not backend_client.claim_online_loot(drop_id):
+    var is_crate := drop_id.begins_with("crate_")
+    var sent := false
+    if is_instance_valid(backend_client):
+        sent = backend_client.claim_online_crate(drop_id) if is_crate else backend_client.claim_online_loot(drop_id)
+    if not sent:
         var pickup: ZeroSurvivorsOnlineLootPickup = online_loot_nodes.get(drop_id)
         if is_instance_valid(pickup):
             pickup.set_pending(false)
@@ -556,10 +568,17 @@ func _on_online_loot_claim_requested(drop_id: String) -> void:
 func _on_loot_claim_updated(details: Dictionary) -> void:
     var drop_id := str(details.get("dropId", ""))
     if bool(details.get("ok", false)):
-        pickup_notice.text = "COLLECTED  %s  x%d" % [
-            _server_item_name(str(details.get("itemId", ""))),
-            int(details.get("amount", 0))
-        ]
+        if str(details.get("kind", "")) == "crate":
+            var transferred: Dictionary = details.get("transferred", {}) if details.get("transferred", {}) is Dictionary else {}
+            var item_total := 0
+            for count in transferred.values():
+                item_total += int(count)
+            pickup_notice.text = "CACHE COLLECTED  •  %d ITEMS" % item_total
+        else:
+            pickup_notice.text = "COLLECTED  %s  x%d" % [
+                _server_item_name(str(details.get("itemId", ""))),
+                int(details.get("amount", 0))
+            ]
     else:
         var pickup: ZeroSurvivorsOnlineLootPickup = online_loot_nodes.get(drop_id)
         if is_instance_valid(pickup):
