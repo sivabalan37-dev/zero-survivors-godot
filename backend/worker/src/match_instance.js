@@ -144,6 +144,11 @@ export class MatchInstance {
       const existingGrant = await txn.get(grantKey);
       if (existingGrant) return "GRANT_EXISTS";
       const player = await txn.get("player:" + playerId);
+      const pendingKey = "pending:" + playerId;
+      const previousPending = await txn.get(pendingKey);
+      if (previousPending?.grantHash) {
+        await txn.delete("grant:" + previousPending.grantHash);
+      }
       const roster = await txn.list({ prefix: "player:", limit: MAX_PLAYERS + 1 });
       if (!player && roster.size >= MAX_PLAYERS) return "INSTANCE_FULL";
 
@@ -168,6 +173,7 @@ export class MatchInstance {
         expiresAt,
         createdAt: Date.now()
       });
+      await txn.put(pendingKey, { grantHash, expiresAt });
       return "OK";
     });
 
@@ -202,6 +208,9 @@ export class MatchInstance {
       const roster = await txn.list({ prefix: "player:", limit: MAX_PLAYERS + 1 });
       if (!existing && roster.size >= MAX_PLAYERS) return null;
       await txn.delete(grantKey);
+      const pendingKey = "pending:" + entry.playerId;
+      const pending = await txn.get(pendingKey);
+      if (pending?.grantHash === grantHash) await txn.delete(pendingKey);
 
       const initialPosition = existing?.position || entry.spawn.position;
       const connectionId = crypto.randomUUID();
