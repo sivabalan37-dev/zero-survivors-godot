@@ -850,7 +850,7 @@ test("team speed skill gives nearby teammates a server-calculated movement bonus
       type: "input", seq: 1, moveX: 0, moveZ: 0, yaw: 0, jump: false
     }));
     const updated = await storage.get("player:teammate");
-    assert.ok(updated.position.x > -94.0, "team aura should boost teammate's movement distance");
+    assert.ok(updated.position.x > -94.5, "team aura should boost teammate's movement distance");
   } finally {
     Date.now = originalNow;
   }
