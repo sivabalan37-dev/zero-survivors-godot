@@ -43,7 +43,7 @@
 - [ ] Party grouping and invite-based team formation
 - [x] Logical match instance reservation and deterministic spawn handoff source
 - [x] MatchInstance Durable Object source with authenticated one-time connection grants
-- [x] 20 Hz server-ticked horizontal movement, player snapshots and reconnect position persistence (source only)
+- [x] Event-driven horizontal movement using server-measured time, player delta updates and reconnect position persistence (source only)
 - [x] Godot WebSocket client, local authoritative movement mode and remote placeholder avatars (editor/device validation pending)
 - [ ] Deploy MatchInstance Durable Object and verify WebSocket runtime
 - [ ] Godot collision/terrain validation for spawn anchors and movement
