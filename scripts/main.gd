@@ -2,6 +2,7 @@ extends Node3D
 
 const PLAYER_SCRIPT := preload("res://scripts/player_controller.gd")
 const JOYSTICK_SCRIPT := preload("res://scripts/virtual_joystick.gd")
+const VEYRA_MAP_SCRIPT := preload("res://scripts/veyra_island.gd")
 
 var player: CharacterBody3D
 var status_label: Label
@@ -18,7 +19,7 @@ func _ready() -> void:
     _build_player()
     _build_hud()
     _build_touch_controls()
-    _set_status("TRAINING ZONE • PHASE 2")
+    _set_status("VEYRA ISLAND • PHASE 3")
 
 func _process(delta: float) -> void:
     elapsed += delta
@@ -34,65 +35,15 @@ func _process(delta: float) -> void:
         storm_label.text = "NULL STORM  •  STABLE"
 
 func _build_world() -> void:
-    var ground := MeshInstance3D.new()
-    var plane := PlaneMesh.new()
-    plane.size = Vector2(220, 220)
-    ground.mesh = plane
-    var ground_mat := StandardMaterial3D.new()
-    ground_mat.albedo_color = Color(0.12, 0.22, 0.19)
-    ground_mat.roughness = 1.0
-    ground.material_override = ground_mat
-    add_child(ground)
-
-    var world_env := WorldEnvironment.new()
-    var env := Environment.new()
-    env.background_mode = Environment.BG_SKY
-    env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-    env.ambient_light_color = Color(0.55, 0.67, 0.72)
-    env.ambient_light_energy = 0.7
-    world_env.environment = env
-    add_child(world_env)
-
-    var sun := DirectionalLight3D.new()
-    sun.rotation_degrees = Vector3(-48, -28, 0)
-    sun.light_energy = 1.15
-    add_child(sun)
-
-    for i in range(24):
-        var x := randf_range(-85, 85)
-        var z := randf_range(-85, 85)
-        if Vector2(x, z).length() < 16:
-            continue
-        var block := MeshInstance3D.new()
-        var mesh := BoxMesh.new()
-        mesh.size = Vector3(randf_range(3, 8), randf_range(2, 7), randf_range(3, 8))
-        block.mesh = mesh
-        block.position = Vector3(x, mesh.size.y / 2.0, z)
-        var mat := StandardMaterial3D.new()
-        mat.albedo_color = [Color(0.23, 0.31, 0.29), Color(0.34, 0.32, 0.24), Color(0.18, 0.29, 0.34)][i % 3]
-        block.material_override = mat
-        add_child(block)
-
-    var storm := MeshInstance3D.new()
-    var ring := CylinderMesh.new()
-    ring.top_radius = 95
-    ring.bottom_radius = 95
-    ring.height = 0.12
-    storm.mesh = ring
-    storm.position.y = 0.08
-    var storm_mat := StandardMaterial3D.new()
-    storm_mat.albedo_color = Color(0.18, 0.65, 0.9, 0.16)
-    storm_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-    storm_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-    storm.material_override = storm_mat
-    storm_visual = storm
-    add_child(storm)
+    var island = VEYRA_MAP_SCRIPT.new()
+    island.name = "VeyraIsland"
+    add_child(island)
 
 func _build_player() -> void:
     player = CharacterBody3D.new()
     player.name = "Player"
     player.set_script(PLAYER_SCRIPT)
-    player.position = Vector3(0, 1.2, 0)
+    player.position = Vector3(0, 1.2, 20)
     add_child(player)
 
 func _build_hud() -> void:
