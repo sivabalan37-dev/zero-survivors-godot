@@ -28,6 +28,10 @@ var body_parts: Array[MeshInstance3D] = []
 var animated_limbs: Array[Node3D] = []
 var walk_time := 0.0
 var base_y := 0.0
+var right_arm_pivot: Node3D
+var weapon_root: Node3D
+var action_pose_time := 0.0
+var animation_state := "idle"
 var accent_material: StandardMaterial3D
 var trim_material: StandardMaterial3D
 var dark_material: StandardMaterial3D
@@ -54,21 +58,67 @@ func build(character_id: String) -> void:
     _part("Left shoulder", SphereMesh.new(), Vector3(-0.43, 1.30, 0), Vector3(0.33, 0.28, 0.34), primary)
     _part("Right shoulder", SphereMesh.new(), Vector3(0.43, 1.30, 0), Vector3(0.33, 0.28, 0.34), primary)
     _make_limb("Left arm", Vector3(-0.48, 1.00, 0), 0.13, 0.67, primary)
-    _make_limb("Right arm", Vector3(0.48, 1.00, 0), 0.13, 0.67, primary)
+    right_arm_pivot = _make_limb("Right arm", Vector3(0.48, 1.00, 0), 0.13, 0.67, primary)
     _make_limb("Left leg", Vector3(-0.19, 0.43, 0), 0.17, 0.78, dark_material)
     _make_limb("Right leg", Vector3(0.19, 0.43, 0), 0.17, 0.78, dark_material)
+    _build_energy_tool(primary)
     _part("Left boot", BoxMesh.new(), Vector3(-0.19, 0.10, -0.07), Vector3(0.34, 0.20, 0.48), accent_material)
     _part("Right boot", BoxMesh.new(), Vector3(0.19, 0.10, -0.07), Vector3(0.34, 0.20, 0.48), accent_material)
 
-func animate(delta: float, horizontal_speed: float) -> void:
+func animate(delta: float, horizontal_speed: float, vertical_speed: float = 0.0, action_state: String = "") -> void:
     walk_time += delta * clampf(horizontal_speed, 0.0, 8.0) * 1.5
+    if action_pose_time > 0.0:
+        action_pose_time = maxf(0.0, action_pose_time - delta)
     var moving := horizontal_speed > 0.15
-    position.y = base_y + (sin(walk_time * 2.0) * 0.035 if moving else 0.0)
+    animation_state = "jump" if vertical_speed > 0.8 else ("fall" if vertical_speed < -0.8 else ("walk" if moving else "idle"))
+    if not action_state.is_empty():
+        animation_state = action_state
+    position.y = base_y + (sin(walk_time * 2.0) * 0.035 if moving else sin(Time.get_ticks_msec() * 0.002) * 0.012)
     for index in animated_limbs.size():
         var phase := walk_time if index % 2 == 0 else walk_time + PI
-        animated_limbs[index].rotation.x = sin(phase) * (0.48 if moving else 0.025)
+        var swing := sin(phase) * (0.48 if moving else 0.025)
+        if animation_state == "jump":
+            swing = -0.32 if index >= 2 else 0.18
+        elif animation_state == "fall":
+            swing = 0.22 if index >= 2 else -0.12
+        elif animation_state == "skill":
+            swing = 0.0
+        animated_limbs[index].rotation.x = swing
+    if is_instance_valid(right_arm_pivot):
+        right_arm_pivot.rotation.x = -0.38 if animation_state in ["idle", "skill"] else animated_limbs[1].rotation.x
+        right_arm_pivot.rotation.z = -0.12
 
-func _make_limb(label: String, at: Vector3, radius: float, height: float, material: Material) -> void:
+func play_action(action_name: String, duration: float = 0.35) -> void:
+    animation_state = action_name
+    action_pose_time = maxf(0.0, duration)
+
+func _build_energy_tool(primary: Material) -> void:
+    weapon_root = Node3D.new()
+    weapon_root.name = "ArcTool"
+    weapon_root.position = Vector3(0.10, -0.24, -0.22)
+    if is_instance_valid(right_arm_pivot):
+        right_arm_pivot.add_child(weapon_root)
+    else:
+        add_child(weapon_root)
+    var grip := MeshInstance3D.new()
+    var grip_mesh := BoxMesh.new()
+    grip_mesh.size = Vector3(0.13, 0.30, 0.14)
+    grip.mesh = grip_mesh
+    grip.material_override = primary
+    weapon_root.add_child(grip)
+    var emitter := MeshInstance3D.new()
+    var emitter_mesh := CylinderMesh.new()
+    emitter_mesh.top_radius = 0.055
+    emitter_mesh.bottom_radius = 0.09
+    emitter_mesh.height = 0.34
+    emitter.mesh = emitter_mesh
+    emitter.rotation.x = PI * 0.5
+    emitter.position.z = -0.20
+    var glow := _material(Color("#54e8ff"), true)
+    emitter.material_override = glow
+    weapon_root.add_child(emitter)
+
+func _make_limb(label: String, at: Vector3, radius: float, height: float, material: Material) -> Node3D:
     var pivot := Node3D.new()
     pivot.name = label + " pivot"
     pivot.position = at
@@ -83,6 +133,7 @@ func _make_limb(label: String, at: Vector3, radius: float, height: float, materi
     pivot.add_child(mesh_instance)
     animated_limbs.append(pivot)
     body_parts.append(mesh_instance)
+    return pivot
 
 func _part(label: String, mesh: PrimitiveMesh, at: Vector3, dimensions: Vector3, material: Material) -> void:
     var instance := MeshInstance3D.new()
