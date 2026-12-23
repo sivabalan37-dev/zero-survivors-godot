@@ -19,6 +19,8 @@
 - [ ] Touch testing and profiling on target Android devices
 - [ ] Enterable buildings, doors and interior navigation
 - [x] Server-owned 200 HP health state, idempotent trusted damage events, elimination and crate placeholder (source/backend tests only)
+- [x] Server-broadcast damage-state events for HP, shield absorption and elimination (source/backend tests)
+- [x] Shield-break flash, non-graphic elimination animation and survivor spectator camera source (Godot CI/device validation pending)
 - [x] 200 MP reserve, trusted server-side MP awards and gradual MP-to-HP conversion (source/backend tests only)
 - [x] Original 18-hero roster, character selector and local training skill prototypes (Godot source only)
 - [x] Eighteen original low-poly procedural hero model palettes and basic walk-cycle source
