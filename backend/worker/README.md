@@ -58,3 +58,16 @@ The Worker obtains the player UID from the verified session; clients cannot choo
 5. Test with multiple authenticated Firebase accounts before exposing the queue to players.
 
 Do not point the existing `MATCH_ROOMS` binding at this class; it remains the separate room connection service.
+
+
+## Phase 13 — deterministic team assignment
+
+When a 50-player group is assembled, the Matchmaker now stores stable team records and writes each matched player's team metadata onto their ticket:
+
+- **Solo:** 50 teams of one player.
+- **Duo:** 25 teams of two players.
+- **Squad:** 12 teams of four plus one explicitly marked two-player partial team.
+
+Each team record contains a stable team ID, one-based team index, member list, capacity and partial-team flag. Each matched ticket contains its team ID, team index, within-team position, team size and capacity. Queue order determines team membership; this is not yet party/invite grouping.
+
+The two-player final Squad team is a transparent prototype rule to preserve the 50-player group size. It is not a final competitive-balance decision. No bots are generated to fill it. Match formation is still a storage operation only; no gameplay instance is started. See [MATCH_TEAMS.md](../../docs/MATCH_TEAMS.md) for the layout and remaining limits.
