@@ -65,9 +65,9 @@ function buildLootSeeds() {
 
 const LOOT_SEEDS = buildLootSeeds();
 const AIRDROP_SCHEDULE = [
-  { id: "loot_90", atMs: 120_000, position: { x: -96, z: 96 }, itemId: "nova_repeater", amount: 1 },
-  { id: "loot_91", atMs: 300_000, position: { x: 96, z: -96 }, itemId: "pulse_carbine", amount: 1 },
-  { id: "loot_92", atMs: 450_000, position: { x: -96, z: -96 }, itemId: "barrier_pod", amount: 2 }
+  { id: "loot_90", atMs: 120_000, seedIndex: 3, itemId: "nova_repeater", amount: 1 },
+  { id: "loot_91", atMs: 300_000, seedIndex: 11, itemId: "pulse_carbine", amount: 1 },
+  { id: "loot_92", atMs: 450_000, seedIndex: 19, itemId: "barrier_pod", amount: 2 }
 ];
 
 function json(body, status = 200) {
@@ -631,7 +631,9 @@ export class MatchInstance {
     let changed = false;
     for (const schedule of AIRDROP_SCHEDULE) {
       if (elapsed < schedule.atMs || await this.storage.get("loot:drop:" + schedule.id)) continue;
-      const point = schedule.position;
+      const seed = LOOT_SEEDS[schedule.seedIndex % LOOT_SEEDS.length];
+      if (!seed) continue;
+      const point = seed.position;
       if (!isWorldPositionSafe(point.x, point.z, 1.0)) continue;
       await this.storage.put("loot:drop:" + schedule.id, {
         dropId: schedule.id,
