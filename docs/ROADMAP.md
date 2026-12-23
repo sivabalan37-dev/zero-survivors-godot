@@ -41,7 +41,9 @@
 - [ ] Matchmaker integration tests against deployed Cloudflare Durable Objects
 - [x] Solo, Duo and Squad team assignment source with stable team IDs and ticket metadata
 - [ ] Party grouping and invite-based team formation
-- [ ] Match instance allocation and player spawn handoff
+- [x] Logical match instance reservation and deterministic spawn handoff source
+- [ ] Provision authoritative match runtime and connect players to an active instance
+- [ ] Godot collision/terrain validation for spawn anchors
 - [ ] Multiplayer transport proof-of-concept with reconnect and room lifecycle
 - [ ] Server-authoritative inventory validation
 - [ ] Android profiling on target devices
