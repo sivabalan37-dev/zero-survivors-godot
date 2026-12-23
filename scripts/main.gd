@@ -270,6 +270,7 @@ func _build_backend_client() -> void:
     backend_client.match_instance_state_updated.connect(_on_match_instance_state_updated)
     backend_client.match_results_received.connect(_on_match_results_received)
     backend_client.storm_state_received.connect(_on_storm_state_received)
+    backend_client.squad_ping_received.connect(_on_squad_ping_received)
     backend_client.match_instance_disconnected.connect(_on_match_instance_disconnected)
     backend_client.character_action_updated.connect(_on_character_action_updated)
     backend_client.match_scan_results.connect(_on_match_scan_results)
@@ -810,6 +811,7 @@ func _build_hud() -> void:
     minimap.offset_bottom = 302
     minimap.z_index = 8
     hud_layer.add_child(minimap)
+    minimap.ping_requested.connect(_on_minimap_ping_requested)
 
     storm_warning = Label.new()
     storm_warning.name = "StormWarning"
@@ -1092,6 +1094,23 @@ func _build_results_panel() -> void:
     close_button.text = "CLOSE RESULTS"
     close_button.pressed.connect(func(): results_panel.visible = false)
     layout.add_child(close_button)
+
+func _on_minimap_ping_requested(world_position: Vector2) -> void:
+    if not is_instance_valid(backend_client) or not backend_client.is_match_connected():
+        pickup_notice.text = "SQUAD PINGS REQUIRE AN ONLINE MATCH"
+        notice_time = 2.5
+        return
+    if not backend_client.send_squad_ping(world_position):
+        pickup_notice.text = "PING COULD NOT BE SENT"
+        notice_time = 2.5
+
+func _on_squad_ping_received(ping: Dictionary) -> void:
+    if not is_instance_valid(minimap) or ping.is_empty():
+        return
+    minimap.call("add_squad_ping", ping)
+    if str(ping.get("playerRef", "")) != local_player_ref:
+        pickup_notice.text = "SQUAD PING • MARKED LOCATION"
+        notice_time = 2.5
 
 func _on_storm_state_received(storm: Dictionary) -> void:
     server_storm_state = storm.duplicate(true)
