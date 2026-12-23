@@ -9,6 +9,7 @@ const BOT_SCRIPT := preload("res://scripts/bot_agent.gd")
 const ACCOUNT_PANEL_SCRIPT := preload("res://scripts/account_panel.gd")
 const BACKEND_SCRIPT := preload("res://scripts/backend_client.gd")
 const MATCHMAKING_PANEL_SCRIPT := preload("res://scripts/matchmaking_panel.gd")
+const CHARACTER_ROSTER_SCRIPT := preload("res://scripts/character_roster.gd")
 
 var player: CharacterBody3D
 var status_label: Label
@@ -36,12 +37,19 @@ var matchmaking_panel
 var remote_players: Dictionary = {}
 var elimination_crates: Dictionary = {}
 var local_player_ref := ""
+var character_select: OptionButton
+var character_skill_label: Label
+var character_skill_button: Button
+var character_skill_status: Label
+var character_notice_time := 0.0
+var character_roster: Array = []
 
 func _ready() -> void:
     _build_world()
     _build_match_rules()
     _build_player()
     _build_hud()
+    _build_character_ui()
     _build_touch_controls()
     _build_pickups()
     _build_bots()
@@ -58,6 +66,16 @@ func _process(delta: float) -> void:
     var online_match := is_instance_valid(player) and player.network_mode_enabled
     if is_instance_valid(match_rules) and not online_match:
         match_rules.advance(delta)
+    if character_notice_time > 0.0:
+        character_notice_time -= delta
+        if character_notice_time <= 0.0 and is_instance_valid(character_skill_status):
+            character_skill_status.text = ""
+    if is_instance_valid(character_skill_status) and is_instance_valid(player):
+        var skill_state := player.get_character_skill_status()
+        if float(skill_state.get("cooldown", 0.0)) > 0.0:
+            character_skill_button.text = "SKILL  %.0fs" % float(skill_state.get("cooldown", 0.0))
+        else:
+            character_skill_button.text = "USE SKILL"
     if notice_time > 0.0:
         notice_time -= delta
         if notice_time <= 0.0 and is_instance_valid(pickup_notice):
@@ -444,6 +462,85 @@ func _build_hud() -> void:
     hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     hint.add_theme_font_size_override("font_size", 13)
     hud_layer.add_child(hint)
+
+func _build_character_ui() -> void:
+    character_roster = CHARACTER_ROSTER_SCRIPT.get_all()
+    character_select = OptionButton.new()
+    character_select.anchor_left = 1.0
+    character_select.anchor_right = 1.0
+    character_select.anchor_top = 0.0
+    character_select.anchor_bottom = 0.0
+    character_select.offset_left = -230
+    character_select.offset_right = -18
+    character_select.offset_top = 18
+    character_select.offset_bottom = 58
+    character_select.add_theme_font_size_override("font_size", 13)
+    for character in character_roster:
+        character_select.add_item(str(character.name) + " • " + str(character.role))
+    hud_layer.add_child(character_select)
+    character_select.item_selected.connect(_on_character_selected)
+
+    character_skill_label = Label.new()
+    character_skill_label.anchor_left = 1.0
+    character_skill_label.anchor_right = 1.0
+    character_skill_label.anchor_top = 0.0
+    character_skill_label.anchor_bottom = 0.0
+    character_skill_label.offset_left = -260
+    character_skill_label.offset_right = -18
+    character_skill_label.offset_top = 62
+    character_skill_label.offset_bottom = 105
+    character_skill_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+    character_skill_label.add_theme_font_size_override("font_size", 11)
+    hud_layer.add_child(character_skill_label)
+
+    character_skill_status = Label.new()
+    character_skill_status.anchor_left = 1.0
+    character_skill_status.anchor_right = 1.0
+    character_skill_status.anchor_top = 0.0
+    character_skill_status.anchor_bottom = 0.0
+    character_skill_status.offset_left = -260
+    character_skill_status.offset_right = -18
+    character_skill_status.offset_top = 106
+    character_skill_status.offset_bottom = 130
+    character_skill_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+    character_skill_status.add_theme_font_size_override("font_size", 11)
+    hud_layer.add_child(character_skill_status)
+
+    character_skill_button = Button.new()
+    character_skill_button.text = "USE SKILL"
+    character_skill_button.anchor_left = 1.0
+    character_skill_button.anchor_right = 1.0
+    character_skill_button.anchor_top = 1.0
+    character_skill_button.anchor_bottom = 1.0
+    character_skill_button.offset_left = -250
+    character_skill_button.offset_right = -140
+    character_skill_button.offset_top = -105
+    character_skill_button.offset_bottom = -30
+    character_skill_button.add_theme_font_size_override("font_size", 13)
+    character_skill_button.pressed.connect(_on_character_skill_pressed)
+    hud_layer.add_child(character_skill_button)
+
+    _on_character_selected(0)
+
+func _on_character_selected(index: int) -> void:
+    if index < 0 or index >= character_roster.size():
+        return
+    var character: Dictionary = character_roster[index]
+    player.set_selected_character(character)
+    character_skill_label.text = "%s — %s" % [character.skill, character.description]
+    character_skill_status.text = "%s • %s" % [character.name, character.passive]
+
+func _on_character_skill_pressed() -> void:
+    if not is_instance_valid(player):
+        return
+    var result: Dictionary = player.activate_character_skill()
+    character_skill_status.text = str(result.get("message", "Skill unavailable"))
+    character_notice_time = 3.0
+    if result.get("ok", false):
+        health_bar.value = player.authoritative_health
+        health_text.text = "HP  %d / %d" % [player.authoritative_health, player.authoritative_max_health]
+        mp_bar.value = player.authoritative_mp
+        mp_text.text = "MP  %.1f / %.0f" % [player.authoritative_mp, player.authoritative_max_mp]
 
 func _build_touch_controls() -> void:
     var joystick = JOYSTICK_SCRIPT.new()
