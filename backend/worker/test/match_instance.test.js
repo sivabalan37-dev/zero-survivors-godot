@@ -2199,10 +2199,10 @@ test("Energy Wall deployment rejects players without the equipped gadget", async
 
 test("authoritative player movement stops at an active Energy Wall", () => {
   const now = 5000;
-  const wall = createEnergyWall({ wallId: "move-wall", ownerId: "builder", x: 60, z: 18, facing: 0, now });
-  const start = { x: 60, y: 1.2, z: 19 };
+  const wall = createEnergyWall({ wallId: "move-wall", ownerId: "builder", x: -60, z: -1.2, facing: 0, now });
+  const start = { x: -60, y: 1.2, z: -0.4 };
   const next = stepPlayerPosition(start, { moveX: 0, moveZ: -1 }, 0.1, 1, [wall], now + 1);
-  assert.ok(next.z > 18.5 && next.z < 19);
+  assert.ok(next.z > -0.95 && next.z < -0.4);
   const expired = stepPlayerPosition(start, { moveX: 0, moveZ: -1 }, 0.1, 1, [wall], wall.expiresAt);
-  assert.ok(expired.z < 19);
+  assert.ok(expired.z < -0.4);
 });
