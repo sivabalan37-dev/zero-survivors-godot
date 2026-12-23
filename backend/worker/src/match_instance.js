@@ -635,6 +635,11 @@ export class MatchInstance {
       if (!seed) continue;
       const point = seed.position;
       if (!isWorldPositionSafe(point.x, point.z, 1.0)) continue;
+      const replacedDropId = "loot_" + String(schedule.seedIndex + 1).padStart(2, "0");
+      const replacedDrop = await this.storage.get("loot:drop:" + replacedDropId);
+      if (replacedDrop && replacedDrop.claimed !== true) {
+        await this.storage.put("loot:drop:" + replacedDropId, { ...replacedDrop, claimed: true, claimedBy: "airdrop_replaced", claimedAt: now });
+      }
       await this.storage.put("loot:drop:" + schedule.id, {
         dropId: schedule.id,
         itemId: schedule.itemId,
