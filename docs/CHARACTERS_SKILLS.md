@@ -32,7 +32,10 @@ ZERO SURVIVORS uses an original cast. The supplied anime names, character design
 - The first character is selected by default; the player can change selection in the local training scene.
 - Recon skills temporarily highlight training bots within range.
 - Mobility, jump, dash, healing, MP, shield and stealth effects are prototype effects.
-- Character skill activation is disabled in online matches until server-authoritative skill validation and cooldowns are implemented. This prevents clients from granting themselves health, MP, shields or movement advantages.
+- Online character selection and skill activation now have server-side message validation and per-character cooldown timestamps. Clients cannot supply skill values, healing amounts, MP, shield points or cooldown durations.
+- Server-side heal, MP and shield skills update stored player state. Shield absorbs trusted server damage before HP.
+- Speed, jump, dash, stealth, scan and team-speed skills are currently recorded as server-owned active effects but are not yet fully applied to authoritative movement, visibility or teammates. Do not treat those effects as gameplay-complete.
+- The Godot API client now exposes online character-selection and skill-activation WebSocket methods. The character UI still needs to call these methods and display server cooldown/results.
 - Shield points are stored locally but cannot absorb damage yet because the authoritative damage/armor pipeline is not connected.
 - Healing and MP skills affect local training values only; they do not modify server player state.
 - Team buffs currently affect only the local training player.
@@ -43,4 +46,4 @@ Create original 3D models, outfits, colors, animations, portraits, voice lines a
 
 ## Validation status
 
-Source implementation only. Backend CI does not parse or run Godot GDScript. Godot editor import, visual layout, animation, Android touch testing and online skill integration remain pending.
+Backend skill rules and WebSocket validation have automated source tests. Source implementation only: backend CI does not parse or run Godot GDScript. Godot editor import, visual layout, animation, Android touch testing, full movement/visibility/team skill effects and UI-to-server integration remain pending.
