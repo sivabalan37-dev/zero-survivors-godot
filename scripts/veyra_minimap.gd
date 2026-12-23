@@ -122,12 +122,21 @@ func _draw() -> void:
         if int(ping.get("expiresAt", 0)) <= now_ms:
             continue
         var ping_point := _map_point(Vector2(float(ping.get("x", 0.0)), float(ping.get("z", 0.0))), center, scale_value)
+        var ping_type := str(ping.get("pingType", "location"))
+        var ping_color := Color(1.0,0.72,0.24,1.0)
+        var ping_label := "GO"
+        if ping_type == "danger":
+            ping_color = Color(1.0,0.28,0.22,1.0)
+            ping_label = "!"
+        elif ping_type == "loot":
+            ping_color = Color(0.28,0.92,1.0,1.0)
+            ping_label = "$"
         var pulse := 1.0 + 0.22 * absf(sin(Time.get_ticks_msec() / 180.0))
-        draw_circle(ping_point, 6.0 * pulse, Color(1.0,0.55,0.12,0.24))
-        draw_arc(ping_point, 7.0 * pulse, 0.0, TAU, 24, Color(1.0,0.72,0.24,1.0), 2.0, true)
-        draw_line(ping_point + Vector2(-4,0), ping_point + Vector2(4,0), Color(1.0,0.92,0.72,1.0), 1.5, true)
-        draw_line(ping_point + Vector2(0,-4), ping_point + Vector2(0,4), Color(1.0,0.92,0.72,1.0), 1.5, true)
-        draw_string(get_theme_default_font(), ping_point + Vector2(8,-6), "PING", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(1.0,0.86,0.58,1.0))
+        draw_circle(ping_point, 6.0 * pulse, Color(ping_color.r,ping_color.g,ping_color.b,0.24))
+        draw_arc(ping_point, 7.0 * pulse, 0.0, TAU, 24, ping_color, 2.0, true)
+        draw_line(ping_point + Vector2(-4,0), ping_point + Vector2(4,0), ping_color, 1.5, true)
+        draw_line(ping_point + Vector2(0,-4), ping_point + Vector2(0,4), ping_color, 1.5, true)
+        draw_string(get_theme_default_font(), ping_point + Vector2(8,-6), ping_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, ping_color)
 
     var teammate_count := 0
     for teammate in teammate_markers:
