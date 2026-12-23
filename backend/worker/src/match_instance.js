@@ -3,6 +3,7 @@ import { CHARACTER_SKILLS, activateCharacterSkill, absorbShieldDamage } from "./
 import { addInventoryItem, consumeInventoryItem, createPlayerInventory, equipInventoryItem, getPublicEquipment, publicInventory, splitInventoryForLoot, transferInventoryContents } from "./game_items.js";
 import { ARC_TOOL, WEAPONS, normalizeCombatMessage, findArcToolTarget } from "./combat_rules.js";
 import { STORM_DAMAGE_PER_TICK, STORM_TICK_MS, getStormState, isOutsideStorm } from "./storm_rules.js";
+import { ENERGY_WALL, createEnergyWall, isEnergyWallActive } from "./energy_wall_rules.js";
 
 const MAX_PLAYERS = 50;
 const GRANT_TTL_MAX_MS = 2 * 60 * 1000;
@@ -553,6 +554,7 @@ export class MatchInstance {
     const loot = await this.getLootSnapshot();
     const crates = await this.getLootCrateSnapshot();
     const vehicles = await this.getVehicleSnapshot();
+    const energyWalls = await this.getEnergyWallSnapshot();
     server.send(JSON.stringify({
       type: "welcome",
       matchId: reservation.meta.matchId,
@@ -642,6 +644,10 @@ export class MatchInstance {
     }
     if (payload?.type === "use_item") {
       await this.handleUseItem(ws, attachment, payload);
+      return;
+    }
+    if (payload?.type === "energy_wall_deploy") {
+      await this.handleEnergyWallDeploy(ws, attachment);
       return;
     }
 
@@ -1541,6 +1547,82 @@ export class MatchInstance {
     await this.broadcastLootSnapshot();
   }
 
+  async getEnergyWallSnapshot(now = Date.now()) {
+    const stored = await this.storage.list({ prefix: "energy-wall:", limit: MAX_PLAYERS * 2 });
+    return [...stored.values()]
+      .filter((wall) => isEnergyWallActive(wall, now))
+      .map((wall) => ({
+        wallId: wall.wallId,
+        ownerId: wall.ownerId,
+        position: wall.position,
+        facing: wall.facing,
+        width: wall.width,
+        height: wall.height,
+        thickness: wall.thickness,
+        durability: wall.durability,
+        createdAt: wall.createdAt,
+        expiresAt: wall.expiresAt
+      }));
+  }
+
+  async broadcastEnergyWalls() {
+    const packet = JSON.stringify({
+      type: "energy_wall_state",
+      walls: await this.getEnergyWallSnapshot(),
+      serverTime: Date.now()
+    });
+    for (const socket of this.state.getWebSockets()) {
+      try { socket.send(packet); } catch {}
+    }
+  }
+
+  async handleEnergyWallDeploy(ws, attachment) {
+    const now = Date.now();
+    const result = await this.storage.transaction(async (txn) => {
+      const key = "player:" + attachment.playerId;
+      const player = await txn.get(key);
+      if (!player || !player.connected || player.connectionId !== attachment.connectionId) return { code: "PLAYER_NOT_ACTIVE" };
+      if (player.eliminated === true) return { code: "PLAYER_ELIMINATED" };
+      if (player.vehicleId) return { code: "EXIT_VEHICLE_TO_DEPLOY" };
+      if (player.inventory?.equipped?.gadget !== "barrier_pod") return { code: "ENERGY_WALL_NOT_EQUIPPED" };
+      const lastDeployAt = Number.isFinite(player.lastEnergyWallAt) ? player.lastEnergyWallAt : 0;
+      if (now - lastDeployAt < ENERGY_WALL.cooldownMs) {
+        return { code: "ENERGY_WALL_COOLDOWN", retryAt: lastDeployAt + ENERGY_WALL.cooldownMs };
+      }
+      const walls = await txn.list({ prefix: "energy-wall:", limit: MAX_PLAYERS * 2 + 1 });
+      const activeWalls = [...walls.values()].filter((wall) => isEnergyWallActive(wall, now));
+      if (activeWalls.length >= MAX_PLAYERS * 2) return { code: "ENERGY_WALL_LIMIT" };
+      const facing = Number.isFinite(player.rotationY) ? player.rotationY : 0;
+      const distance = 2.2;
+      const x = player.position.x - Math.sin(facing) * distance;
+      const z = player.position.z - Math.cos(facing) * distance;
+      if (!isWorldPositionSafe(x, z, 2.8)) return { code: "ENERGY_WALL_BLOCKED" };
+      const consumed = consumeInventoryItem(player.inventory, "barrier_pod");
+      if (!consumed.ok) return { code: "NO_ENERGY_WALL" };
+      const wallId = "ew_" + String(now) + "_" + String(attachment.playerId).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 24);
+      const wall = createEnergyWall({ wallId, ownerId: player.playerId, x, z, facing, now });
+      if (!wall) return { code: "ENERGY_WALL_BLOCKED" };
+      const storedWall = { ...wall, position: { x, y: 1.4, z } };
+      const updatedPlayer = { ...player, inventory: consumed.inventory, lastEnergyWallAt: now };
+      await txn.put("energy-wall:" + wallId, storedWall);
+      await txn.put(key, updatedPlayer);
+      return { code: "OK", player: updatedPlayer, wall: storedWall };
+    });
+    if (result.code !== "OK") {
+      ws.send(JSON.stringify({ type: "error", code: result.code, retryAt: result.retryAt || null }));
+      return;
+    }
+    ws.send(JSON.stringify({
+      type: "energy_wall_deployed",
+      wall: result.wall,
+      inventory: publicInventory(result.player.inventory),
+      player: publicPlayer(result.player),
+      serverTime: now
+    }));
+    await this.broadcastPlayerUpdate(result.player);
+    await this.broadcastEnergyWalls();
+  }
+
   async handleUseItem(ws, attachment, payload) {
     if (typeof payload.itemId !== "string" || payload.itemId.length > 32) {
       ws.send(JSON.stringify({ type: "error", code: "INVALID_ITEM" }));
@@ -1987,6 +2069,15 @@ export class MatchInstance {
 
     const now = Date.now();
     const airdropsChanged = await this.spawnScheduledAirdrops(meta, now);
+    const storedWalls = await this.storage.list({ prefix: "energy-wall:", limit: MAX_PLAYERS * 2 });
+    let expiredWallsChanged = false;
+    for (const [key, wall] of storedWalls.entries()) {
+      if (!isEnergyWallActive(wall, now)) {
+        await this.storage.delete(key);
+        expiredWallsChanged = true;
+      }
+    }
+    if (expiredWallsChanged) await this.broadcastEnergyWalls();
     if (airdropsChanged) await this.broadcastLootSnapshot();
     const storm = getStormState(meta.startedAt, now);
     if (storm.matchComplete) {
