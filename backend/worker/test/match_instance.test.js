@@ -759,7 +759,7 @@ test("server shield absorbs damage before health and cannot become negative", ()
 
 test("server damage broadcasts shield-break and health state without client authority", async () => {
   const { instance, storage, state } = makeInstance();
-  storage.data.set("shield-break-player", {
+  storage.data.set("player:shield-break-player", {
     playerId: "shield-break-player",
     playerRef: "P-SHIELDBRK",
     position: { x: 3, y: 1.2, z: 7 },
