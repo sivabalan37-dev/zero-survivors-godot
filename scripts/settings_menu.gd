@@ -62,7 +62,9 @@ func _ready() -> void:
     _add_check(content, "shadows", "Dynamic shadows (higher GPU load)")
     _add_option(content, "effects", "Effects Quality", ["Low", "Medium", "High"])
     var note := Label.new()
-    note.text = "Scope sensitivity values save now; scope-specific aiming activates when those scope controls are added. High refresh rates depend on the display and device; Uncapped removes the engine FPS cap but does not guarantee a particular FPS."
+    var refresh_hz := DisplayServer.screen_get_refresh_rate()
+    var refresh_note := "Display refresh: %.0f Hz" % refresh_hz if refresh_hz > 0.0 else "Display refresh: unavailable"
+    note.text = "Scope sensitivity values save now; scope-specific aiming activates when those scope controls are added. " + refresh_note + ". FPS options are caps only; the display, V-Sync, device load and thermal state determine actual frame rate. Uncapped removes the engine FPS cap."
     note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     note.add_theme_font_size_override("font_size", 11)
     content.add_child(note)
