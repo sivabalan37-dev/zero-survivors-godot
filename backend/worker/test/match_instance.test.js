@@ -293,7 +293,7 @@ test("advances previous movement using server time and ignores client-supplied c
     assert.equal(player.position.z, -96);
     assert.equal(player.rotationY, 0.5);
     assert.equal(player.lastInputSeq, 1);
-    assert.deepEqual(player.input, { moveX: 0, moveZ: 0, yaw: 0.5 });
+    assert.deepEqual(player.input, { moveX: 0, moveZ: 0, yaw: 0.5, jump: false });
     assert.equal(messages.some((packet) => packet.type === "player_update"), true);
   } finally {
     Date.now = originalNow;
@@ -444,4 +444,101 @@ test("server jump uses a fixed impulse, gravity and trusted ground height", () =
 test("jump input cannot set a client-selected vertical coordinate or velocity", () => {
   const input = normalizeMovementInput({ type: "input", seq: 1, moveX: 0, moveZ: 0, yaw: 0, jump: true, y: 500, velocityY: 999 });
   assert.deepEqual(input, { seq: 1, moveX: 0, moveZ: 0, yaw: 0, jump: true });
+});
+
+
+test("server damage is bounded, idempotent and updates health without client authority", async () => {
+  const { instance, storage, state } = makeInstance();
+  storage.data.set("player:target-player", {
+    playerId: "target-player",
+    playerRef: "P-TARGET01",
+    position: { x: 8, y: 1.2, z: 12 },
+    health: 100,
+    eliminated: false,
+    connected: true,
+    connectionId: "connection-target"
+  });
+  const packets = [];
+  state.sockets.push({ send: (raw) => packets.push(JSON.parse(raw)) });
+
+  const first = await instance.applyServerDamage("target-player", 35, "damage_event_0001", "gameplay");
+  assert.equal(first.ok, true);
+  assert.equal(first.damageApplied, 35);
+  assert.equal(first.player.health, 65);
+  assert.equal(first.player.eliminated, false);
+  assert.equal(first.player.lootCrate, null);
+
+  const duplicate = await instance.applyServerDamage("target-player", 35, "damage_event_0001", "gameplay");
+  assert.deepEqual(duplicate, { ok: false, code: "DUPLICATE_EVENT" });
+  assert.equal((await storage.get("player:target-player")).health, 65);
+  assert.equal(packets.some((packet) => packet.type === "player_update"), true);
+});
+
+test("server damage eliminates at zero health and creates one loot-crate placeholder", async () => {
+  const { instance, storage } = makeInstance();
+  storage.data.set("player:target-player", {
+    playerId: "target-player",
+    playerRef: "P-TARGET01",
+    position: { x: 8, y: 1.2, z: 12 },
+    health: 25,
+    eliminated: false,
+    connected: true,
+    connectionId: "connection-target"
+  });
+
+  const result = await instance.applyServerDamage("target-player", 40, "damage_event_0002", "storm");
+  assert.equal(result.ok, true);
+  assert.equal(result.player.health, 0);
+  assert.equal(result.player.eliminated, true);
+  assert.equal(result.player.lootCrate.contentsStatus, "pending_authoritative_inventory");
+
+  const storedCrate = await storage.get("loot-crate:target-player");
+  assert.equal(storedCrate.crateId, result.player.lootCrate.crateId);
+  assert.deepEqual(storedCrate.position, { x: 8, y: 1.2, z: 12 });
+
+  const repeated = await instance.applyServerDamage("target-player", 10, "damage_event_0003", "storm");
+  assert.deepEqual(repeated, { ok: false, code: "PLAYER_ALREADY_ELIMINATED" });
+  assert.equal((await storage.get("player:target-player")).health, 0);
+});
+
+test("rejects malformed server damage and refuses unknown targets", async () => {
+  const { instance } = makeInstance();
+  assert.deepEqual(
+    await instance.applyServerDamage("target-player", 0, "damage_event_0004"),
+    { ok: false, code: "INVALID_DAMAGE_EVENT" }
+  );
+  assert.deepEqual(
+    await instance.applyServerDamage("target-player", 101, "damage_event_0005"),
+    { ok: false, code: "INVALID_DAMAGE_EVENT" }
+  );
+  assert.deepEqual(
+    await instance.applyServerDamage("missing-player", 20, "damage_event_0006"),
+    { ok: false, code: "PLAYER_NOT_FOUND" }
+  );
+});
+
+test("WebSocket clients cannot submit damage or elimination commands", async () => {
+  const { instance, storage } = makeInstance();
+  storage.data.set("player:target-player", {
+    playerId: "target-player",
+    connectionId: "connection-target",
+    position: { x: 8, y: 1.2, z: 12 },
+    health: 100,
+    eliminated: false,
+    connected: true
+  });
+  const messages = [];
+  const socket = {
+    deserializeAttachment: () => ({ playerId: "target-player", connectionId: "connection-target" }),
+    send: (raw) => messages.push(JSON.parse(raw))
+  };
+
+  await instance.webSocketMessage(socket, JSON.stringify({
+    type: "damage",
+    targetPlayerId: "target-player",
+    amount: 100,
+    health: 0
+  }));
+  assert.equal(messages.some((message) => message.code === "INVALID_INPUT"), true);
+  assert.equal((await storage.get("player:target-player")).health, 100);
 });
