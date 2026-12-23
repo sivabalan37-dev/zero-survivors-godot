@@ -98,7 +98,7 @@ The room stores the last bounded movement input from each client. On each accept
 
 The Godot API client requests the grant, polls the WebSocket, submits horizontal movement input, and reads snapshots. The local player follows the server position and other players appear as simple placeholder capsules.
 
-**Prototype limits:** the event-driven movement handler is a proof of concept, not a production-grade 50-player simulation. Movement is horizontal and bounded to the island rectangle only; there are no obstacle/terrain collision checks, jump support, reconciliation, lag compensation, authoritative match timer/zone, or full gameplay state. The per-input WebSocket fan-out and storage writes need Cloudflare load/cost testing. WebSocket runtime integration and Godot/Android tests remain pending.
+**Prototype limits:** the event-driven movement handler is a proof of concept, not a production-grade 50-player simulation. Phase 16 adds approximate server-side X/Z collision against static greybox buildings and landmark solids. Jump support, slopes, vertical collision, trees/water collision, reconciliation, lag compensation, authoritative match timer/zone and full gameplay state are still missing. Per-input WebSocket fan-out and storage writes need Cloudflare load/cost testing. WebSocket runtime integration and Godot/Android tests remain pending.
 
 
 ## Phase 16 — server-side greybox collision validation
