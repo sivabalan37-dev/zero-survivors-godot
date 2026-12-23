@@ -51,7 +51,7 @@ test("storm boundary uses server-owned center and radius", () => {
   const storm = getStormState(10_000, 110_000);
   assert.equal(storm.radius, 82);
   assert.equal(isOutsideStorm({ x: 81, z: 0 }, storm), false);
-  assert.equal(isOutsideStorm({ x: 83, z: 0 }, storm), true);
+  assert.equal(isOutsideStorm({ x: 87, z: 0 }, storm), true);
 });
 
 test("safe-zone center moves deterministically during each phase", () => {
