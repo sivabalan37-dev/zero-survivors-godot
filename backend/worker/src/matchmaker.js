@@ -3,6 +3,22 @@ const REGIONS = new Set(["asia", "europe", "north-america"]);
 const PLAYERS_PER_MATCH = 50;
 const MAX_WAITING_PER_QUEUE = 500;
 const QUEUE_TTL_MS = 30 * 60 * 1000;
+const MAP_ID = "veyra_island";
+const MAP_VERSION = "greybox-220-v1";
+const SPAWN_PLAN_VERSION = "veyra-grid-v1";
+const SPAWN_HEIGHT = 1.2;
+const SPAWN_POIS = [
+  [0, 0], [-62, -48], [55, -58], [-82, 55], [78, 55], [-20, 76],
+  [20, 30], [72, -4], [-8, -78], [-82, -5], [40, 82], [98, 18]
+];
+const SPAWN_RIVERS = [
+  [-35, -110, -8, 110, 8],
+  [110, -30, 45, 35, 6],
+  [-8, -110, 20, -70, 5]
+];
+const TEAM_SPAWN_OFFSETS = [
+  [-1.5, -1.5], [1.5, -1.5], [-1.5, 1.5], [1.5, 1.5]
+];
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -37,13 +53,110 @@ function buildTeams(matchId, playerIds, mode) {
   return teams;
 }
 
+function distanceToSegment(x, z, ax, az, bx, bz) {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const lengthSquared = dx * dx + dz * dz;
+  const t = lengthSquared === 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / lengthSquared));
+  return Math.hypot(x - (ax + t * dx), z - (az + t * dz));
+}
+
+function isSpawnPointAllowed(x, z) {
+  if (x * x + z * z > 104 * 104) return false;
+  if (SPAWN_POIS.some(([px, pz]) => Math.hypot(x - px, z - pz) < 17)) return false;
+  if (SPAWN_RIVERS.some(([ax, az, bx, bz, exclusion]) =>
+    distanceToSegment(x, z, ax, az, bx, bz) < exclusion
+  )) return false;
+  return true;
+}
+
+function seededRandom(seedText) {
+  let seed = 2166136261;
+  for (let i = 0; i < seedText.length; i++) {
+    seed = Math.imul(seed ^ seedText.charCodeAt(i), 16777619) >>> 0;
+  }
+  return () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 0x100000000;
+  };
+}
+
+function buildSpawnSlots(instanceId, count) {
+  const candidates = [];
+  for (let x = -96; x <= 96; x += 12) {
+    for (let z = -96; z <= 96; z += 12) {
+      if (isSpawnPointAllowed(x, z)) candidates.push({ x, z });
+    }
+  }
+  if (candidates.length < count) {
+    throw new Error("The Veyra spawn grid does not contain enough clear prototype slots.");
+  }
+
+  const random = seededRandom(instanceId);
+  for (let index = candidates.length - 1; index > 0; index--) {
+    const swapIndex = Math.floor(random() * (index + 1));
+    [candidates[index], candidates[swapIndex]] = [candidates[swapIndex], candidates[index]];
+  }
+  return candidates.slice(0, count).map((point, index) => ({
+    zoneId: `spawn_${String(index + 1).padStart(2, "0")}`,
+    center: { x: point.x, y: 0, z: point.z }
+  }));
+}
+
+function buildInstance(matchId, region, playerCount, now) {
+  const instanceId = `zsi_${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`;
+  return {
+    instanceId,
+    matchId,
+    region,
+    mapId: MAP_ID,
+    mapVersion: MAP_VERSION,
+    spawnPlanVersion: SPAWN_PLAN_VERSION,
+    status: "reserved",
+    runtimeStatus: "not_provisioned",
+    expectedPlayers: playerCount,
+    createdAt: now
+  };
+}
+
+function makePlayerHandoff(instance, team, memberIndex, slot) {
+  const [offsetX, offsetZ] = TEAM_SPAWN_OFFSETS[memberIndex] || [0, 0];
+  return {
+    instance: {
+      instanceId: instance.instanceId,
+      mapId: instance.mapId,
+      mapVersion: instance.mapVersion,
+      region: instance.region,
+      runtimeStatus: instance.runtimeStatus
+    },
+    team: {
+      teamId: team.teamId,
+      teamIndex: team.teamIndex,
+      teamPosition: memberIndex + 1,
+      teamSize: team.teamSize,
+      teamCapacity: team.teamCapacity,
+      teamIsPartial: team.isPartial
+    },
+    spawn: {
+      zoneId: slot.zoneId,
+      position: {
+        x: slot.center.x + offsetX,
+        y: SPAWN_HEIGHT,
+        z: slot.center.z + offsetZ
+      },
+      rotationY: 0
+    }
+  };
+}
+
 /**
  * One Matchmaker Durable Object is assigned to each mode + broad region.
  * Its input gate serializes queue changes; storage transactions keep ticket
  * and waiting-list changes consistent across restarts.
  *
- * A "matched" ticket means 50 players have been grouped. It does NOT mean
- * a game simulation server is running or that a playable match has started.
+ * A "matched" ticket includes a logical match/instance reservation and a
+ * prototype spawn transform. It does NOT mean a runtime server is running
+ * or that a playable match has started.
  */
 export class Matchmaker {
   constructor(state, env) {
@@ -118,19 +231,20 @@ export class Matchmaker {
         const matchId = `zs_${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`;
         const playerIds = selected.map(([, value]) => value.playerId);
         const teams = buildTeams(matchId, playerIds, mode);
-        const playerTeam = new Map();
-        for (const team of teams) {
-          team.playerIds.forEach((playerId, index) => {
-            playerTeam.set(playerId, {
-              teamId: team.teamId,
-              teamIndex: team.teamIndex,
-              teamPosition: index + 1,
-              teamSize: team.teamSize,
-              teamCapacity: team.teamCapacity,
-              teamIsPartial: team.isPartial
-            });
+        const instance = buildInstance(matchId, region, playerIds.length, now);
+        const spawnSlots = buildSpawnSlots(instance.instanceId, teams.length);
+        const playerAssignments = new Map();
+
+        for (let teamIndex = 0; teamIndex < teams.length; teamIndex++) {
+          const team = teams[teamIndex];
+          const slot = spawnSlots[teamIndex];
+          team.spawnZoneId = slot.zoneId;
+          team.spawnCenter = slot.center;
+          team.playerIds.forEach((playerId, memberIndex) => {
+            playerAssignments.set(playerId, makePlayerHandoff(instance, team, memberIndex, slot));
           });
         }
+
         const match = {
           matchId,
           mode,
@@ -140,6 +254,7 @@ export class Matchmaker {
           playersPerMatch: PLAYERS_PER_MATCH,
           teamCount: teams.length,
           teamCapacity: teamCapacityFor(mode),
+          instance,
           createdAt: now,
           playerIds,
           teams
@@ -155,7 +270,7 @@ export class Matchmaker {
               matchId,
               matchedAt: now,
               position: null,
-              ...(playerTeam.get(value.playerId) || {})
+              ...(playerAssignments.get(value.playerId) || {})
             });
           }
         }
