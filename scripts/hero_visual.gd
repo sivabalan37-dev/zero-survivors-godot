@@ -87,10 +87,11 @@ func _make_limb(label: String, at: Vector3, radius: float, height: float, materi
 func _part(label: String, mesh: PrimitiveMesh, at: Vector3, dimensions: Vector3, material: Material) -> void:
     var instance := MeshInstance3D.new()
     instance.name = label
-    mesh.size = dimensions if mesh is BoxMesh else mesh.size
+    if mesh is BoxMesh:
+        (mesh as BoxMesh).size = dimensions
     if mesh is SphereMesh:
-        mesh.radius = 0.5
-        mesh.height = 1.0
+        (mesh as SphereMesh).radius = 0.5
+        (mesh as SphereMesh).height = 1.0
     instance.mesh = mesh
     instance.scale = dimensions if mesh is SphereMesh else Vector3.ONE
     instance.position = at
