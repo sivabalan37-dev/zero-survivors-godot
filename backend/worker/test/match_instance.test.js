@@ -1015,7 +1015,10 @@ test("scheduled airdrops spawn at server match times with safe fixed landing poi
   assert.equal(airdrop.itemId, "nova_repeater");
   assert.equal(isWorldPositionSafe(airdrop.position.x, airdrop.position.z, 1.0), true);
   assert.equal(await instance.spawnScheduledAirdrops({ startedAt }, startedAt + 120_500), false);
-  assert.equal((await instance.getLootSnapshot()).filter((drop) => drop.airdrop).length, 1);
+  assert.ok(await instance.spawnScheduledAirdrops({ startedAt }, startedAt + 8 * 60_000));
+  const allAirdrops = (await instance.getLootSnapshot()).filter((drop) => drop.airdrop);
+  assert.equal(allAirdrops.length, 3);
+  for (const supply of allAirdrops) assert.equal(isWorldPositionSafe(supply.position.x, supply.position.z, 1.0), true);
   assert.ok(await storage.get("loot:drop:loot_90"));
 });
 
