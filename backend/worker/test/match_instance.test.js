@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MatchInstance, normalizeMovementInput, stepPlayerPosition } from "../src/match_instance.js";
+import { MatchInstance, normalizeMovementInput, stepPlayerPosition, stepPlayerPhysics } from "../src/match_instance.js";
 import { isWorldPositionBlocked, isWorldPositionSafe, isSafeTeamSpawnCenter } from "../src/world_collision.js";
 
 class MemoryStorage {
@@ -242,6 +242,7 @@ test("validates movement input and ignores client-supplied position values", () 
 
   assert.equal(normalizeMovementInput({ type: "input", seq: 0, moveX: 0, moveZ: 0 }), null);
   assert.equal(normalizeMovementInput({ type: "input", seq: 2, moveX: 5, moveZ: 0 }), null);
+  assert.equal(normalizeMovementInput({ type: "input", seq: 3, moveX: 0, moveZ: 0, jump: "yes" }), null);
   assert.equal(normalizeMovementInput({ type: "teleport", seq: 3, moveX: 0, moveZ: 0 }), null);
 });
 
@@ -418,3 +419,4 @@ test("server movement uses server delta, caps step size and keeps player inside 
   const stopped = stepPlayerPosition(start, { moveX: 0, moveZ: 0 }, 0.1);
   assert.deepEqual(stopped, start);
 });
+\n\ntest("server jump uses a fixed impulse, gravity and trusted ground height", () => {\n  const start = { x: 4, y: 1.2, z: 6 };\n  const first = stepPlayerPhysics(start, { moveX: 0, moveZ: 0, jump: true }, 0.05, { groundY: 1.2, grounded: true, verticalVelocity: 0, previousJump: false });\n  assert.ok(first.position.y > 1.2);\n  assert.equal(first.grounded, false);\n  assert.ok(first.verticalVelocity < 5.2);\n\n  const held = stepPlayerPhysics(first.position, { moveX: 0, moveZ: 0, jump: true }, 0.05, first);\n  assert.ok(held.position.y > first.position.y);\n  assert.ok(held.position.y < 2.0, "A held jump must not retrigger or set arbitrary height");\n\n  let state = held;\n  for (let i = 0; i < 100; i++) {\n    state = stepPlayerPhysics(state.position, { moveX: 0, moveZ: 0, jump: false }, 0.1, state);\n  }\n  assert.equal(state.position.y, 1.2);\n  assert.equal(state.verticalVelocity, 0);\n  assert.equal(state.grounded, true);\n});\n\ntest("jump input cannot set a client-selected vertical coordinate or velocity", () => {\n  const input = normalizeMovementInput({ type: "input", seq: 1, moveX: 0, moveZ: 0, yaw: 0, jump: true, y: 500, velocityY: 999 });\n  assert.deepEqual(input, { seq: 1, moveX: 0, moveZ: 0, yaw: 0, jump: true });\n});\n
