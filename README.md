@@ -56,3 +56,8 @@ Weapon/projectile hit detection, active storm/fall damage sources, MP pickups/ob
 ## Original hero visuals
 
 ZERO SURVIVORS includes 18 original procedural low-poly hero visual variants, basic walk-cycle animation and a generated portrait preview in the character selector. These are prototype placeholder models; see [Hero Models](docs/HERO_MODELS.md) for limits and validation status.
+
+
+## Hero equipment and remote appearance
+
+The procedural heroes now include a cosmetic Arc Tool, basic idle/walk/jump/fall/skill poses, and remote players render the hero selected by the server. These remain visual prototypes; see [Hero Equipment & Animation](docs/HERO_EQUIPMENT_ANIMATION.md). No firing or damage gameplay is included in this visual phase.
