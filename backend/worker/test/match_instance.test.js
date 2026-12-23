@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { MatchInstance, normalizeMovementInput, stepPlayerPosition, stepPlayerPhysics, convertMPToHealth } from "../src/match_instance.js";
 import { isWorldPositionBlocked, isWorldPositionSafe, isSafeTeamSpawnCenter } from "../src/world_collision.js";
 import { activateCharacterSkill, absorbShieldDamage } from "../src/character_skills.js";
+import { publicInventory } from "../src/game_items.js";
 
 class MemoryStorage {
   constructor() {
@@ -854,4 +855,136 @@ test("team speed skill gives nearby teammates a server-calculated movement bonus
   } finally {
     Date.now = originalNow;
   }
+});
+
+
+test("loot snapshot seeds safe, spaced drops and preserves claimed state", async () => {
+  const { instance, storage } = makeInstance();
+  const drops = await instance.getLootSnapshot();
+  assert.ok(drops.length >= 8, "the island should receive enough loot containers");
+  for (const drop of drops) {
+    assert.equal(isWorldPositionSafe(drop.position.x, drop.position.z, 1.0), true);
+    assert.equal(drop.claimed, undefined);
+  }
+  const again = await instance.getLootSnapshot();
+  assert.deepEqual(again, drops);
+  assert.ok(await storage.get("loot:seeded"));
+});
+
+test("loot claim checks range, stores inventory on server and broadcasts consumed drop", async () => {
+  const { instance, storage, state } = makeInstance();
+  const drops = await instance.getLootSnapshot();
+  const drop = drops[0];
+  storage.data.set("meta", { matchId: "zs_0123456789abcdefabcd" });
+  storage.data.set("player:looter", {
+    playerId: "looter", playerRef: "P-LOOTER01", connectionId: "loot-connection",
+    position: { x: drop.position.x + 80, y: 1.2, z: drop.position.z },
+    health: 200, mp: 0, eliminated: false, connected: true,
+    inventory: undefined
+  });
+  const messages = [];
+  const socket = {
+    deserializeAttachment: () => ({ playerId: "looter", connectionId: "loot-connection" }),
+    send: (raw) => messages.push(JSON.parse(raw))
+  };
+  state.sockets.push(socket);
+
+  await instance.webSocketMessage(socket, JSON.stringify({ type: "loot_claim", dropId: drop.dropId }));
+  assert.equal(messages.at(-1).code, "LOOT_TOO_FAR");
+
+  const player = await storage.get("player:looter");
+  player.position = { x: drop.position.x, y: 1.2, z: drop.position.z };
+  await storage.put("player:looter", player);
+  await instance.webSocketMessage(socket, JSON.stringify({
+    type: "loot_claim", dropId: drop.dropId, itemId: "field_kit", amount: 999,
+    position: { x: 0, y: 0, z: 0 }
+  }));
+  const updated = await storage.get("player:looter");
+  const expected = publicInventory(updated.inventory);
+  assert.equal(updated.inventory.items[drop.itemId], drop.amount + (drop.itemId === "arc_tool" ? 1 : 0));
+  assert.deepEqual(messages.find((packet) => packet.type === "loot_claimed")?.inventory, expected);
+  assert.equal(messages.some((packet) => packet.type === "loot_state"), true);
+  assert.equal((await instance.getLootSnapshot()).some((entry) => entry.dropId === drop.dropId), false);
+
+  await instance.webSocketMessage(socket, JSON.stringify({ type: "loot_claim", dropId: drop.dropId }));
+  assert.equal(messages.at(-1).code, "LOOT_ALREADY_CLAIMED");
+});
+
+test("concurrent players cannot claim the same loot drop twice", async () => {
+  const { instance, storage, state } = makeInstance();
+  const [drop] = await instance.getLootSnapshot();
+  storage.data.set("meta", { matchId: "zs_0123456789abcdefabcd" });
+  for (const id of ["looter-a", "looter-b"]) {
+    storage.data.set("player:" + id, {
+      playerId: id, playerRef: "P-" + id.toUpperCase(), connectionId: "conn-" + id,
+      position: { x: drop.position.x, y: 1.2, z: drop.position.z },
+      health: 200, mp: 0, eliminated: false, connected: true
+    });
+  }
+  const packets = [[], []];
+  const sockets = ["looter-a", "looter-b"].map((id, index) => ({
+    deserializeAttachment: () => ({ playerId: id, connectionId: "conn-" + id }),
+    send: (raw) => packets[index].push(JSON.parse(raw))
+  }));
+  state.sockets.push(...sockets);
+  await Promise.all(sockets.map((socket) => instance.webSocketMessage(socket, JSON.stringify({
+    type: "loot_claim", dropId: drop.dropId
+  }))));
+  const outcomes = packets.flat().filter((packet) => packet.type === "loot_claimed" || packet.code === "LOOT_ALREADY_CLAIMED");
+  assert.equal(outcomes.length, 2);
+  assert.equal(outcomes.filter((packet) => packet.type === "loot_claimed").length, 1);
+  assert.equal(outcomes.filter((packet) => packet.code === "LOOT_ALREADY_CLAIMED").length, 1);
+});
+
+test("equipment updates require item ownership and only expose public slots", async () => {
+  const { instance, storage, state } = makeInstance();
+  const [drop] = await instance.getLootSnapshot();
+  const playerId = "equip-player";
+  storage.data.set("player:" + playerId, {
+    playerId, playerRef: "P-EQUIP01", connectionId: "equip-connection",
+    position: { x: drop.position.x, y: 1.2, z: drop.position.z },
+    health: 200, mp: 0, eliminated: false, connected: true
+  });
+  const messages = [];
+  const socket = {
+    deserializeAttachment: () => ({ playerId, connectionId: "equip-connection" }),
+    send: (raw) => messages.push(JSON.parse(raw))
+  };
+  state.sockets.push(socket);
+  await instance.webSocketMessage(socket, JSON.stringify({ type: "equip_item", itemId: "barrier_pod" }));
+  assert.equal(messages.at(-1).code, "ITEM_NOT_OWNED");
+
+  await instance.webSocketMessage(socket, JSON.stringify({ type: "loot_claim", dropId: drop.dropId }));
+  const inventory = (await storage.get("player:" + playerId)).inventory;
+  const hasGadget = inventory.items.barrier_pod === 1;
+  if (hasGadget) {
+    await instance.webSocketMessage(socket, JSON.stringify({ type: "equip_item", itemId: "barrier_pod" }));
+    assert.equal((await storage.get("player:" + playerId)).inventory.equipped.gadget, "barrier_pod");
+    assert.equal(messages.some((packet) => packet.type === "equipment_updated"), true);
+  } else {
+    assert.equal(inventory.items[drop.itemId], drop.amount + (drop.itemId === "arc_tool" ? 1 : 0));
+  }
+});
+
+test("clients cannot assign their own inventory or teleport to a loot drop", async () => {
+  const { instance, storage, state } = makeInstance();
+  const playerId = "forgery-player";
+  storage.data.set("player:" + playerId, {
+    playerId, playerRef: "P-FORGERY", connectionId: "forgery-connection",
+    position: { x: 0, y: 1.2, z: 0 }, health: 200, mp: 0,
+    eliminated: false, connected: true
+  });
+  const messages = [];
+  const socket = {
+    deserializeAttachment: () => ({ playerId, connectionId: "forgery-connection" }),
+    send: (raw) => messages.push(JSON.parse(raw))
+  };
+  state.sockets.push(socket);
+  await instance.webSocketMessage(socket, JSON.stringify({
+    type: "inventory_update", items: { energy_cell: 60 }, position: { x: 80, y: 1.2, z: 80 }
+  }));
+  assert.equal(messages.at(-1).code, "INVALID_INPUT");
+  const player = await storage.get("player:" + playerId);
+  assert.equal(player.inventory, undefined);
+  assert.deepEqual(player.position, { x: 0, y: 1.2, z: 0 });
 });
