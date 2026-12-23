@@ -257,7 +257,6 @@ func _build_day_night_lighting() -> void:
 func _update_day_night(match_elapsed: float) -> void:
     var cycle := fposmod(match_elapsed, 600.0) / 600.0
     var daylight := 0.16 + 0.84 * (0.5 + 0.5 * cos(TAU * cycle))
-    var night := 1.0 - daylight
     if is_instance_valid(day_night_sun):
         day_night_sun.light_energy = 0.12 + daylight * 1.15
         day_night_sun.rotation.x = lerpf(deg_to_rad(-8.0), deg_to_rad(-168.0), cycle)
