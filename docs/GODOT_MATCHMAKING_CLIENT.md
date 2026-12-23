@@ -1,6 +1,6 @@
 # Godot matchmaking client integration
 
-The `scripts/backend_client.gd` API client exposes the Phase 8 matchmaking endpoints for the signed-in Firebase player.
+The `scripts/backend_client.gd` API client exposes the Phase 8 matchmaking endpoints for the signed-in Firebase player. The Godot HUD now opens `scripts/matchmaking_panel.gd`, which shares that same client with the account panel.
 
 ## Methods
 
@@ -14,7 +14,7 @@ All methods require a non-expired game session created by `create_session(fireba
 
 ## Integration pattern
 
-Add the script as an autoload or a node in the game scene, connect its signals, then call `join_matchmaking("solo", "asia")` after Firebase sign-in and game-session creation. Poll status only when the UI needs an update; avoid rapid polling. Call `leave_matchmaking` when the player chooses to cancel.
+The main scene creates one shared backend client and passes it to both the account panel and matchmaking overlay. Tap MATCH, choose a mode and region, then tap FIND MATCH after signing in. The overlay polls every five seconds while queued and offers CANCEL and REFRESH STATUS controls.
 
 ## Current limits
 
