@@ -47,3 +47,19 @@ The phase schedule is a prototype timing model, not yet tuned from live-match pl
 12. Record Godot version, phone model, request results and logs. Do not mark production multiplayer complete until authoritative simulation and load/security tests pass.
 
 The Worker and Godot source have not been runtime-tested in this phase. D1 schema application and Cloudflare deployment are intentionally still pending.
+
+
+## Phase 8 — matchmaking queue source checks
+
+1. Run `npm test` and `npm run check` in `backend/worker`.
+2. Confirm a queue join requires a valid signed game session at the public Worker boundary.
+3. Confirm the Worker derives player identity from the verified session, never from client JSON.
+4. Test Solo, Duo and Squad queues independently in each supported region partition.
+5. Confirm duplicate joins return the same ticket and do not duplicate a waiting entry.
+6. Confirm leaving a queued ticket removes it from the waiting list.
+7. With 50 distinct test identities in one mode/region, confirm exactly one 50-player group is assembled.
+8. Confirm tickets in different mode/region partitions are never mixed.
+9. After deploying the Matchmaker Durable Object migration and binding, repeat the tests with separate authenticated Firebase accounts.
+10. Verify match assignment, player handoff, reconnect and gameplay simulation separately; the current "matched" status is only a stored grouping, not a running game.
+
+No live Phase 8 matchmaking deployment or real-account integration test has been performed. Duo/Squad party grouping, game-server allocation and authoritative gameplay remain unimplemented.
