@@ -1,13 +1,17 @@
 extends CharacterBody3D
 
-const SPEED := 7.0
-const JUMP_VELOCITY := 5.2
-const LOOK_SENSITIVITY := 0.004
+@export var move_speed := 7.0
+@export var jump_velocity := 5.2
+@export_range(0.001, 0.02, 0.001) var look_sensitivity := 0.004
+@export_range(4.0, 12.0, 0.5) var camera_distance := 6.5
+@export_range(4.0, 20.0, 0.5) var camera_follow_speed := 12.0
 
 var yaw := 0.0
 var pitch := -0.18
 var camera_pivot: Node3D
 var camera: Camera3D
+var touch_move := Vector2.ZERO
+var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 
 func _ready() -> void:
     _ensure_actions()
@@ -31,42 +35,57 @@ func _ready() -> void:
     add_child(collider)
 
     camera_pivot = Node3D.new()
-    camera_pivot.position.y = 1.45
-    add_child(camera_pivot)
+    camera_pivot.name = "CameraRig"
+    camera_pivot.top_level = true
+    get_tree().current_scene.add_child(camera_pivot)
+    camera_pivot.global_position = global_position + Vector3.UP * 1.45
+
     camera = Camera3D.new()
-    camera.position = Vector3(0, 2.2, 6.5)
+    camera.position = Vector3(0, 2.2, camera_distance)
     camera.look_at(Vector3(0, 1.0, 0), Vector3.UP)
     camera_pivot.add_child(camera)
     camera.current = true
 
 func _physics_process(delta: float) -> void:
     if not is_on_floor():
-        velocity.y -= 9.8 * delta
+        velocity.y -= gravity * delta
     if Input.is_action_just_pressed("jump") and is_on_floor():
-        velocity.y = JUMP_VELOCITY
+        velocity.y = jump_velocity
 
-    var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-    var direction := (global_transform.basis * Vector3(input_dir.x, 0, input_dir.y)).normalized()
-    if direction:
-        velocity.x = direction.x * SPEED
-        velocity.z = direction.z * SPEED
+    var keyboard_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+    var input_dir := keyboard_dir
+    if touch_move.length() > 0.08:
+        input_dir = touch_move
+    var move_basis := Basis(Vector3.UP, yaw)
+    var direction := (move_basis * Vector3(input_dir.x, 0, input_dir.y)).normalized()
+    if direction.length_squared() > 0.001:
+        velocity.x = direction.x * move_speed
+        velocity.z = direction.z * move_speed
     else:
-        velocity.x = move_toward(velocity.x, 0.0, SPEED * 5.0 * delta)
-        velocity.z = move_toward(velocity.z, 0.0, SPEED * 5.0 * delta)
+        velocity.x = move_toward(velocity.x, 0.0, move_speed * 5.0 * delta)
+        velocity.z = move_toward(velocity.z, 0.0, move_speed * 5.0 * delta)
     move_and_slide()
+
+func _process(delta: float) -> void:
+    if is_instance_valid(camera_pivot):
+        var target := global_position + Vector3.UP * 1.45
+        camera_pivot.global_position = camera_pivot.global_position.lerp(target, 1.0 - exp(-camera_follow_speed * delta))
+
+func set_touch_move(value: Vector2) -> void:
+    touch_move = value.limit_length(1.0)
 
 func _unhandled_input(event: InputEvent) -> void:
     if event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
         _look(event.relative)
-    elif event is InputEventScreenDrag:
-        if event.position.x > get_viewport().size.x * 0.42:
-            _look(event.relative)
+    elif event is InputEventScreenDrag and event.position.x > get_viewport().get_visible_rect().size.x * 0.42:
+        _look(event.relative)
 
 func _look(relative: Vector2) -> void:
-    yaw -= relative.x * LOOK_SENSITIVITY
-    pitch = clampf(pitch - relative.y * LOOK_SENSITIVITY, -0.85, 0.45)
+    yaw -= relative.x * look_sensitivity
+    pitch = clampf(pitch - relative.y * look_sensitivity, -0.85, 0.45)
     rotation.y = yaw
     camera_pivot.rotation.x = pitch
+    camera_pivot.rotation.y = yaw
 
 func _ensure_actions() -> void:
     var actions := {
@@ -79,6 +98,7 @@ func _ensure_actions() -> void:
     for action in actions:
         if not InputMap.has_action(action):
             InputMap.add_action(action)
+        if InputMap.action_get_events(action).is_empty():
             var event := InputEventKey.new()
             event.physical_keycode = actions[action]
             InputMap.action_add_event(action, event)
@@ -90,4 +110,5 @@ func _ensure_actions() -> void:
 func _add_arrow_key(action: String, keycode: Key) -> void:
     var event := InputEventKey.new()
     event.physical_keycode = keycode
-    InputMap.action_add_event(action, event)
+    if not InputMap.action_has_event(action, event):
+        InputMap.action_add_event(action, event)
