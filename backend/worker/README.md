@@ -71,3 +71,16 @@ When a 50-player group is assembled, the Matchmaker now stores stable team recor
 Each team record contains a stable team ID, one-based team index, member list, capacity and partial-team flag. Each matched ticket contains its team ID, team index, within-team position, team size and capacity. Queue order determines team membership; this is not yet party/invite grouping.
 
 The two-player final Squad team is a transparent prototype rule to preserve the 50-player group size. It is not a final competitive-balance decision. No bots are generated to fill it. Match formation is still a storage operation only; no gameplay instance is started. See [MATCH_TEAMS.md](../../docs/MATCH_TEAMS.md) for the layout and remaining limits.
+
+
+## Phase 14 — match instance reservation and spawn handoff
+
+When a 50-player group is assembled, the Matchmaker now creates a logical instance reservation and assigns each team a spawn zone on the Veyra greybox. The matched ticket returned to each player contains:
+
+- Instance ID, region, map ID/version and runtime status.
+- Team identity and team member position.
+- Spawn zone ID and a server-generated position/rotation transform.
+
+Spawn candidates are generated on the 220×220 greybox using a fixed grid, excluding the current landmark and water-channel areas. A match-specific seeded shuffle distributes teams across the candidate locations. Players in a team receive nearby but non-identical positions.
+
+**Runtime boundary:** the instance status is deliberately `not_provisioned`. This is allocation metadata and a spawn handoff contract only. It does not create a compute process, provision a game server, open a match room, validate terrain collisions in Godot, or start simulation. The matchmaking overlay displays the assignment while clearly stating that the server runtime is not deployed.
