@@ -47,7 +47,7 @@ The Worker source now exports a `Matchmaker` Durable Object and authenticated en
 
 The Worker obtains the player UID from the verified session; clients cannot choose another player's UID. Queues are isolated by mode and broad region. When 50 tickets are waiting, the Durable Object atomically records a 50-player match group and marks those tickets matched. A repeat join is idempotent; leaving a queued ticket removes it from the waiting list.
 
-**Important limits:** Duo and Squad currently select individual player tickets; party grouping and team formation are not implemented. The region labels are logical queue partitions, not a promise of a specific data-center location. "Matched" means grouped in storage only: there is no gameplay server allocation, map instance, player spawning, state replication, reconnect flow or 50-player simulation yet.
+**Important limits:** Players still enter as individual tickets; pre-made party grouping and invites are not implemented. Phase 13 adds deterministic Solo, Duo and Squad team assignments after the 50-player group is assembled. The region labels are logical queue partitions, not a promise of a specific data-center location. "Matched" means grouped in storage only: there is no gameplay server allocation, map instance, player spawning, state replication, reconnect flow or 50-player simulation yet.
 
 ### Deployment prerequisites for Phase 8
 
