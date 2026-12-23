@@ -39,7 +39,8 @@
 - [ ] Deploy Matchmaker Durable Object binding and migration
 - [ ] Verify public Worker health endpoint and live bindings
 - [ ] Matchmaker integration tests against deployed Cloudflare Durable Objects
-- [ ] Party grouping and squad/team formation
+- [x] Solo, Duo and Squad team assignment source with stable team IDs and ticket metadata
+- [ ] Party grouping and invite-based team formation
 - [ ] Match instance allocation and player spawn handoff
 - [ ] Multiplayer transport proof-of-concept with reconnect and room lifecycle
 - [ ] Server-authoritative inventory validation
