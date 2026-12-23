@@ -2,6 +2,7 @@ extends Node
 ## Client for the ZERO SURVIVORS Cloudflare API session foundation.
 signal session_created(session_token: String, expires_at: int)
 signal username_claimed(username: String)
+signal matchmaking_ticket_updated(ticket: Dictionary)
 signal request_failed(action: String, message: String)
 
 var base_url := ""
@@ -39,7 +40,38 @@ func claim_username(username: String) -> void:
         return
     _send_request("username", "/v1/usernames/claim", {"username": username}, session_token)
 
-func _send_request(action: String, path: String, payload: Dictionary, bearer: String) -> void:
+func join_matchmaking(mode: String, region: String = "asia") -> void:
+    if not _validate_queue_options(mode, region):
+        request_failed.emit("matchmaking", "Choose Solo, Duo or Squad and a supported region.")
+        return
+    if not has_valid_session():
+        request_failed.emit("matchmaking", "Your game session expired. Sign in again.")
+        return
+    _send_request("matchmaking", "/v1/matchmaking/queue", {"mode": mode, "region": region}, session_token)
+
+func get_matchmaking_status(mode: String, region: String = "asia") -> void:
+    if not _validate_queue_options(mode, region):
+        request_failed.emit("matchmaking", "Choose Solo, Duo or Squad and a supported region.")
+        return
+    if not has_valid_session():
+        request_failed.emit("matchmaking", "Your game session expired. Sign in again.")
+        return
+    var path := "/v1/matchmaking/status?mode=%s&region=%s" % [mode, region]
+    _send_request("matchmaking", path, {}, session_token, HTTPClient.METHOD_GET)
+
+func leave_matchmaking(mode: String, region: String = "asia") -> void:
+    if not _validate_queue_options(mode, region):
+        request_failed.emit("matchmaking", "Choose Solo, Duo or Squad and a supported region.")
+        return
+    if not has_valid_session():
+        request_failed.emit("matchmaking", "Your game session expired. Sign in again.")
+        return
+    _send_request("matchmaking", "/v1/matchmaking/leave", {"mode": mode, "region": region}, session_token)
+
+func _validate_queue_options(mode: String, region: String) -> bool:
+    return mode in ["solo", "duo", "squad"] and region in ["asia", "europe", "north-america"]
+
+func _send_request(action: String, path: String, payload: Dictionary, bearer: String, method: int = HTTPClient.METHOD_POST) -> void:
     if not is_configured():
         request_failed.emit(action, "Add the HTTPS API URL in Project Settings: zero_survivors/api_base_url.")
         return
@@ -52,7 +84,8 @@ func _send_request(action: String, path: String, payload: Dictionary, bearer: St
         "Content-Type: application/json",
         "Authorization: Bearer " + bearer
     ])
-    var error := http.request(base_url + path, headers, HTTPClient.METHOD_POST, JSON.stringify(payload))
+    var request_body := JSON.stringify(payload) if method != HTTPClient.METHOD_GET else ""
+    var error := http.request(base_url + path, headers, method, request_body)
     if error != OK:
         pending_action = ""
         request_failed.emit(action, "Could not start the server request. Check your connection.")
@@ -86,5 +119,8 @@ func _on_request_completed(_result: int, response_code: int, _headers: PackedStr
                 session_created.emit(session_token, session_expires_at)
         "username":
             username_claimed.emit(str(parsed.get("username", "")))
+        "matchmaking":
+            var ticket = parsed.get("ticket", {})
+            matchmaking_ticket_updated.emit(ticket if ticket is Dictionary else {})
         _:
             request_failed.emit(action, "Unknown server response.")
