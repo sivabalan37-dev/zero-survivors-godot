@@ -1011,6 +1011,12 @@ export class MatchInstance {
     const now = Date.now();
     const x = payload.x;
     const z = payload.z;
+    const pingType = typeof payload.pingType === "string" ? payload.pingType : "location";
+    const allowedPingTypes = new Set(["location", "danger", "loot"]);
+    if (!allowedPingTypes.has(pingType)) {
+      ws.send(JSON.stringify({ type: "error", code: "INVALID_PING_TYPE" }));
+      return;
+    }
     if (!Number.isFinite(x) || !Number.isFinite(z) || Math.abs(x) > 110 || Math.abs(z) > 110) {
       ws.send(JSON.stringify({ type: "error", code: "INVALID_PING_POSITION" }));
       return;
@@ -1033,6 +1039,7 @@ export class MatchInstance {
           playerRef: player.playerRef,
           teamId: player.teamId,
           teamIndex: player.teamIndex,
+          pingType,
           x,
           z,
           createdAt: now,
