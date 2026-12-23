@@ -832,6 +832,13 @@ func _on_energy_wall_state_updated(walls: Array) -> void:
             float(position_data.get("z", 0.0))
         )
         visual.rotation.y = float(details.get("facing", 0.0))
+        var wall_mesh := visual.get_child(0) as MeshInstance3D if visual.get_child_count() > 0 else null
+        if is_instance_valid(wall_mesh) and wall_mesh.mesh is BoxMesh:
+            var wall_material := wall_mesh.mesh.material as StandardMaterial3D
+            if is_instance_valid(wall_material):
+                var durability_ratio := clampf(float(details.get("durability", 180)) / 180.0, 0.0, 1.0)
+                wall_material.albedo_color = Color(0.12, 0.72, 1.0, 0.22 + durability_ratio * 0.38)
+                wall_material.emission_energy_multiplier = 0.4 + durability_ratio * 0.95
     for old_id in energy_wall_visuals.keys():
         if not seen.has(old_id):
             var old_visual: Node3D = energy_wall_visuals[old_id]
