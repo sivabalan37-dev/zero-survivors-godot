@@ -547,6 +547,10 @@ func _on_loot_claim_updated(details: Dictionary) -> void:
             var item_total := 0
             for count in transferred.values():
                 item_total += int(count)
+            var remaining_count := int(details.get("remainingCount", 0))
+            var cache_pickup: ZeroSurvivorsOnlineLootPickup = online_loot_nodes.get(drop_id)
+            if remaining_count > 0 and is_instance_valid(cache_pickup):
+                cache_pickup.set_pending(false)
             pickup_notice.text = "CACHE COLLECTED  •  %d ITEMS" % item_total
         else:
             pickup_notice.text = "COLLECTED  %s  x%d" % [
