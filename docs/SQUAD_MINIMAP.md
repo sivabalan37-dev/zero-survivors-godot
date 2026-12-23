@@ -22,3 +22,13 @@ The client filters teammate markers using team membership supplied by the server
 - There are no voice indicators, teammate health bars, pings, revive markers or squad leader icon yet.
 - Team marker updates depend on the current server player-update stream.
 - Needs Godot headless validation and Android touch/layout testing.
+
+
+## Typed pings and direction indicator
+
+- Players cycle between LOCATION, DANGER and LOOT before tapping the minimap.
+- The server accepts only these three ping categories and includes the category in the squad-only broadcast.
+- The minimap renders each category with a distinct symbol and color.
+- A short-lived HUD compass label points toward the latest squad ping and shows approximate distance.
+- Ping expiry remains server-timestamp based; the compass clears when the ping expires.
+- This is source-level functionality. Verify Godot import, UI layout on phone aspect ratios, and live squad delivery before release.
