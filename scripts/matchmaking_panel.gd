@@ -84,7 +84,7 @@ func _build_ui() -> void:
     _add_field(column, "REGION", region_select)
 
     var team_note := Label.new()
-    team_note.text = "Duo and Squad currently queue individual players; party invites are coming later."
+    team_note.text = "Teams and spawn zones are assigned automatically. Party invites are a future feature."
     team_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     team_note.add_theme_font_size_override("font_size", 12)
     column.add_child(team_note)
@@ -97,7 +97,7 @@ func _build_ui() -> void:
     column.add_child(status_label)
 
     detail_label = Label.new()
-    detail_label.text = "Target group: 50 players. Match server allocation is not live yet."
+    detail_label.text = "Target group: 50 players. Server runtime is not deployed yet."
     detail_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     column.add_child(detail_label)
 
@@ -183,8 +183,17 @@ func _on_ticket_updated(ticket: Dictionary) -> void:
         "matched":
             queue_active = false
             poll_timer.stop()
-            status_label.text = "50-PLAYER GROUP ASSEMBLED"
-            detail_label.text = "Group ID: %s. A playable match server is not connected yet." % str(ticket.get("matchId", "pending"))
+            status_label.text = "MATCH ASSIGNMENT RESERVED"
+            var instance: Dictionary = ticket.get("instance", {}) if ticket.get("instance", {}) is Dictionary else {}
+            var spawn: Dictionary = ticket.get("spawn", {}) if ticket.get("spawn", {}) is Dictionary else {}
+            var position: Dictionary = spawn.get("position", {}) if spawn.get("position", {}) is Dictionary else {}
+            var team_index := int(ticket.get("teamIndex", 0))
+            var spawn_x := float(position.get("x", 0.0))
+            var spawn_z := float(position.get("z", 0.0))
+            if not instance.is_empty() and not spawn.is_empty():
+                detail_label.text = "Map: VEYRA ISLAND • Team: %d • Spawn: %.1f, %.1f • Server runtime is not deployed." % [team_index, spawn_x, spawn_z]
+            else:
+                detail_label.text = "Group ID: %s. Spawn handoff is unavailable on this server version." % str(ticket.get("matchId", "pending"))
         "cancelled":
             queue_active = false
             poll_timer.stop()
