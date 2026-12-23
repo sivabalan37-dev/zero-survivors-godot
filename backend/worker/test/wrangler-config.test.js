@@ -18,6 +18,14 @@ test("Matchmaker is declared as a SQLite Durable Object and bound locally", () =
   ));
 });
 
+test("MatchInstance is declared as a SQLite Durable Object and bound locally", () => {
+  assert.equal(config.exports?.MatchInstance?.type, "durable-object");
+  assert.equal(config.exports?.MatchInstance?.storage, "sqlite");
+  assert.ok(config.durable_objects.bindings.some((binding) =>
+    binding.name === "MATCH_INSTANCES" && binding.class_name === "MatchInstance" && !binding.script_name
+  ));
+});
+
 test("existing room namespace and D1 database remain explicitly referenced", () => {
   assert.ok(config.durable_objects.bindings.some((binding) =>
     binding.name === "MATCH_ROOMS" &&
