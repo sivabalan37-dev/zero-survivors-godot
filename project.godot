@@ -21,3 +21,6 @@ environment/defaults/default_clear_color=Color(0.025, 0.045, 0.065, 1)
 
 [physics]
 3d/default_gravity=9.8
+
+[zero_survivors]
+firebase_api_key=""
