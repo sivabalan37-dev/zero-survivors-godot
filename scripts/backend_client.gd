@@ -11,6 +11,7 @@ signal storm_state_received(storm: Dictionary)
 signal airdrop_state_updated(airdrops: Array)
 signal vehicle_state_updated(vehicles: Array)
 signal vehicle_action_updated(details: Dictionary)
+signal vehicle_impact_received(details: Dictionary)
 signal squad_ping_received(ping: Dictionary)
 signal match_instance_disconnected(code: int, reason: String)
 signal character_action_updated(action: String, details: Dictionary)
@@ -210,6 +211,14 @@ func exit_online_vehicle() -> bool:
         return false
     return match_socket.send_text(JSON.stringify({"type": "vehicle_exit"})) == OK
 
+func repair_online_vehicle(vehicle_id: String) -> bool:
+    if not is_match_connected() or vehicle_id.is_empty():
+        return false
+    return match_socket.send_text(JSON.stringify({
+        "type": "vehicle_repair",
+        "vehicleId": vehicle_id
+    })) == OK
+
 func send_vehicle_input(steer: float, throttle: float) -> bool:
     if not is_match_connected():
         return false
@@ -303,8 +312,12 @@ func _handle_match_socket_message(raw: String) -> void:
             match_instance_state_updated.emit(parsed)
         "vehicle_state":
             vehicle_state_updated.emit(parsed.get("vehicles", []))
-        "vehicle_action":
+        "vehicle_action", "vehicle_repaired":
             vehicle_action_updated.emit(parsed)
+            if parsed.get("inventory", {}) is Dictionary:
+                inventory_updated.emit(parsed.get("inventory", {}))
+        "vehicle_impact":
+            vehicle_impact_received.emit(parsed)
         "match_results":
             match_results_received.emit(parsed.get("results", {}))
         "storm_state":
