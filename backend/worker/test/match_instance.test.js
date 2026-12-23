@@ -2173,6 +2173,24 @@ test("Energy Wall deployment is server-authoritative, consumes an equipped item 
   assert.equal(packets.at(-1).code, "ENERGY_WALL_COOLDOWN");
 });
 
+
+test("server Energy Wall damage updates durability and removes destroyed walls", async () => {
+  const { instance, storage } = makeInstance();
+  const now = Date.now();
+  const wall = createEnergyWall({ wallId: "damage-wall", ownerId: "wall-owner", x: 0, z: 80, facing: 0, now });
+  storage.data.set("energy-wall:damage-wall", wall);
+
+  const first = await instance.applyEnergyWallDamage("damage-wall", 70, now + 1);
+  assert.equal(first.durability, 110);
+  assert.equal(first.destroyed, false);
+  assert.equal((await storage.get("energy-wall:damage-wall")).durability, 110);
+
+  const second = await instance.applyEnergyWallDamage("damage-wall", 200, now + 2);
+  assert.equal(second.durability, 0);
+  assert.equal(second.destroyed, true);
+  assert.equal(await storage.get("energy-wall:damage-wall"), undefined);
+});
+
 test("Energy Wall deployment rejects players without the equipped gadget", async () => {
   const { instance, storage } = makeInstance();
   const playerId = "wall-not-equipped";
