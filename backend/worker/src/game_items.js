@@ -109,7 +109,7 @@ export function getPublicEquipment(current) {
 }
 
 export function consumeInventoryItem(current, itemId) {
-  if (!["field_kit", "energy_cell", "vehicle_repair_kit"].includes(itemId)) {
+  if (!["field_kit", "energy_cell", "vehicle_repair_kit", "barrier_pod"].includes(itemId)) {
     return { ok: false, code: "ITEM_NOT_USABLE" };
   }
   const inventory = createPlayerInventory(current);
