@@ -20,7 +20,7 @@ The main scene creates one shared backend client and passes it to both the accou
 
 ## Match connection and movement
 
-The client opens the WSS URL returned by the authenticated connect endpoint using a single-use grant. It polls `WebSocketPeer`, emits the welcome packet and match-state snapshots, and can send a sequence-numbered horizontal movement vector. On the server, the MatchInstance Durable Object advances player positions on a 20 Hz alarm tick, clamps movement to the island bounds, ignores client coordinates and broadcasts the authoritative roster.
+The client opens the WSS URL returned by the authenticated connect endpoint using a single-use grant. It polls `WebSocketPeer`, emits the welcome packet and match-state snapshots, and can send a sequence-numbered horizontal movement vector. On the server, the MatchInstance Durable Object advances the previous input when each new input arrives, using server-measured elapsed time capped at 100 ms. It ignores input older than 250 ms, clamps movement to the island bounds, ignores client coordinates, and broadcasts only the changed player. This avoids a continuous high-frequency alarm; WebSockets can hibernate between events.
 
 The Godot player controller switches to network mode after the welcome packet. It sends joystick/keyboard direction at about 20 Hz and follows its latest server position. The main scene renders other connected players as simple capsule placeholders.
 
