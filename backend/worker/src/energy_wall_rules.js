@@ -20,6 +20,7 @@ export function createEnergyWall({ wallId, ownerId, x, z, facing, now = Date.now
     facing: Math.atan2(Math.sin(facing), Math.cos(facing)),
     width: ENERGY_WALL.width,
     height: ENERGY_WALL.height,
+    thickness: ENERGY_WALL.thickness,
     durability: ENERGY_WALL.durability,
     createdAt: now,
     expiresAt: now + ENERGY_WALL.lifetimeMs
