@@ -162,13 +162,23 @@ func _build_landmark(root: Node3D, kind: String, color: Color) -> void:
             _add_box_building(root,Vector3(-12.0+float(i)*12.0,0.5,-5),Vector3(9,1,22),Color(0.35,0.3,0.22))
     elif kind == "quarry" or kind == "fort":
         for i in range(4):
+            var rock_body := StaticBody3D.new()
+            rock_body.position = Vector3(-12.0+float(i%2)*24.0,0,-8.0+float(i/2)*16.0)
             var rock := MeshInstance3D.new()
             var mesh := BoxMesh.new()
             mesh.size = Vector3(9,randf_range(4,10),8)
             rock.mesh = mesh
-            rock.position = Vector3(-12.0+float(i%2)*24.0,mesh.size.y*0.5,-8.0+float(i/2)*16.0)
+            rock.position.y = mesh.size.y * 0.5
             rock.material_override = _material(color.darkened(0.2))
-            root.add_child(rock)
+            rock_body.add_child(rock)
+
+            var rock_collider := CollisionShape3D.new()
+            var rock_shape := BoxShape3D.new()
+            rock_shape.size = mesh.size
+            rock_collider.shape = rock_shape
+            rock_collider.position.y = mesh.size.y * 0.5
+            rock_body.add_child(rock_collider)
+            root.add_child(rock_body)
 
 func _add_location_buildings(root: Node3D, kind: String, color: Color) -> void:
     var count := 3
