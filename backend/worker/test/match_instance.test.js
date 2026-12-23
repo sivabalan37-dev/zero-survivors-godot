@@ -1119,6 +1119,11 @@ test("server validates vehicle seats, driver controls, passenger sync and safe e
     assert.equal((await storage.get("player:driver")).vehicleSeat, "driver");
     await instance.webSocketMessage(sockets.passenger, JSON.stringify({ type: "vehicle_enter", vehicleId: vehicle.vehicleId }));
     assert.equal((await storage.get("player:passenger")).vehicleSeat, "passenger");
+    await instance.webSocketMessage(sockets.driver, JSON.stringify({
+      type: "input", seq: 1, moveX: 1, moveZ: 0, yaw: 0.5
+    }));
+    assert.equal(messages.get("driver").at(-1).code, "IN_VEHICLE");
+    assert.equal((await storage.get("player:driver")).position.z, safePoint.z);
     await instance.webSocketMessage(sockets.third, JSON.stringify({ type: "vehicle_enter", vehicleId: vehicle.vehicleId }));
     assert.equal(messages.get("third").at(-1).code, "VEHICLE_FULL");
 
@@ -1150,6 +1155,35 @@ test("server validates vehicle seats, driver controls, passenger sync and safe e
   } finally {
     Date.now = originalNow;
   }
+});
+
+test("elimination releases the occupied vehicle and stops a driven vehicle", async () => {
+  const { instance, storage } = makeInstance();
+  const vehicles = await instance.getVehicleSnapshot();
+  const vehicleId = vehicles[0].vehicleId;
+  const vehicle = await storage.get("vehicle:" + vehicleId);
+  await storage.put("vehicle:" + vehicleId, {
+    ...vehicle, driverId: "fallen-driver", driverRef: "P-FALLEN01",
+    passengerId: "riding-passenger", passengerRef: "P-PASSENGER",
+    speed: 7.5
+  });
+  await storage.put("player:fallen-driver", {
+    playerId: "fallen-driver", playerRef: "P-FALLEN01",
+    position: vehicle.position, vehicleId, vehicleSeat: "driver",
+    health: 10, shield: 0, mp: 0, eliminated: false,
+    inventory: { items: { field_kit: 1 } }
+  });
+  const result = await instance.applyServerDamage(
+    "fallen-driver", 20, "vehicle_elimination_01", "gameplay"
+  );
+  assert.equal(result.player.eliminated, true);
+  assert.equal(result.player.vehicleId, "");
+  assert.equal(result.player.vehicleSeat, "");
+  const parked = await storage.get("vehicle:" + vehicleId);
+  assert.equal(parked.driverId, "");
+  assert.equal(parked.driverRef, "");
+  assert.equal(parked.passengerId, "riding-passenger");
+  assert.equal(parked.speed, 0);
 });
 
 test("loot claim checks range, stores inventory on server and broadcasts consumed drop", async () => {
