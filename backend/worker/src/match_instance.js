@@ -641,7 +641,8 @@ export class MatchInstance {
         const weapon = WEAPONS[weaponId];
         if (!weapon) return { code: "WEAPON_NOT_EQUIPPED" };
         const ammo = player.weaponAmmo?.[weaponId] ?? (weaponId === "arc_tool" && Number.isSafeInteger(player.arcAmmo) ? player.arcAmmo : weapon.magazine);
-        if (player.weaponReloadingUntil > now) return { code: "RELOAD_IN_PROGRESS", retryAt: player.weaponReloadingUntil };
+        const reloadUntil = player.weaponReloadingUntil ?? player.arcReloadingUntil ?? 0;
+        if (reloadUntil > now) return { code: "RELOAD_IN_PROGRESS", retryAt: reloadUntil };
         if (ammo >= weapon.magazine) return { code: "MAGAZINE_FULL" };
         if (weapon.ammo && (player.inventory?.items?.[weapon.ammo] || 0) < 1) return { code: "NO_RESERVE_AMMO" };
         const updated = { ...player, weaponReloadingUntil: now + weapon.reloadMs, arcReloadingUntil: weaponId === "arc_tool" ? now + weapon.reloadMs : (player.arcReloadingUntil || 0) };
@@ -666,9 +667,10 @@ export class MatchInstance {
       const weapon = WEAPONS[weaponId];
       if (!weapon || !attacker.inventory?.items?.[weaponId]) return { code: "WEAPON_NOT_EQUIPPED" };
       if (payload.seq <= (attacker.lastCombatSeq || 0)) return { code: "STALE_COMBAT_INPUT" };
-      if (attacker.weaponReloadingUntil > now) return { code: "RELOAD_IN_PROGRESS", retryAt: attacker.weaponReloadingUntil };
+      const reloadUntil = attacker.weaponReloadingUntil ?? attacker.arcReloadingUntil ?? 0;
+      if (reloadUntil > now) return { code: "RELOAD_IN_PROGRESS", retryAt: reloadUntil };
       if (now - (attacker.lastCombatAt || 0) < weapon.cooldownMs) return { code: "FIRE_RATE_LIMITED" };
-      const reloadFinished = Number.isFinite(attacker.weaponReloadingUntil) && attacker.weaponReloadingUntil > 0 && attacker.weaponReloadingUntil <= now;
+      const reloadFinished = Number.isFinite(reloadUntil) && reloadUntil > 0 && reloadUntil <= now;
       const weaponAmmo = { ...(attacker.weaponAmmo || {}) };
       let ammo = Number.isSafeInteger(weaponAmmo[weaponId]) ? weaponAmmo[weaponId] : (weaponId === "arc_tool" && Number.isSafeInteger(attacker.arcAmmo) ? attacker.arcAmmo : weapon.magazine);
       let inventory = createPlayerInventory(attacker.inventory);
@@ -694,8 +696,8 @@ export class MatchInstance {
         inventory,
         weaponAmmo,
         arcAmmo: weaponId === "arc_tool" ? ammo - 1 : (attacker.arcAmmo ?? ARC_TOOL.magazineSize),
-        weaponReloadingUntil: reloadFinished ? 0 : (attacker.weaponReloadingUntil || 0),
-        arcReloadingUntil: weaponId === "arc_tool" ? (reloadFinished ? 0 : (attacker.weaponReloadingUntil || 0)) : (attacker.arcReloadingUntil || 0),
+        weaponReloadingUntil: reloadFinished ? 0 : reloadUntil,
+        arcReloadingUntil: weaponId === "arc_tool" ? (reloadFinished ? 0 : reloadUntil) : (attacker.arcReloadingUntil || 0),
         lastCombatAt: now,
         lastCombatSeq: payload.seq
       };
