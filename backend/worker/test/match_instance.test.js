@@ -255,7 +255,7 @@ test("advances previous movement using server time and ignores client-supplied c
       playerId: "firebase-user-001",
       playerRef: "P-ABCDEFGH",
       connectionId: "connection-current",
-      position: { x: 10, y: 1.2, z: 2 },
+      position: { x: -96, y: 1.2, z: -96 },
       rotationY: 0,
       connected: true,
       teamIndex: 1,
@@ -287,7 +287,7 @@ test("advances previous movement using server time and ignores client-supplied c
     }));
 
     const player = await storage.get("player:firebase-user-001");
-    assert.ok(Math.abs(player.position.x - 10.275) < 1e-9);
+    assert.ok(Math.abs(player.position.x - (-95.725)) < 1e-9);
     assert.equal(player.position.y, 1.2);
     assert.equal(player.position.z, -96);
     assert.equal(player.rotationY, 0.5);
@@ -309,7 +309,7 @@ test("serializes concurrent duplicate input sequences in one storage transaction
       playerId: "firebase-user-001",
       playerRef: "P-ABCDEFGH",
       connectionId: "connection-current",
-      position: { x: 10, y: 1.2, z: 2 },
+      position: { x: -96, y: 1.2, z: -96 },
       rotationY: 0,
       connected: true,
       lastInputSeq: 0,
@@ -377,7 +377,7 @@ test("does not apply movement input after it becomes stale", async () => {
       type: "input", seq: 1, moveX: 0, moveZ: 0, yaw: 0
     }));
     const player = await storage.get("player:firebase-user-001");
-    assert.deepEqual(player.position, { x: 1, y: 1.2, z: 2 });
+    assert.deepEqual(player.position, { x: -96, y: 1.2, z: -96 });
   } finally {
     Date.now = originalNow;
   }
