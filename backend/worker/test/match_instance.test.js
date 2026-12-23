@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MatchInstance, normalizeMovementInput, stepPlayerPosition, stepPlayerPhysics } from "../src/match_instance.js";
+import { MatchInstance, normalizeMovementInput, stepPlayerPosition, stepPlayerPhysics, convertMPToHealth } from "../src/match_instance.js";
 import { isWorldPositionBlocked, isWorldPositionSafe, isSafeTeamSpawnCenter } from "../src/world_collision.js";
 
 class MemoryStorage {
@@ -573,4 +573,79 @@ test("eliminated players cannot move or initiate another jump", async () => {
   assert.deepEqual(player.position, { x: 8, y: 1.2, z: 12 });
   assert.equal(player.lastInputSeq, 0);
   assert.equal(messages.some((message) => message.code === "PLAYER_ELIMINATED"), true);
+});
+
+
+test("MP restores missing health gradually at the configured rate and stops at max HP", () => {
+  const first = convertMPToHealth(150, 100, 0.1);
+  assert.equal(first.converted, 0.05);
+  assert.equal(first.health, 150.05);
+  assert.equal(first.mp, 99.95);
+
+  const nearlyFull = convertMPToHealth(199.99, 100, 0.1);
+  assert.equal(nearlyFull.health, 200);
+  assert.ok(nearlyFull.mp < 100);
+  assert.equal(convertMPToHealth(200, 100, 0.1).converted, 0);
+  assert.equal(convertMPToHealth(150, 0, 0.1).converted, 0);
+});
+
+test("trusted MP awards are capped, idempotent and cannot target missing or eliminated players", async () => {
+  const { instance, storage } = makeInstance();
+  storage.data.set("player:mp-player", {
+    playerId: "mp-player",
+    playerRef: "P-MPPLAYER",
+    position: { x: 8, y: 1.2, z: 12 },
+    health: 125,
+    mp: 180,
+    eliminated: false
+  });
+
+  const award = await instance.addServerMP("mp-player", 50, "mp_event_0001", "pickup");
+  assert.equal(award.ok, true);
+  assert.equal(award.awarded, 20);
+  assert.equal(award.player.mp, 200);
+
+  const duplicate = await instance.addServerMP("mp-player", 50, "mp_event_0001", "pickup");
+  assert.deepEqual(duplicate, { ok: false, code: "DUPLICATE_EVENT" });
+
+  storage.data.set("player:eliminated-mp", {
+    playerId: "eliminated-mp",
+    health: 0,
+    mp: 10,
+    eliminated: true,
+    position: { x: 0, y: 1.2, z: 0 }
+  });
+  assert.deepEqual(
+    await instance.addServerMP("eliminated-mp", 25, "mp_event_0002", "bonus"),
+    { ok: false, code: "PLAYER_ELIMINATED" }
+  );
+  assert.deepEqual(
+    await instance.addServerMP("unknown-player", 25, "mp_event_0003", "bonus"),
+    { ok: false, code: "PLAYER_NOT_FOUND" }
+  );
+});
+
+test("MP awards reject invalid amounts, causes and event identifiers", async () => {
+  const { instance } = makeInstance();
+  assert.deepEqual(
+    await instance.addServerMP("player", 0, "mp_event_0004"),
+    { ok: false, code: "INVALID_MP_EVENT" }
+  );
+  assert.deepEqual(
+    await instance.addServerMP("player", 201, "mp_event_0005"),
+    { ok: false, code: "INVALID_MP_EVENT" }
+  );
+  assert.deepEqual(
+    await instance.addServerMP("player", 20, "mp_event_0006", "client"),
+    { ok: false, code: "INVALID_MP_EVENT" }
+  );
+});
+
+test("MP is never accepted as a client-selected movement value", () => {
+  const input = normalizeMovementInput({
+    type: "input", seq: 4, moveX: 0, moveZ: 0, yaw: 0, mp: 200, health: 200
+  });
+  assert.deepEqual(input, {
+    seq: 4, moveX: 0, moveZ: 0, yaw: 0, jump: false
+  });
 });
