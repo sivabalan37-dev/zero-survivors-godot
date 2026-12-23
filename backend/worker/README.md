@@ -99,3 +99,12 @@ The room stores the last bounded movement input from each client. On each accept
 The Godot API client requests the grant, polls the WebSocket, submits horizontal movement input, and reads snapshots. The local player follows the server position and other players appear as simple placeholder capsules.
 
 **Prototype limits:** the event-driven movement handler is a proof of concept, not a production-grade 50-player simulation. Movement is horizontal and bounded to the island rectangle only; there are no obstacle/terrain collision checks, jump support, reconciliation, lag compensation, authoritative match timer/zone, or full gameplay state. The per-input WebSocket fan-out and storage writes need Cloudflare load/cost testing. WebSocket runtime integration and Godot/Android tests remain pending.
+
+
+## Phase 16 — server-side greybox collision validation
+
+The MatchInstance imports the shared `world_collision.js` model. It applies a 0.55-unit circular player footprint to the static X/Z footprints of the island's generated buildings, tower/lighthouse bases, Airstrip hangar, Dam Gate and quarry/fort rocks. Axis movement is resolved in small increments to prevent tunneling through these boxes while allowing wall sliding. World-edge movement clamps the player center to the walkable margin.
+
+The Matchmaker uses the same blocker model to reject unsafe team spawn centers, and MatchInstance rejects a connection grant whose spawn is inside a blocker. The quarry/fort rocks also gained matching Godot static collision bodies.
+
+**Limits:** this is simplified 2D X/Z collision for the current greybox, not full 3D physics. Trees and water remain decorative/non-colliding, and jumping, slopes, vertical collision, movable obstacles and building interiors are not implemented. Godot and Android collision parity still needs manual validation. See [WORLD_COLLISION.md](../../docs/WORLD_COLLISION.md).
