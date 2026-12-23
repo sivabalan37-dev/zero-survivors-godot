@@ -1070,6 +1070,63 @@ test("vehicle spawns are seeded once at separated collision-safe island location
   }
 });
 
+test("server vehicle movement stops before overlapping another vehicle", async () => {
+  const { instance, storage, state } = makeInstance();
+  const originalNow = Date.now;
+  let now = 80_000;
+  Date.now = () => now;
+  try {
+    const vehicles = await instance.getVehicleSnapshot();
+    const first = vehicles[0];
+    const second = vehicles[1];
+    let safePoint = null;
+    for (let x = -75; x <= 75 && !safePoint; x += 5) {
+      for (let z = -75; z <= 75; z += 5) {
+        if (isWorldPositionSafe(x, z, 1.9)
+          && isWorldPositionSafe(x, z - 0.2, 1.9)
+          && isWorldPositionSafe(x, z - 3.5, 1.9)) {
+          safePoint = { x, z };
+          break;
+        }
+      }
+    }
+    assert.ok(safePoint);
+    const firstStored = await storage.get("vehicle:" + first.vehicleId);
+    const secondStored = await storage.get("vehicle:" + second.vehicleId);
+    await storage.put("vehicle:" + first.vehicleId, {
+      ...firstStored, position: { x: safePoint.x, y: 1.0, z: safePoint.z }, rotationY: 0
+    });
+    await storage.put("vehicle:" + second.vehicleId, {
+      ...secondStored, position: { x: safePoint.x, y: 1.0, z: safePoint.z - 3.5 }
+    });
+    storage.data.set("player:collision-driver", {
+      playerId: "collision-driver", playerRef: "P-COLLISION01",
+      connectionId: "collision-connection",
+      position: { x: safePoint.x, y: 1.2, z: safePoint.z },
+      groundY: 1.2, rotationY: 0, health: 200, mp: 0,
+      eliminated: false, connected: true
+    });
+    const packets = [];
+    const socket = {
+      deserializeAttachment: () => ({ playerId: "collision-driver", connectionId: "collision-connection" }),
+      send: (raw) => packets.push(JSON.parse(raw))
+    };
+    state.sockets.push(socket);
+    await instance.webSocketMessage(socket, JSON.stringify({
+      type: "vehicle_enter", vehicleId: first.vehicleId
+    }));
+    now += 100;
+    await instance.webSocketMessage(socket, JSON.stringify({
+      type: "vehicle_input", seq: 1, steer: 0, throttle: 1
+    }));
+    const stopped = await storage.get("vehicle:" + first.vehicleId);
+    assert.deepEqual(stopped.position, { x: safePoint.x, y: 1.0, z: safePoint.z });
+    assert.equal(stopped.speed, 0);
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
 test("server validates vehicle seats, driver controls, passenger sync and safe exit", async () => {
   const { instance, storage, state } = makeInstance();
   const originalNow = Date.now;
