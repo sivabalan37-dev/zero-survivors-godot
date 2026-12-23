@@ -2142,7 +2142,7 @@ test("Energy Wall deployment is server-authoritative, consumes an equipped item 
   storage.data.set("player:" + playerId, {
     playerId, playerRef: "P-WALLOWNER", connectionId: "wall-connection",
     connected: true, eliminated: false, vehicleId: "",
-    position: { x: 20, y: 1.2, z: 20 }, rotationY: 0,
+    position: { x: 0, y: 1.2, z: 80 }, rotationY: 0,
     inventory: {
       items: { arc_tool: 1, barrier_pod: 1 },
       equipped: { tool: "arc_tool", gadget: "barrier_pod" },
@@ -2178,7 +2178,7 @@ test("Energy Wall deployment rejects players without the equipped gadget", async
   storage.data.set("player:" + playerId, {
     playerId, connectionId: "wall-no-equip-connection",
     connected: true, eliminated: false, vehicleId: "",
-    position: { x: 20, y: 1.2, z: 20 }, rotationY: 0,
+    position: { x: 0, y: 1.2, z: 80 }, rotationY: 0,
     inventory: {
       items: { arc_tool: 1, barrier_pod: 1 },
       equipped: { tool: "arc_tool", gadget: null },
