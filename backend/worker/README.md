@@ -36,3 +36,26 @@ FIREBASE_API_KEY is the Firebase web API key and is public client configuration.
 Firebase accounts:lookup validates the ID token and returns the authoritative localId; the Worker uses that value to create the server session. The game session expires after 15 minutes. This foundation does not yet check Firebase token revocation, add request rate limits, provide refresh-token renewal, or implement matchmaking and authoritative gameplay simulation.
 
 The existing MatchRoom object currently returns room status and ping/pong only. This is not a real-time 50-player match server. Server-side movement validation, game-state ownership, match assignment, load tests, abuse controls and anti-cheat review remain future work.
+
+
+## Phase 8 — matchmaking queue foundation
+
+The Worker source now exports a `Matchmaker` Durable Object and authenticated endpoints:
+
+- `POST /v1/matchmaking/queue` — join a Solo, Duo or Squad queue. JSON: `{"mode":"solo","region":"asia"}`.
+- `GET /v1/matchmaking/status?mode=solo&region=asia` — check the signed-in player's ticket.
+- `POST /v1/matchmaking/leave` — leave a waiting queue. JSON: `{"mode":"solo","region":"asia"}`.
+
+The Worker obtains the player UID from the verified session; clients cannot choose another player's UID. Queues are isolated by mode and broad region. When 50 tickets are waiting, the Durable Object atomically records a 50-player match group and marks those tickets matched. A repeat join is idempotent; leaving a queued ticket removes it from the waiting list.
+
+**Important limits:** Duo and Squad currently select individual player tickets; party grouping and team formation are not implemented. The region labels are logical queue partitions, not a promise of a specific data-center location. "Matched" means grouped in storage only: there is no gameplay server allocation, map instance, player spawning, state replication, reconnect flow or 50-player simulation yet.
+
+### Deployment prerequisites for Phase 8
+
+1. Create a new SQLite-backed Durable Object class migration for `Matchmaker` in the separate `zero-survivors-api-v2` Worker.
+2. Add a `MATCHMAKERS` Durable Object binding to that Worker.
+3. Upload both `src/index.js` and `src/matchmaker.js` as Worker modules.
+4. Deploy the new Worker version and verify the binding.
+5. Test with multiple authenticated Firebase accounts before exposing the queue to players.
+
+Do not point the existing `MATCH_ROOMS` binding at this class; it remains the separate room connection service.
