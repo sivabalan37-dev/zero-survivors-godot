@@ -10,6 +10,7 @@ signal match_results_received(results: Dictionary)
 signal storm_state_received(storm: Dictionary)
 signal airdrop_state_updated(airdrops: Array)
 signal vehicle_state_updated(vehicles: Array)
+signal energy_wall_state_updated(walls: Array)
 signal vehicle_action_updated(details: Dictionary)
 signal vehicle_impact_received(details: Dictionary)
 signal vehicle_horn_received(details: Dictionary)
@@ -169,6 +170,11 @@ func claim_online_crate(crate_id: String) -> bool:
         return true
     return false
 
+func deploy_online_energy_wall() -> bool:
+    if not is_match_connected():
+        return false
+    return match_socket.send_text(JSON.stringify({"type": "energy_wall_deploy"})) == OK
+
 func use_online_item(item_id: String) -> bool:
     if not is_match_connected() or item_id not in ["field_kit", "energy_cell"]:
         return false
@@ -314,6 +320,8 @@ func _handle_match_socket_message(raw: String) -> void:
                 airdrop_state_updated.emit(parsed.get("airdrops", []))
             if parsed.get("vehicles", []) is Array:
                 vehicle_state_updated.emit(parsed.get("vehicles", []))
+            if parsed.get("energyWalls", []) is Array:
+                energy_wall_state_updated.emit(parsed.get("energyWalls", []))
             if parsed.get("inventory", {}) is Dictionary:
                 inventory_updated.emit(parsed.get("inventory", {}))
             if parsed.get("loot", []) is Array or parsed.get("crates", []) is Array:
@@ -323,6 +331,11 @@ func _handle_match_socket_message(raw: String) -> void:
             match_instance_state_updated.emit(parsed)
         "vehicle_state":
             vehicle_state_updated.emit(parsed.get("vehicles", []))
+        "energy_wall_state":
+            energy_wall_state_updated.emit(parsed.get("walls", []))
+        "energy_wall_deployed":
+            energy_wall_state_updated.emit([parsed.get("wall", {})])
+            inventory_updated.emit(parsed.get("inventory", {}))
         "vehicle_action", "vehicle_repaired":
             vehicle_action_updated.emit(parsed)
             if parsed.get("inventory", {}) is Dictionary:
