@@ -54,6 +54,8 @@ var matchmaking_panel
 var remote_players: Dictionary = {}
 var elimination_crates: Dictionary = {}
 var local_player_ref := ""
+var local_team_index := -1
+var teammate_positions: Dictionary = {}
 var character_select: OptionButton
 var character_skill_label: Label
 var character_skill_button: Button
@@ -159,6 +161,7 @@ func _process(delta: float) -> void:
         player_outside_storm = outside_now
         if is_instance_valid(minimap):
             minimap.call("set_map_state", player.global_position, player.rotation.y, current_storm_radius, true)
+            minimap.call("set_teammates", teammate_positions.values())
         if is_instance_valid(storm_visual):
             storm_visual.scale = Vector3(current_storm_radius / 95.0, 1.0, current_storm_radius / 95.0)
     else:
@@ -281,6 +284,7 @@ func _build_backend_client() -> void:
 func _on_match_instance_connected(details: Dictionary) -> void:
     var local_info: Dictionary = details.get("player", {}) if details.get("player", {}) is Dictionary else {}
     local_player_ref = str(local_info.get("playerRef", ""))
+    local_team_index = int(local_info.get("teamIndex", -1))
     var initial_storm: Dictionary = details.get("storm", {}) if details.get("storm", {}) is Dictionary else {}
     if not initial_storm.is_empty():
         _on_storm_state_received(initial_storm)
@@ -339,6 +343,7 @@ func _apply_remote_player_entry(entry: Dictionary) -> void:
     var eliminated := bool(entry.get("eliminated", false))
 
     if player_ref == local_player_ref:
+        local_team_index = int(entry.get("teamIndex", local_team_index))
         player.apply_authoritative_transform(target, server_yaw)
         player.apply_authoritative_status(current_health, max_health, current_mp, max_mp, eliminated)
         health_bar.max_value = max_health
@@ -367,6 +372,14 @@ func _apply_remote_player_entry(entry: Dictionary) -> void:
     remote.set_meta("target_position", target)
     remote.rotation.y = server_yaw
     var was_eliminated := bool(remote.get_meta("server_eliminated", false))
+    var remote_team_index := int(entry.get("teamIndex", -2))
+    var remote_connected := bool(entry.get("connected", false))
+    if local_team_index >= 0 and remote_team_index == local_team_index and remote_connected and not eliminated:
+        teammate_positions[player_ref] = {"position": target, "label": "S"}
+    else:
+        teammate_positions.erase(player_ref)
+    if is_instance_valid(minimap):
+        minimap.call("set_teammates", teammate_positions.values())
     var character_id := str(entry.get("characterId", "kael_vanguard"))
     var remote_visual: ZeroSurvivorsHeroVisual = remote.get_meta("hero_visual")
     if str(remote.get_meta("hero_id", "")) != character_id:
