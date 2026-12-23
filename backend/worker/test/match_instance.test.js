@@ -490,7 +490,7 @@ test("server damage eliminates at zero health and creates one loot-crate placeho
   assert.equal(result.ok, true);
   assert.equal(result.player.health, 0);
   assert.equal(result.player.eliminated, true);
-  assert.equal(result.player.lootCrate.contentsStatus, "pending_authoritative_inventory");
+  assert.equal(result.player.lootCrate.contentsStatus, "visual_placeholder_inventory_not_connected");
 
   const storedCrate = await storage.get("loot-crate:target-player");
   assert.equal(storedCrate.crateId, result.player.lootCrate.crateId);
@@ -541,4 +541,36 @@ test("WebSocket clients cannot submit damage or elimination commands", async () 
   }));
   assert.equal(messages.some((message) => message.code === "INVALID_INPUT"), true);
   assert.equal((await storage.get("player:target-player")).health, 100);
+});
+
+
+test("eliminated players cannot move or initiate another jump", async () => {
+  const { instance, storage } = makeInstance();
+  storage.data.set("player:target-player", {
+    playerId: "target-player",
+    playerRef: "P-TARGET01",
+    connectionId: "connection-target",
+    position: { x: 8, y: 1.2, z: 12 },
+    rotationY: 0,
+    health: 0,
+    eliminated: true,
+    connected: true,
+    lastInputSeq: 0,
+    lastMessageAt: 0,
+    lastInputAt: 0,
+    lastSimulatedAt: Date.now(),
+    input: { moveX: 0, moveZ: 0, yaw: 0, jump: false }
+  });
+  const messages = [];
+  const socket = {
+    deserializeAttachment: () => ({ playerId: "target-player", connectionId: "connection-target" }),
+    send: (raw) => messages.push(JSON.parse(raw))
+  };
+  await instance.webSocketMessage(socket, JSON.stringify({
+    type: "input", seq: 1, moveX: 1, moveZ: 0, yaw: 0, jump: true
+  }));
+  const player = await storage.get("player:target-player");
+  assert.deepEqual(player.position, { x: 8, y: 1.2, z: 12 });
+  assert.equal(player.lastInputSeq, 0);
+  assert.equal(messages.some((message) => message.code === "PLAYER_ELIMINATED"), true);
 });
