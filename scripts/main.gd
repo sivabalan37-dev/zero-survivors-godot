@@ -13,6 +13,7 @@ const CHARACTER_ROSTER_SCRIPT := preload("res://scripts/character_roster.gd")
 const HERO_PORTRAIT_SCRIPT := preload("res://scripts/hero_portrait.gd")
 const HERO_VISUAL_SCRIPT := preload("res://scripts/hero_visual.gd")
 const ONLINE_LOOT_SCRIPT := preload("res://scripts/online_loot_pickup.gd")
+const COMBAT_FEEDBACK_SCRIPT := preload("res://scripts/combat_feedback.gd")
 
 var player: CharacterBody3D
 var status_label: Label
@@ -57,11 +58,15 @@ var equip_nova_repeater_button: Button
 var combat_fire_button: Button
 var combat_reload_button: Button
 var combat_sequence := 0
+var combat_feedback: Node3D
 
 func _ready() -> void:
     _build_world()
     _build_match_rules()
     _build_player()
+    combat_feedback = COMBAT_FEEDBACK_SCRIPT.new()
+    combat_feedback.name = "CombatFeedback"
+    add_child(combat_feedback)
     _build_hud()
     _build_character_ui()
     _build_touch_controls()
@@ -867,7 +872,11 @@ func _fire_arc_tool() -> void:
         return
     combat_sequence += 1
     if backend_client.fire_online_arc_tool(combat_sequence):
-        player.play_visual_action("attack", 0.25)
+        var equipped: Dictionary = server_inventory.get("equipped", {}) if server_inventory.get("equipped", {}) is Dictionary else {}
+        var weapon_id := str(equipped.get("tool", "arc_tool"))
+        player.play_weapon_visual_action(weapon_id)
+        if is_instance_valid(player.hero_visual):
+            combat_feedback.play_shot(player.hero_visual.get_muzzle_position(), -player.global_transform.basis.z, weapon_id)
 
 func _reload_arc_tool() -> void:
     if is_instance_valid(backend_client) and backend_client.reload_online_arc_tool():
@@ -877,13 +886,19 @@ func _reload_arc_tool() -> void:
 func _on_combat_action_updated(details: Dictionary) -> void:
     var action_type := str(details.get("type", ""))
     if action_type == "combat_reloading":
-        pickup_notice.text = "ARC TOOL RELOADING"
+        pickup_notice.text = "%s RELOADING…" % _server_item_name(str(details.get("weaponId", "arc_tool"))).to_upper()
     else:
+        var weapon_id := str(details.get("weaponId", "arc_tool"))
         var ammo := int(details.get("ammo", 0))
-        combat_fire_button.text = "%s %d" % [_server_item_name(str(details.get("weaponId", "arc_tool"))).to_upper(), ammo]
-        pickup_notice.text = "ARC PULSE HIT" if bool(details.get("hit", false)) else "ARC PULSE • NO TARGET"
+        combat_fire_button.text = "%s %d" % [_server_item_name(weapon_id).to_upper(), ammo]
         if bool(details.get("hit", false)):
-            player.play_visual_action("attack", 0.25)
+            pickup_notice.text = "✦ CONFIRMED HIT  •  -%d HP" % int(details.get("damage", 0))
+            var target_ref := str(details.get("targetRef", ""))
+            var target: Node3D = remote_players.get(target_ref)
+            var impact_at := target.global_position + Vector3.UP * 1.1 if is_instance_valid(target) else player.global_position + (-player.global_transform.basis.z * 6.0) + Vector3.UP * 1.2
+            combat_feedback.play_confirmed_hit(impact_at)
+        else:
+            pickup_notice.text = "%s PULSE • NO TARGET" % _server_item_name(weapon_id).to_upper()
     notice_time = 2.0
     var server_player: Dictionary = details.get("player", {}) if details.get("player", {}) is Dictionary else {}
     if not server_player.is_empty():
