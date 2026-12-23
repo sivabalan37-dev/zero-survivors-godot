@@ -191,7 +191,7 @@ func _apply_remote_player_entry(entry: Dictionary) -> void:
     var current_health := int(entry.get("health", 200))
     var max_health := maxi(1, int(entry.get("maxHealth", 200)))
     var current_mp := float(entry.get("mp", 0.0))
-    var max_mp := maxf(0.0, float(entry.get("maxMp", 200.0)))
+    var max_mp := maxf(1.0, float(entry.get("maxMp", 200.0)))
     var eliminated := bool(entry.get("eliminated", false))
     var crate_data: Dictionary = entry.get("lootCrate", {}) if entry.get("lootCrate", {}) is Dictionary else {}
 
@@ -404,14 +404,14 @@ func _build_hud() -> void:
     column.add_child(storm_label)
 
     health_text = Label.new()
-    health_text.text = "HEALTH  100 / 100"
+    health_text.text = "HP  200 / 200"
     health_text.add_theme_font_size_override("font_size", 13)
     column.add_child(health_text)
 
     health_bar = ProgressBar.new()
     health_bar.min_value = 0
-    health_bar.max_value = 100
-    health_bar.value = 100
+    health_bar.max_value = 200
+    health_bar.value = 200
     health_bar.show_percentage = false
     health_bar.custom_minimum_size = Vector2(250, 12)
     column.add_child(health_bar)
