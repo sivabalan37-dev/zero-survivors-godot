@@ -1118,6 +1118,18 @@ export class MatchInstance {
 
     if (result.code !== "OK") return { ok: false, code: result.code };
     await this.broadcastPlayerUpdate(result.player);
+    await this.broadcastCombatEvent({
+      type: "damage_state",
+      targetRef: result.player.playerRef || "",
+      health: result.player.health,
+      shield: result.player.shield,
+      shieldAbsorbed: result.shieldAbsorbed,
+      armorAbsorbed: result.armorAbsorbed,
+      damageApplied: result.damageApplied,
+      eliminated: result.player.eliminated === true,
+      position: result.player.position,
+      serverTime: Date.now()
+    });
     if (result.player.eliminated) await this.broadcastLootSnapshot();
     return {
       ok: true,
