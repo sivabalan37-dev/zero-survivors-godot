@@ -25,3 +25,12 @@ test("wall durability decreases and zero durability destroys it", () => {
   assert.equal(destroyed.destroyed, true);
   assert.equal(isEnergyWallActive(destroyed, 1003), false);
 });
+
+test("Energy Wall collision uses its oriented rectangular footprint", async () => {
+  const { isEnergyWallBlocked } = await import("../src/energy_wall_rules.js");
+  const wall = createEnergyWall({ wallId: "w2", ownerId: "p1", x: 0, z: 0, facing: 0, now: 1000 });
+  assert.equal(isEnergyWallBlocked(0, 0, 0.55, [wall], 1001), true);
+  assert.equal(isEnergyWallBlocked(0, 1, 0.55, [wall], 1001), false);
+  assert.equal(isEnergyWallBlocked(3, 0, 0.55, [wall], 1001), false);
+  assert.equal(isEnergyWallBlocked(0, 0, 0.55, [wall], wall.expiresAt), false);
+});
