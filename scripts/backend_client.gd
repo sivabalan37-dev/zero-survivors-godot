@@ -9,6 +9,8 @@ signal match_instance_state_updated(state: Dictionary)
 signal match_results_received(results: Dictionary)
 signal storm_state_received(storm: Dictionary)
 signal airdrop_state_updated(airdrops: Array)
+signal vehicle_state_updated(vehicles: Array)
+signal vehicle_action_updated(details: Dictionary)
 signal squad_ping_received(ping: Dictionary)
 signal match_instance_disconnected(code: int, reason: String)
 signal character_action_updated(action: String, details: Dictionary)
@@ -31,6 +33,7 @@ var match_socket: WebSocketPeer
 var socket_connect_started_at := 0
 var socket_was_open := false
 var match_input_sequence := 0
+var vehicle_input_sequence := 0
 var match_instance_info: Dictionary = {}
 var pending_loot_drop_id := ""
 var pending_loot_kind := "drop"
@@ -194,6 +197,30 @@ func send_squad_ping(world_position: Vector2, ping_type: String = "location") ->
         "z": world_position.y
     })) == OK
 
+func enter_online_vehicle(vehicle_id: String) -> bool:
+    if not is_match_connected() or vehicle_id.is_empty():
+        return false
+    return match_socket.send_text(JSON.stringify({
+        "type": "vehicle_enter",
+        "vehicleId": vehicle_id
+    })) == OK
+
+func exit_online_vehicle() -> bool:
+    if not is_match_connected():
+        return false
+    return match_socket.send_text(JSON.stringify({"type": "vehicle_exit"})) == OK
+
+func send_vehicle_input(steer: float, throttle: float) -> bool:
+    if not is_match_connected():
+        return false
+    vehicle_input_sequence += 1
+    return match_socket.send_text(JSON.stringify({
+        "type": "vehicle_input",
+        "seq": vehicle_input_sequence,
+        "steer": clampf(steer, -1.0, 1.0),
+        "throttle": clampf(throttle, -1.0, 1.0)
+    })) == OK
+
 func send_movement_input(move: Vector2, yaw: float = 0.0, jump: bool = false) -> bool:
     if not is_match_connected():
         return false
@@ -265,6 +292,8 @@ func _handle_match_socket_message(raw: String) -> void:
                 storm_state_received.emit(parsed.get("storm", {}))
             if parsed.get("airdrops", []) is Array:
                 airdrop_state_updated.emit(parsed.get("airdrops", []))
+            if parsed.get("vehicles", []) is Array:
+                vehicle_state_updated.emit(parsed.get("vehicles", []))
             if parsed.get("inventory", {}) is Dictionary:
                 inventory_updated.emit(parsed.get("inventory", {}))
             if parsed.get("loot", []) is Array or parsed.get("crates", []) is Array:
@@ -272,6 +301,10 @@ func _handle_match_socket_message(raw: String) -> void:
             match_instance_connected.emit(parsed)
         "state":
             match_instance_state_updated.emit(parsed)
+        "vehicle_state":
+            vehicle_state_updated.emit(parsed.get("vehicles", []))
+        "vehicle_action":
+            vehicle_action_updated.emit(parsed)
         "match_results":
             match_results_received.emit(parsed.get("results", {}))
         "storm_state":
