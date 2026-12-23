@@ -184,6 +184,7 @@ func _build_backend_client() -> void:
     backend_client.inventory_updated.connect(_on_server_inventory_updated)
     backend_client.loot_claim_updated.connect(_on_loot_claim_updated)
     backend_client.item_use_updated.connect(_on_item_use_updated)
+    backend_client.request_failed.connect(_on_backend_request_failed)
 
 func _on_match_instance_connected(details: Dictionary) -> void:
     var local_info: Dictionary = details.get("player", {}) if details.get("player", {}) is Dictionary else {}
@@ -489,11 +490,29 @@ func _use_server_item(item_id: String) -> void:
         notice_time = 2.5
 
 func _on_item_use_updated(details: Dictionary) -> void:
+    var updated_player: Dictionary = details.get("player", {}) if details.get("player", {}) is Dictionary else {}
+    if not updated_player.is_empty():
+        var max_health := maxi(1, int(updated_player.get("maxHealth", 200)))
+        var max_mp := maxf(1.0, float(updated_player.get("maxMp", 200.0)))
+        var current_health := int(updated_player.get("health", 200))
+        var current_mp := float(updated_player.get("mp", 0.0))
+        player.apply_authoritative_status(current_health, max_health, current_mp, max_mp, bool(updated_player.get("eliminated", false)))
+        health_bar.max_value = max_health
+        health_bar.value = current_health
+        health_text.text = "HP  %d / %d" % [current_health, max_health]
+        mp_bar.max_value = max_mp
+        mp_bar.value = current_mp
+        mp_text.text = "MP  %.1f / %.0f" % [current_mp, max_mp]
     pickup_notice.text = "%s RESTORED %.0f" % [
         _server_item_name(str(details.get("itemId", ""))).to_upper(),
         float(details.get("restored", 0))
     ]
     notice_time = 3.0
+
+func _on_backend_request_failed(_action: String, message: String) -> void:
+    if is_instance_valid(pickup_notice):
+        pickup_notice.text = message
+        notice_time = 4.0
 
 func _equip_server_gadget() -> void:
     if is_instance_valid(backend_client) and backend_client.equip_online_item("barrier_pod"):
