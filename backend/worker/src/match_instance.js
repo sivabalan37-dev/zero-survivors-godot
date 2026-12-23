@@ -1,6 +1,6 @@
 import { WORLD_LIMIT, PLAYER_COLLISION_RADIUS, isWorldPositionBlocked, isWorldPositionSafe } from "./world_collision.js";
 import { CHARACTER_SKILLS, activateCharacterSkill, absorbShieldDamage } from "./character_skills.js";
-import { addInventoryItem, consumeInventoryItem, createPlayerInventory, equipInventoryItem, getPublicEquipment, publicInventory } from "./game_items.js";
+import { addInventoryItem, consumeInventoryItem, createPlayerInventory, equipInventoryItem, getPublicEquipment, publicInventory, splitInventoryForLoot, transferInventoryContents } from "./game_items.js";
 
 const MAX_PLAYERS = 50;
 const GRANT_TTL_MAX_MS = 2 * 60 * 1000;
@@ -202,7 +202,12 @@ function publicPlayer(player) {
     mp: Number.isFinite(player.mp) ? player.mp : 0,
     maxMp: MAX_MP,
     eliminated: player.eliminated === true,
-    lootCrate: player.lootCrate || null,
+    lootCrate: player.lootCrate ? {
+      crateId: player.lootCrate.crateId,
+      position: player.lootCrate.position,
+      itemCount: player.lootCrate.itemCount,
+      createdAt: player.lootCrate.createdAt
+    } : null,
     characterId: player.characterId || "kael_vanguard",
     shield: Number.isFinite(player.shield) ? player.shield : 0,
     skillCooldownUntil: player.skillCooldownUntil || 0,
@@ -804,18 +809,35 @@ export class MatchInstance {
         ? Math.max(0, Math.min(MAX_HEALTH, player.health))
         : MAX_HEALTH;
       const shieldResult = absorbShieldDamage(player, amount);
-      const healthAfter = Math.max(0, healthBefore - shieldResult.remainingDamage);
+      const armorLevel = Number.isSafeInteger(player.inventory?.armorLevel)
+        ? Math.max(0, Math.min(3, player.inventory.armorLevel))
+        : Math.max(0, Math.min(3, Number.isSafeInteger(player.inventory?.items?.armor_plate)
+          ? player.inventory.items.armor_plate : 0));
+      const armorReductionRate = Math.min(0.30, armorLevel * 0.10);
+      const armorAbsorbed = shieldResult.remainingDamage * armorReductionRate;
+      const healthDamage = shieldResult.remainingDamage - armorAbsorbed;
+      const healthAfter = Math.max(0, healthBefore - healthDamage);
       const eliminated = healthAfter <= 0;
       const now = Date.now();
-      const lootCrate = eliminated ? {
-        crateId: "crate_" + eventId,
-        position: { ...player.position },
-        createdAt: now,
-        contentsStatus: "visual_placeholder_inventory_not_connected"
-      } : (player.lootCrate || null);
+      let lootCrate = player.lootCrate || null;
+      let remainingInventory = player.inventory;
+      if (eliminated && !player.eliminated) {
+        const extracted = splitInventoryForLoot(player.inventory);
+        remainingInventory = extracted.remainingInventory;
+        const itemCount = Object.values(extracted.contents).reduce((sum, count) => sum + count, 0);
+        lootCrate = itemCount > 0 ? {
+          crateId: "crate_" + eventId,
+          position: { ...player.position },
+          contents: extracted.contents,
+          itemCount,
+          createdAt: now
+        } : null;
+        if (lootCrate) await txn.put("loot-crate:" + lootCrate.crateId, lootCrate);
+      }
       const updated = {
         ...player,
         health: healthAfter,
+        inventory: remainingInventory,
         eliminated,
         lootCrate,
         eliminatedAt: eliminated ? now : (player.eliminatedAt || null),
@@ -830,8 +852,7 @@ export class MatchInstance {
         cause,
         createdAt: now
       });
-      if (lootCrate) await txn.put("loot-crate:" + targetPlayerId, lootCrate);
-      return { code: "OK", player: updated, damageApplied: healthBefore - healthAfter, shieldAbsorbed: shieldResult.absorbed };
+      return { code: "OK", player: updated, damageApplied: healthBefore - healthAfter, shieldAbsorbed: shieldResult.absorbed, armorAbsorbed: Math.round(armorAbsorbed * 1000) / 1000 };
     });
 
     if (result.code !== "OK") return { ok: false, code: result.code };
@@ -839,6 +860,8 @@ export class MatchInstance {
     return {
       ok: true,
       damageApplied: result.damageApplied,
+      shieldAbsorbed: result.shieldAbsorbed,
+      armorAbsorbed: result.armorAbsorbed,
       player: publicPlayer(result.player)
     };
   }
