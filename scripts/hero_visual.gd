@@ -30,6 +30,8 @@ var walk_time := 0.0
 var base_y := 0.0
 var right_arm_pivot: Node3D
 var weapon_root: Node3D
+var gadget_root: Node3D
+var current_equipment: Dictionary = {}
 var action_pose_time := 0.0
 var animation_state := "idle"
 var active_action := ""
@@ -41,10 +43,13 @@ func _ready() -> void:
     base_y = position.y
 
 func build(character_id: String) -> void:
+    var saved_equipment := current_equipment.duplicate(true)
     for child in get_children():
         child.queue_free()
     body_parts.clear()
     animated_limbs.clear()
+    weapon_root = null
+    gadget_root = null
     var palette: Array = PALETTES.get(character_id, PALETTES["kael_vanguard"])
     var primary := _material(palette[0])
     accent_material = _material(palette[1], true)
@@ -65,6 +70,35 @@ func build(character_id: String) -> void:
     _build_energy_tool(primary)
     _part("Left boot", BoxMesh.new(), Vector3(-0.19, 0.10, -0.07), Vector3(0.34, 0.20, 0.48), accent_material)
     _part("Right boot", BoxMesh.new(), Vector3(0.19, 0.10, -0.07), Vector3(0.34, 0.20, 0.48), accent_material)
+    set_equipment(saved_equipment)
+
+func set_equipment(equipment: Dictionary) -> void:
+    current_equipment = equipment.duplicate(true)
+    var gadget_id := str(current_equipment.get("gadget", ""))
+    if gadget_id == "barrier_pod":
+        if is_instance_valid(gadget_root):
+            return
+        gadget_root = Node3D.new()
+        gadget_root.name = "EquippedBarrierPod"
+        gadget_root.position = Vector3(-0.34, 1.12, 0.28)
+        add_child(gadget_root)
+        var shell := MeshInstance3D.new()
+        var shell_mesh := BoxMesh.new()
+        shell_mesh.size = Vector3(0.28, 0.42, 0.20)
+        shell.mesh = shell_mesh
+        shell.material_override = _material(Color("#39cfd0"), true)
+        gadget_root.add_child(shell)
+        var core := MeshInstance3D.new()
+        var core_mesh := SphereMesh.new()
+        core_mesh.radius = 0.10
+        core_mesh.height = 0.20
+        core.mesh = core_mesh
+        core.position.z = -0.11
+        core.material_override = _material(Color("#d7ffff"), true)
+        gadget_root.add_child(core)
+    elif is_instance_valid(gadget_root):
+        gadget_root.queue_free()
+        gadget_root = null
 
 func animate(delta: float, horizontal_speed: float, vertical_speed: float = 0.0, action_state: String = "") -> void:
     walk_time += delta * clampf(horizontal_speed, 0.0, 8.0) * 1.5
