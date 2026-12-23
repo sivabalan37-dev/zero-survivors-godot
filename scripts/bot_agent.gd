@@ -8,10 +8,25 @@ var home_position := Vector3.ZERO
 var destination := Vector3.ZERO
 var pause_timer := 0.0
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
+var scan_reveal_remaining := 0.0
+var bot_material: StandardMaterial3D
+
 func _ready() -> void:
+    add_to_group("training_bot")
     home_position = global_position
     _choose_destination()
     _build_placeholder()
+
+func _process(delta: float) -> void:
+    if scan_reveal_remaining > 0.0:
+        scan_reveal_remaining = maxf(0.0, scan_reveal_remaining - delta)
+    if is_instance_valid(bot_material):
+        bot_material.emission_enabled = scan_reveal_remaining > 0.0
+        bot_material.emission = Color(0.1, 0.85, 1.0) if scan_reveal_remaining > 0.0 else Color.BLACK
+
+func reveal_for_scan(duration: float) -> void:
+    scan_reveal_remaining = maxf(scan_reveal_remaining, clampf(duration, 0.5, 10.0))
+
 func _physics_process(delta: float) -> void:
     if not is_on_floor():
         velocity.y -= gravity * delta
@@ -42,9 +57,9 @@ func _build_placeholder() -> void:
     capsule.height = 1.65
     visual.mesh = capsule
     visual.position.y = 0.82
-    var material := StandardMaterial3D.new()
-    material.albedo_color = Color(0.35, 0.68, 0.78)
-    visual.material_override = material
+    bot_material = StandardMaterial3D.new()
+    bot_material.albedo_color = Color(0.35, 0.68, 0.78)
+    visual.material_override = bot_material
     add_child(visual)
     var collider := CollisionShape3D.new()
     var shape := CapsuleShape3D.new()
