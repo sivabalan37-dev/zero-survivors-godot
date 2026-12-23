@@ -24,7 +24,8 @@
 - [x] Server-owned six-phase 10-minute Null Storm, five-second outside-zone damage ticks and timeout result finalization (source/backend tests only)
 - [x] Godot HUD receives authoritative storm phase, radius and remaining match time (source; headless/device validation pending)
 - [x] Storm boundary ring, outside-zone HUD warning and Veyra tactical minimap (source; Android device validation pending)
-- [ ] Moving safe-zone center, warning audio, teammate/enemy radar and minimap ping markers
+- [x] Server-team-filtered squad teammate markers and TEAM +N count on minimap (source; Godot/Android validation pending)
+- [ ] Moving safe-zone center, warning audio and minimap ping markers
 - [x] Godot winner announcement and scrollable match leaderboard UI (source; Godot validation pending)
 - [x] Shield-break flash, non-graphic elimination animation and survivor spectator camera source (Godot CI/device validation pending)
 - [x] 200 MP reserve, trusted server-side MP awards and gradual MP-to-HP conversion (source/backend tests only)
