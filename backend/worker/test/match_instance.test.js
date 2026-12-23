@@ -1342,6 +1342,13 @@ test("online Arc Tool consumes server-owned ammo and applies fixed damage to a v
   assert.equal(attacker.arcAmmo, 11);
   assert.equal(target.health, 175);
   assert.equal(packets.some(packet => packet.type === "combat_result" && packet.hit === true && packet.damage === 25), true);
+  const shotEvent = packets.find(packet => packet.type === "combat_event" && packet.event === "shot");
+  assert.ok(shotEvent);
+  assert.equal(shotEvent.shooterRef, "P-ATTACKER");
+  assert.equal(shotEvent.targetRef, "P-TARGET01");
+  assert.deepEqual(shotEvent.origin, { x: 0, y: 2.45, z: 0 });
+  assert.deepEqual(shotEvent.direction, { x: 0, y: 0, z: -1 });
+  assert.deepEqual(shotEvent.hitPosition, { x: 0, y: 2.2, z: -8 });
   await instance.webSocketMessage(socket, JSON.stringify({ type: "combat_fire", seq: 2 }));
   assert.equal(packets.at(-1).code, "FIRE_RATE_LIMITED");
 });
@@ -1365,6 +1372,11 @@ test("Arc Tool reload is server timed and cannot refill ammo instantly", async (
   assert.equal(player.arcAmmo, 3);
   assert.ok(player.arcReloadingUntil > Date.now());
   assert.equal(packets.some(packet => packet.type === "combat_reloading"), true);
+  const reloadEvent = packets.find(packet => packet.type === "combat_event" && packet.event === "reload");
+  assert.ok(reloadEvent);
+  assert.equal(reloadEvent.shooterRef, "P-RELOAD01");
+  assert.equal(reloadEvent.weaponId, "arc_tool");
+  assert.ok(reloadEvent.reloadUntil > reloadEvent.serverTime);
 });
 
 
