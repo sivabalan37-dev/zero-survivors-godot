@@ -600,13 +600,13 @@ export class MatchInstance {
         return { code: "PLAYER_NOT_ACTIVE" };
       }
       if (player.eliminated === true) return { code: "PLAYER_ELIMINATED" };
-      if (Number.isFinite(player.lastLootClaimAt) && now - player.lastLootClaimAt < 120) {
-        return { code: "LOOT_RATE_LIMITED" };
-      }
       const lootKey = "loot:drop:" + dropId;
       const drop = await txn.get(lootKey);
       if (!drop) return { code: "LOOT_NOT_FOUND" };
       if (drop.claimed === true) return { code: "LOOT_ALREADY_CLAIMED" };
+      if (Number.isFinite(player.lastLootClaimAt) && now - player.lastLootClaimAt < 120) {
+        return { code: "LOOT_RATE_LIMITED" };
+      }
       const distance = Math.hypot(
         player.position.x - drop.position.x,
         player.position.z - drop.position.z
