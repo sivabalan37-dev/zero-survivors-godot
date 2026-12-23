@@ -48,3 +48,10 @@ The separate MatchInstance Durable Object now has prototype source for one-time 
 The current MatchInstance source is **event-driven**, not a 20 Hz background tick. Each accepted input advances the previous bounded input using elapsed server time, caps the simulation step, persists the position and broadcasts an update. Stale movement input is ignored after 250 ms. The client cannot submit coordinates or a delta time.
 
 A continuous fixed-rate simulation loop, heartbeat/idle timeout policy, interpolation/reconciliation and obstacle collision checks remain future work. Do not describe this prototype as a 20 Hz server simulation.
+
+
+## Phase 16 collision model
+
+The MatchInstance now uses the shared Veyra X/Z collision model to block the greybox's generated building footprints, landmark bases, hangar, dam wall and quarry/fort rocks. Movement is axis-resolved in short increments using a 0.55-unit player radius; spawn authorization rejects positions inside the same blockers. This is simplified server-side 2D collision, not full 3D terrain physics.
+
+Trees and water strips are still non-colliding in the current scene. Jumping, slopes, vertical collision, moving objects and doors remain unimplemented. See [WORLD_COLLISION.md](WORLD_COLLISION.md). Automated source tests do not replace Godot editor or Android device validation.
