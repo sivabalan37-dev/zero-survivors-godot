@@ -37,7 +37,11 @@
 - [x] Server-side equip validation for the Arc Tool and Barrier Pod gadget slot
 - [x] Server-validated Field Kit HP restoration and Energy Cell MP restoration
 - [x] Armor plate collection raises server-owned armor level; HUD displays armor tier
-- [ ] Armor level damage mitigation, player-dropped items, elimination-crate contents and loot respawn rules
+- [x] Server damage pipeline applies shield absorption before armor reduction (10% per Armor Plate, capped at 30%)
+- [x] Elimination extracts transferable inventory into a server-owned cache while preserving the cosmetic starter Arc Tool
+- [x] Survivors can atomically claim cache contents within proximity; partial stack transfers keep remaining items in the cache
+- [x] Godot renders and requests claims for server-owned elimination caches (headless validation pending)
+- [ ] Armor durability/degradation, player-initiated item dropping and loot respawn/expiry rules
 - [ ] Inventory drag-and-drop, more equipment slots and full item-use UI
 - [ ] Match state machine and bot navigation
 - [x] Firebase email/password REST client and profile panel source
