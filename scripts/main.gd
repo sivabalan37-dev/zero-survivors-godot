@@ -22,6 +22,9 @@ var jump_button: Button
 var storm_label: Label
 var health_bar: ProgressBar
 var health_text: Label
+var shield_text: Label
+var spectator_button: Button
+var spectator_target_ref := ""
 var mp_bar: ProgressBar
 var mp_text: Label
 var elapsed := 0.0
@@ -263,6 +266,11 @@ func _apply_remote_player_entry(entry: Dictionary) -> void:
         health_bar.max_value = max_health
         health_bar.value = current_health
         health_text.text = "HP  %d / %d" % [current_health, max_health]
+        shield_text.text = "SHIELD  %.0f" % float(entry.get("shield", 0.0))
+        if is_instance_valid(spectator_button):
+            spectator_button.visible = eliminated
+        if eliminated:
+            _cycle_spectator_target()
         mp_bar.max_value = max_mp
         mp_bar.value = current_mp
         mp_text.text = "MP  %.1f / %.0f" % [current_mp, max_mp]
@@ -280,6 +288,7 @@ func _apply_remote_player_entry(entry: Dictionary) -> void:
         remote_players[player_ref] = remote
     remote.set_meta("target_position", target)
     remote.rotation.y = server_yaw
+    var was_eliminated := bool(remote.get_meta("server_eliminated", false))
     var character_id := str(entry.get("characterId", "kael_vanguard"))
     var remote_visual: ZeroSurvivorsHeroVisual = remote.get_meta("hero_visual")
     if str(remote.get_meta("hero_id", "")) != character_id:
@@ -291,7 +300,12 @@ func _apply_remote_player_entry(entry: Dictionary) -> void:
         remote_visual.set_equipment(equipment)
     var skill_active: Dictionary = entry.get("skillActive", {}) if entry.get("skillActive", {}) is Dictionary else {}
     var concealed := str(skill_active.get("type", "")) == "stealth" and int(skill_active.get("expiresAt", 0)) > int(Time.get_unix_time_from_system() * 1000.0)
-    remote.visible = bool(entry.get("connected", false)) and not eliminated and not concealed
+    if eliminated and not was_eliminated and is_instance_valid(remote_visual):
+        remote_visual.play_elimination()
+    remote.set_meta("server_eliminated", eliminated)
+    remote.visible = bool(entry.get("connected", false)) and (not eliminated or (is_instance_valid(remote_visual) and remote_visual.is_elimination_playing())) and not concealed
+    if spectator_target_ref == player_ref and (eliminated or not bool(entry.get("connected", false))):
+        _cycle_spectator_target()
 
 func _create_remote_player(player_ref: String, team_index: int, at: Vector3) -> Node3D:
     var remote := Node3D.new()
@@ -664,6 +678,11 @@ func _build_hud() -> void:
     mp_text.add_theme_font_size_override("font_size", 13)
     column.add_child(mp_text)
 
+    shield_text = Label.new()
+    shield_text.text = "SHIELD  0"
+    shield_text.add_theme_font_size_override("font_size", 12)
+    column.add_child(shield_text)
+
     mp_bar = ProgressBar.new()
     mp_bar.min_value = 0
     mp_bar.max_value = 200
@@ -671,7 +690,21 @@ func _build_hud() -> void:
     mp_bar.show_percentage = false
     mp_bar.custom_minimum_size = Vector2(250, 12)
     column.add_child(mp_bar)
-    panel.offset_bottom = 182
+    panel.offset_bottom = 202
+
+    spectator_button = Button.new()
+    spectator_button.text = "SPECTATE NEXT"
+    spectator_button.anchor_left = 0.5
+    spectator_button.anchor_right = 0.5
+    spectator_button.anchor_top = 1.0
+    spectator_button.anchor_bottom = 1.0
+    spectator_button.offset_left = -90
+    spectator_button.offset_right = 90
+    spectator_button.offset_top = -104
+    spectator_button.offset_bottom = -58
+    spectator_button.visible = false
+    spectator_button.pressed.connect(_cycle_spectator_target)
+    hud_layer.add_child(spectator_button)
 
     var hint := Label.new()
     hint.text = "RIGHT SIDE: DRAG TO LOOK"
@@ -884,8 +917,53 @@ func _reload_arc_tool() -> void:
         pickup_notice.text = "ARC TOOL RELOADING…"
         notice_time = 2.0
 
+func _cycle_spectator_target() -> void:
+    var candidates: Array[String] = []
+    for ref_value in remote_players.keys():
+        var ref := str(ref_value)
+        var remote: Node3D = remote_players.get(ref)
+        if is_instance_valid(remote) and remote.visible and not bool(remote.get_meta("server_eliminated", false)):
+            candidates.append(ref)
+    candidates.sort()
+    if candidates.is_empty():
+        spectator_target_ref = ""
+        player.set_spectator_target(null)
+        if is_instance_valid(status_label):
+            status_label.text = "ELIMINATED • NO SURVIVORS VISIBLE"
+        return
+    var next_index := 0
+    var current_index := candidates.find(spectator_target_ref)
+    if current_index >= 0:
+        next_index = (current_index + 1) % candidates.size()
+    spectator_target_ref = candidates[next_index]
+    var target: Node3D = remote_players.get(spectator_target_ref)
+    player.set_spectator_target(target)
+    if is_instance_valid(spectator_button):
+        spectator_button.text = "SPECTATING %s • NEXT" % spectator_target_ref
+
 func _on_combat_event_received(details: Dictionary) -> void:
     var event_type := str(details.get("event", ""))
+    if event_type == "damage_state":
+        var target_ref := str(details.get("targetRef", ""))
+        var target_visual: ZeroSurvivorsHeroVisual
+        if target_ref == local_player_ref:
+            target_visual = player.hero_visual
+        else:
+            var damaged_remote: Node3D = remote_players.get(target_ref)
+            if is_instance_valid(damaged_remote):
+                target_visual = damaged_remote.get_meta("hero_visual")
+        if float(details.get("shieldAbsorbed", 0.0)) > 0.0 and float(details.get("shield", 0.0)) <= 0.0:
+            if is_instance_valid(target_visual):
+                target_visual.play_shield_break()
+            if target_ref == local_player_ref:
+                pickup_notice.text = "SHIELD BREAK"
+                notice_time = 2.5
+        if bool(details.get("eliminated", false)) and target_ref == local_player_ref:
+            status_label.text = "ELIMINATED • SPECTATING"
+            if is_instance_valid(spectator_button):
+                spectator_button.visible = true
+            _cycle_spectator_target()
+        return
     var shooter_ref := str(details.get("shooterRef", ""))
     var weapon_id := str(details.get("weaponId", "arc_tool"))
     var shooter: Node3D = remote_players.get(shooter_ref)
