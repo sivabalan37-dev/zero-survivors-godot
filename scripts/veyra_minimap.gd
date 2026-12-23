@@ -26,6 +26,7 @@ const ROAD_POINTS := [
 var player_world := Vector3.ZERO
 var player_yaw := 0.0
 var safe_radius := 95.0
+var safe_center_world := Vector2.ZERO
 var storm_active := false
 var outside_zone := false
 var teammate_markers: Array = []
@@ -37,12 +38,13 @@ func _ready() -> void:
     set_process(true)
     queue_redraw()
 
-func set_map_state(world_position: Vector3, yaw: float, radius: float, active: bool) -> void:
+func set_map_state(world_position: Vector3, yaw: float, radius: float, active: bool, center_world: Vector2 = Vector2.ZERO) -> void:
     player_world = world_position
     player_yaw = yaw
     safe_radius = clampf(radius, 0.0, MAP_HALF)
+    safe_center_world = center_world
     storm_active = active
-    outside_zone = Vector2(world_position.x, world_position.z).length() > safe_radius
+    outside_zone = Vector2(world_position.x, world_position.z).distance_to(safe_center_world) > safe_radius
     queue_redraw()
 
 func set_teammates(teammates: Array) -> void:
@@ -114,8 +116,9 @@ func _draw() -> void:
 
     if storm_active:
         var storm_px := safe_radius * scale_value
-        draw_arc(center, storm_px, 0.0, TAU, 72, Color(0.12,0.88,1.0,0.95), 2.0, true)
-        draw_circle(center, 2.0, Color(0.12,0.88,1.0,1.0))
+        var safe_center_screen := _map_point(safe_center_world, center, scale_value)
+        draw_arc(safe_center_screen, storm_px, 0.0, TAU, 72, Color(0.12,0.88,1.0,0.95), 2.0, true)
+        draw_circle(safe_center_screen, 2.0, Color(0.12,0.88,1.0,1.0))
 
     var now_ms := int(Time.get_unix_time_from_system() * 1000.0)
     for ping in squad_pings:
