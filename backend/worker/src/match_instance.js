@@ -931,6 +931,7 @@ export class MatchInstance {
       const updated = {
         ...player,
         health: healthAfter,
+        shield: shieldResult.shield,
         inventory: remainingInventory,
         eliminated,
         lootCrate,
