@@ -14,7 +14,9 @@ The client must use the returned game-session token for protected API requests. 
 | POST | /v1/sessions | Validate Firebase ID token and issue game session |
 | GET | /v1/me | Return authenticated player ID |
 | POST | /v1/usernames/claim | Atomically reserve unique username in D1 |
-| GET | /v1/rooms/{roomId} | Authenticated WebSocket handshake routed to MatchRoom |
+| GET | /v1/rooms/{roomId} | Legacy authenticated WebSocket handshake routed to MatchRoom |
+| POST | /v1/matches/{matchId}/connect | Verify match ownership and issue one-time connection grant |
+| GET | /v1/instances/{instanceId}/connect | Consume grant and open MatchInstance WebSocket |
 
 ## Username consistency
 
@@ -33,9 +35,9 @@ Apply backend/worker/schema.sql once to D1. The SESSION_SIGNING_SECRET binding i
 - Firebase token revocation checking and refresh-token lifecycle
 - Native Android Google sign-in plugin
 - API rate limits and abuse detection
-- Matchmaking queue and match assignment
-- Authoritative movement, inventory, scoring and match result simulation
-- WebSocket reconnect, heartbeat timeout and room membership lifecycle
-- Load testing, security testing and Android device testing
+- Firebase token revocation checks, API rate limits and refresh-token lifecycle
+- Full server-authoritative simulation, obstacle collisions, jump handling, inventory and match scoring
+- Reconnect backoff, heartbeat timeout policy, match lifecycle/cleanup and room capacity testing
+- Load, abuse, security and Android device testing
 
-No 50-player gameplay is implemented by this phase. The existing Durable Object is a room transport/status prototype only.
+The separate MatchInstance Durable Object now has prototype source for one-time connection grants, WebSocket membership, 20 Hz server-ticked horizontal movement and player snapshots. It is not deployed or validated in the Cloudflare runtime, and it is not a production 50-player game server.
