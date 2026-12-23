@@ -1,5 +1,8 @@
 extends CharacterBody3D
 
+const INVENTORY_SCRIPT := preload("res://scripts/inventory.gd")
+var inventory: Node
+
 @export var move_speed := 7.0
 @export var jump_velocity := 5.2
 @export_range(0.001, 0.02, 0.001) var look_sensitivity := 0.004
@@ -15,6 +18,9 @@ var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 
 func _ready() -> void:
     _ensure_actions()
+    inventory = INVENTORY_SCRIPT.new()
+    inventory.name = "Inventory"
+    add_child(inventory)
     var body_mesh := MeshInstance3D.new()
     var capsule := CapsuleMesh.new()
     capsule.radius = 0.42
@@ -73,6 +79,11 @@ func _process(delta: float) -> void:
 
 func set_touch_move(value: Vector2) -> void:
     touch_move = value.limit_length(1.0)
+
+func collect_pickup(item_id: String, amount: int) -> bool:
+    if not is_instance_valid(inventory):
+        return false
+    return inventory.add_item(item_id, amount) > 0
 
 func _unhandled_input(event: InputEvent) -> void:
     if event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
