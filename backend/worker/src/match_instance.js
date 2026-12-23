@@ -21,7 +21,7 @@ const LOOT_SPAWN_MIN_SPACING = 16;
 const LOOT_CONTENTS = [
   ["field_kit", 1], ["armor_plate", 1], ["pulse_carbine", 1], ["pulse_cell", 36],
   ["field_kit", 2], ["armor_plate", 1], ["nova_repeater", 1], ["nova_charge", 18],
-  ["energy_cell", 15], ["barrier_pod", 1], ["pulse_cell", 42], ["field_kit", 1],
+  ["vehicle_repair_kit", 1], ["barrier_pod", 1], ["pulse_cell", 42], ["field_kit", 1],
   ["pulse_carbine", 1], ["armor_plate", 1], ["nova_charge", 24], ["barrier_pod", 1],
   ["nova_repeater", 1], ["field_kit", 1], ["pulse_cell", 30], ["energy_cell", 16],
   ["barrier_pod", 1], ["pulse_carbine", 1], ["nova_charge", 20], ["armor_plate", 1]
@@ -82,6 +82,10 @@ const VEHICLE_MAX_REVERSE_SPEED = 4.5;
 const VEHICLE_ACCELERATION = 8.5;
 const VEHICLE_BRAKE_RATE = 15.0;
 const VEHICLE_STEER_RATE = 1.5;
+const VEHICLE_MAX_HEALTH = 300;
+const VEHICLE_REPAIR_AMOUNT = 125;
+const VEHICLE_REPAIR_RADIUS = 6.0;
+const VEHICLE_REPAIR_COOLDOWN_MS = 1500;
 
 function buildVehicleSeeds() {
   const candidates = [];
@@ -121,6 +125,10 @@ function publicVehicle(vehicle) {
     position: vehicle.position,
     rotationY: vehicle.rotationY,
     speed: Number.isFinite(vehicle.speed) ? vehicle.speed : 0,
+    health: Number.isFinite(vehicle.health) ? Math.max(0, Math.min(VEHICLE_MAX_HEALTH, vehicle.health)) : VEHICLE_MAX_HEALTH,
+    maxHealth: VEHICLE_MAX_HEALTH,
+    destroyed: vehicle.destroyed === true,
+    steer: Number.isFinite(vehicle.steer) ? Math.max(-1, Math.min(1, vehicle.steer)) : 0,
     driverRef: vehicle.driverRef || "",
     passengerRef: vehicle.passengerRef || "",
     seatCount: 2
@@ -591,6 +599,10 @@ export class MatchInstance {
       await this.handleVehicleInput(ws, attachment, payload);
       return;
     }
+    if (payload?.type === "vehicle_repair") {
+      await this.handleVehicleRepair(ws, attachment, payload);
+      return;
+    }
     if (payload?.type === "squad_ping") {
       await this.handleSquadPing(ws, attachment, payload);
       return;
@@ -726,6 +738,9 @@ export class MatchInstance {
         await txn.put("vehicle:" + seed.vehicleId, {
           ...seed,
           speed: 0,
+          health: VEHICLE_MAX_HEALTH,
+          destroyed: false,
+          steer: 0,
           driverId: "",
           passengerId: "",
           driverRef: "",
@@ -775,6 +790,7 @@ export class MatchInstance {
         const vehicleKey = "vehicle:" + payload.vehicleId;
         const vehicle = await txn.get(vehicleKey);
         if (!vehicle) return { code: "VEHICLE_NOT_FOUND" };
+        if (vehicle.destroyed === true || (Number.isFinite(vehicle.health) && vehicle.health <= 0)) return { code: "VEHICLE_DESTROYED" };
         const distance = Math.hypot(player.position.x - vehicle.position.x, player.position.z - vehicle.position.z);
         if (!Number.isFinite(distance) || distance > VEHICLE_INTERACT_RADIUS) return { code: "VEHICLE_TOO_FAR" };
         const seat = !vehicle.driverId ? "driver" : (!vehicle.passengerId ? "passenger" : "");
@@ -880,28 +896,61 @@ export class MatchInstance {
       const vehicleKey = "vehicle:" + player.vehicleId;
       const vehicle = await txn.get(vehicleKey);
       if (!vehicle || vehicle.driverId !== player.playerId) return { code: "DRIVER_SEAT_REQUIRED" };
+      if (vehicle.destroyed === true || (Number.isFinite(vehicle.health) && vehicle.health <= 0)) return { code: "VEHICLE_DESTROYED" };
       const previousTime = Number.isFinite(vehicle.lastSimulatedAt) ? vehicle.lastSimulatedAt : now;
       const elapsed = Math.min(0.1, Math.max(0, (now - previousTime) / 1000));
+      const impactSpeed = Math.abs(Number(vehicle.speed) || 0);
       const motion = stepVehicleMotion(vehicle, payload.steer, payload.throttle, elapsed);
       const fleet = await txn.list({ prefix: "vehicle:", limit: MAX_VEHICLES });
+      let collisionVehicle = null;
       for (const other of fleet.values()) {
         if (!other || other.vehicleId === vehicle.vehicleId || !other.position) continue;
         if (Math.hypot(motion.position.x - other.position.x, motion.position.z - other.position.z) < 4.4) {
           motion.position = { ...vehicle.position };
           motion.speed = 0;
           motion.blocked = true;
+          collisionVehicle = other;
           break;
         }
       }
+      const impactDamage = motion.blocked
+        ? Math.min(75, Math.max(0, Math.round((impactSpeed - 2.0) * 6.0)))
+        : 0;
+      const currentVehicleHealth = Number.isFinite(vehicle.health)
+        ? Math.max(0, Math.min(VEHICLE_MAX_HEALTH, vehicle.health))
+        : VEHICLE_MAX_HEALTH;
+      const nextVehicleHealth = Math.max(0, currentVehicleHealth - impactDamage);
       const updatedVehicle = {
         ...vehicle,
         position: motion.position,
         rotationY: motion.rotationY,
-        speed: motion.speed,
+        speed: nextVehicleHealth <= 0 ? 0 : motion.speed,
+        steer: payload.steer,
+        health: nextVehicleHealth,
+        destroyed: nextVehicleHealth <= 0,
+        lastImpactAt: impactDamage > 0 ? now : (vehicle.lastImpactAt || 0),
+        lastImpactDamage: impactDamage,
         lastInputAt: now,
         lastSimulatedAt: now,
         lastInputSeq: payload.seq
       };
+      let updatedCollisionVehicle = null;
+      if (collisionVehicle && impactDamage > 0) {
+        const otherHealth = Number.isFinite(collisionVehicle.health)
+          ? Math.max(0, Math.min(VEHICLE_MAX_HEALTH, collisionVehicle.health))
+          : VEHICLE_MAX_HEALTH;
+        const collisionDamage = Math.max(1, Math.round(impactDamage * 0.5));
+        const nextOtherHealth = Math.max(0, otherHealth - collisionDamage);
+        updatedCollisionVehicle = {
+          ...collisionVehicle,
+          health: nextOtherHealth,
+          destroyed: nextOtherHealth <= 0,
+          speed: nextOtherHealth <= 0 ? 0 : collisionVehicle.speed,
+          lastImpactAt: now,
+          lastImpactDamage: collisionDamage
+        };
+        await txn.put("vehicle:" + collisionVehicle.vehicleId, updatedCollisionVehicle);
+      }
       await txn.put(vehicleKey, updatedVehicle);
       const updatedPlayers = [];
       for (const occupantId of [updatedVehicle.driverId, updatedVehicle.passengerId]) {
@@ -925,13 +974,93 @@ export class MatchInstance {
         updatedDriver.lastVehicleMessageAt = now;
         await txn.put(playerKey, updatedDriver);
       }
-      return { vehicle: updatedVehicle, players: updatedPlayers, blocked: motion.blocked };
+      return {
+        vehicle: updatedVehicle,
+        collisionVehicle: updatedCollisionVehicle,
+        players: updatedPlayers,
+        blocked: motion.blocked,
+        impactDamage
+      };
     });
     if (!result.vehicle) {
       ws.send(JSON.stringify({ type: "error", code: result.code }));
       return;
     }
     for (const occupant of result.players) await this.broadcastPlayerUpdate(occupant);
+    if (result.impactDamage > 0) {
+      const impactPacket = JSON.stringify({
+        type: "vehicle_impact",
+        vehicleId: result.vehicle.vehicleId,
+        damage: result.impactDamage,
+        health: result.vehicle.health,
+        destroyed: result.vehicle.destroyed,
+        position: result.vehicle.position,
+        serverTime: Date.now()
+      });
+      for (const socket of this.state.getWebSockets()) {
+        try { socket.send(impactPacket); } catch {}
+      }
+    }
+    await this.broadcastVehicleSnapshot();
+  }
+
+  async handleVehicleRepair(ws, attachment, payload) {
+    if (typeof payload.vehicleId !== "string" || !/^(rover|buggy)_[0-9]{2}$/.test(payload.vehicleId)) {
+      ws.send(JSON.stringify({ type: "vehicle_action", action: "repair", ok: false, code: "INVALID_VEHICLE_ID" }));
+      return;
+    }
+    const now = Date.now();
+    const result = await this.storage.transaction(async (txn) => {
+      const playerKey = "player:" + attachment.playerId;
+      const player = await txn.get(playerKey);
+      if (!player || !player.connected || player.connectionId !== attachment.connectionId) return { code: "PLAYER_NOT_ACTIVE" };
+      if (player.eliminated === true) return { code: "PLAYER_ELIMINATED" };
+      if (player.vehicleId) return { code: "EXIT_VEHICLE_TO_REPAIR" };
+      const vehicleKey = "vehicle:" + payload.vehicleId;
+      const vehicle = await txn.get(vehicleKey);
+      if (!vehicle) return { code: "VEHICLE_NOT_FOUND" };
+      const distance = Math.hypot(player.position.x - vehicle.position.x, player.position.z - vehicle.position.z);
+      if (!Number.isFinite(distance) || distance > VEHICLE_REPAIR_RADIUS) return { code: "VEHICLE_TOO_FAR" };
+      const health = Number.isFinite(vehicle.health)
+        ? Math.max(0, Math.min(VEHICLE_MAX_HEALTH, vehicle.health))
+        : VEHICLE_MAX_HEALTH;
+      if (health >= VEHICLE_MAX_HEALTH) return { code: "VEHICLE_HEALTH_FULL" };
+      if (now - (player.lastVehicleRepairAt || 0) < VEHICLE_REPAIR_COOLDOWN_MS) return { code: "REPAIR_COOLDOWN" };
+      const consumed = consumeInventoryItem(player.inventory, "vehicle_repair_kit");
+      if (!consumed.ok) return { code: "NO_REPAIR_KIT" };
+      const restored = Math.min(VEHICLE_REPAIR_AMOUNT, VEHICLE_MAX_HEALTH - health);
+      const nextHealth = health + restored;
+      const updatedVehicle = {
+        ...vehicle,
+        health: nextHealth,
+        destroyed: nextHealth <= 0,
+        lastRepairAt: now,
+        lastRepairBy: player.playerId,
+        lastRepairAmount: restored
+      };
+      const updatedPlayer = {
+        ...player,
+        inventory: consumed.inventory,
+        lastVehicleRepairAt: now
+      };
+      await txn.put(vehicleKey, updatedVehicle);
+      await txn.put(playerKey, updatedPlayer);
+      return { player: updatedPlayer, vehicle: updatedVehicle, restored };
+    });
+    if (!result.player) {
+      ws.send(JSON.stringify({ type: "vehicle_action", action: "repair", ok: false, code: result.code }));
+      return;
+    }
+    ws.send(JSON.stringify({
+      type: "vehicle_repaired",
+      ok: true,
+      action: "repair",
+      restored: result.restored,
+      vehicle: publicVehicle(result.vehicle),
+      inventory: publicInventory(result.player.inventory),
+      player: publicPlayer(result.player)
+    }));
+    await this.broadcastPlayerUpdate(result.player);
     await this.broadcastVehicleSnapshot();
   }
 
