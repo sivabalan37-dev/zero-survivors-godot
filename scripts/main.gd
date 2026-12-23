@@ -468,7 +468,7 @@ func _on_loot_state_updated(state: Dictionary) -> void:
         if drop_id.is_empty():
             continue
         seen[drop_id] = true
-        var pickup: Node3D = online_loot_nodes.get(drop_id)
+        var pickup: ZeroSurvivorsOnlineLootPickup = online_loot_nodes.get(drop_id)
         if not is_instance_valid(pickup):
             pickup = ONLINE_LOOT_SCRIPT.new()
             pickup.name = "ServerLoot_" + drop_id
@@ -479,7 +479,7 @@ func _on_loot_state_updated(state: Dictionary) -> void:
             online_loot_nodes[drop_id] = pickup
     for drop_id in online_loot_nodes.keys():
         if not seen.has(drop_id):
-            var old_pickup: Node3D = online_loot_nodes[drop_id]
+            var old_pickup: ZeroSurvivorsOnlineLootPickup = online_loot_nodes[drop_id]
             if is_instance_valid(old_pickup):
                 old_pickup.queue_free()
             online_loot_nodes.erase(drop_id)
