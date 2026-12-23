@@ -1336,7 +1336,7 @@ test("online Arc Tool consumes server-owned ammo and applies fixed damage to a v
     send: raw => packets.push(JSON.parse(raw))
   };
   state.sockets.push(socket);
-  await instance.webSocketMessage(socket, JSON.stringify({ type: "combat_fire", seq: 1, damage: 2000, targetId }));
+  await instance.webSocketMessage(socket, JSON.stringify({ type: "combat_fire", seq: 1 }));
   const attacker = await storage.get("player:" + attackerId);
   const target = await storage.get("player:" + targetId);
   assert.equal(attacker.arcAmmo, 11);
