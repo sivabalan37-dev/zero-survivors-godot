@@ -30,8 +30,12 @@
 - [ ] Apply D1 schema and deploy separate zero-survivors-api-v2 Worker
 - [ ] Configure Cloudflare session-signing secret and Godot API URL
 - [ ] Backend integration tests against deployed Firebase and Cloudflare resources
-- [ ] Matchmaking queue and match assignment
+- [x] Matchmaking queue source for Solo, Duo and Squad (individual tickets; 50-player grouping target)
+- [ ] Deploy Matchmaker Durable Object binding and migration
+- [ ] Party grouping and squad/team formation
+- [ ] Match instance allocation and player spawn handoff
 - [ ] Multiplayer transport proof-of-concept with reconnect and room lifecycle
+- [ ] Matchmaker integration tests against deployed Cloudflare Durable Objects
 - [ ] Server-authoritative inventory validation
 - [ ] Android profiling on target devices
 - [ ] QA and release packaging
