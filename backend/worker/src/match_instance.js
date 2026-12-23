@@ -18,12 +18,12 @@ const MAX_LOOT_DROPS = 24;
 const LOOT_PICKUP_RADIUS = 4.5;
 const LOOT_SPAWN_MIN_SPACING = 16;
 const LOOT_CONTENTS = [
-  ["field_kit", 1], ["armor_plate", 1], ["energy_cell", 12], ["barrier_pod", 1],
-  ["field_kit", 2], ["armor_plate", 1], ["energy_cell", 18], ["barrier_pod", 1],
-  ["field_kit", 1], ["energy_cell", 15], ["armor_plate", 1], ["barrier_pod", 1],
-  ["field_kit", 2], ["energy_cell", 20], ["armor_plate", 1], ["barrier_pod", 1],
-  ["energy_cell", 10], ["field_kit", 1], ["armor_plate", 1], ["energy_cell", 16],
-  ["barrier_pod", 1], ["field_kit", 1], ["energy_cell", 14], ["armor_plate", 1]
+  ["field_kit", 1], ["armor_plate", 1], ["pulse_carbine", 1], ["pulse_cell", 36],
+  ["field_kit", 2], ["armor_plate", 1], ["nova_repeater", 1], ["nova_charge", 18],
+  ["energy_cell", 15], ["barrier_pod", 1], ["pulse_cell", 42], ["field_kit", 1],
+  ["pulse_carbine", 1], ["armor_plate", 1], ["nova_charge", 24], ["barrier_pod", 1],
+  ["nova_repeater", 1], ["field_kit", 1], ["pulse_cell", 30], ["energy_cell", 16],
+  ["barrier_pod", 1], ["pulse_carbine", 1], ["nova_charge", 20], ["armor_plate", 1]
 ];
 
 function buildLootSeeds() {
