@@ -1,0 +1,32 @@
+name: Godot project checks
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "project.godot"
+      - "scenes/**"
+      - "scripts/**"
+      - ".github/workflows/godot-checks.yml"
+  pull_request:
+    paths:
+      - "project.godot"
+      - "scenes/**"
+      - "scripts/**"
+      - ".github/workflows/godot-checks.yml"
+  workflow_dispatch:
+
+jobs:
+  godot:
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.3
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Show Godot version
+        run: godot --version
+      - name: Import project and parse scripts
+        run: godot --headless --editor --path . --quit
+      - name: Headless scene startup smoke test
+        run: godot --headless --path . --quit-after 5
