@@ -1013,6 +1013,7 @@ test("scheduled airdrops spawn at server match times with safe fixed landing poi
   assert.ok(airdrop);
   assert.equal(airdrop.airdrop, true);
   assert.equal(airdrop.itemId, "nova_repeater");
+  assert.equal(drops.some((drop) => drop.dropId === "loot_04"), false, "the landing point should not contain overlapping ground loot");
   assert.equal(isWorldPositionSafe(airdrop.position.x, airdrop.position.z, 1.0), true);
   assert.equal(await instance.spawnScheduledAirdrops({ startedAt }, startedAt + 120_500), false);
   assert.ok(await instance.spawnScheduledAirdrops({ startedAt }, startedAt + 8 * 60_000));
