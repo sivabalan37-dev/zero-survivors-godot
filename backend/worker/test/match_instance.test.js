@@ -478,7 +478,9 @@ test("server damage is bounded, idempotent and updates health without client aut
 });
 
 test("server damage eliminates at zero health and transfers carried items into one loot cache", async () => {
-  const { instance, storage } = makeInstance();
+  const { instance, storage, state } = makeInstance();
+  const packets = [];
+  state.sockets.push({ send: (raw) => packets.push(JSON.parse(raw)) });
   storage.data.set("player:target-player", {
     playerId: "target-player",
     playerRef: "P-TARGET01",
@@ -503,6 +505,10 @@ test("server damage eliminates at zero health and transfers carried items into o
 
   const storedCrate = await storage.get("loot-crate:" + result.player.lootCrate.crateId);
   assert.equal(storedCrate.crateId, result.player.lootCrate.crateId);
+  const eliminationEvent = packets.find((packet) => packet.type === "damage_state" && packet.eliminated === true);
+  assert.ok(eliminationEvent);
+  assert.equal(eliminationEvent.targetRef, "P-TARGET01");
+  assert.equal(eliminationEvent.health, 0);
   assert.deepEqual(storedCrate.position, { x: 8, y: 1.2, z: 12 });
   assert.deepEqual(storedCrate.contents, { field_kit: 2, energy_cell: 8 });
   assert.deepEqual((await storage.get("player:target-player")).inventory.items, { arc_tool: 1 });
