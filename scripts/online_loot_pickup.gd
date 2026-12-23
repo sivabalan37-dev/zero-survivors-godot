@@ -104,6 +104,8 @@ func _display_name() -> String:
         "field_kit": return "Field Kit"
         "armor_plate": return "Armor Plate"
         "energy_cell": return "Energy Cell"
+        "nova_repeater": return "Nova Repeater"
+        "pulse_carbine": return "Pulse Carbine"
         _: return "Supply"
 
 func _item_color() -> Color:
@@ -115,5 +117,7 @@ func _item_color() -> Color:
         "field_kit": return Color("#45d483")
         "armor_plate": return Color("#b8c7d9")
         "energy_cell": return Color("#44bce8")
+        "nova_repeater": return Color("#ffb347")
+        "pulse_carbine": return Color("#5de0c2")
         "barrier_pod": return Color("#48e3df")
         _: return Color("#e8bd54")
