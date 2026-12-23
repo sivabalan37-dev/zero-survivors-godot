@@ -33,11 +33,14 @@
 - [x] Matchmaking queue source for Solo, Duo and Squad (individual tickets; 50-player grouping target)
 - [x] Godot API client methods for queue join, status and leave
 - [x] Mobile matchmaking overlay source with mode/region selection, queue status, cancel and polling (Godot/device validation pending)
+- [x] Wrangler deployment manifest for SQLite Matchmaker export, MATCHMAKERS binding, existing D1 and external MatchRoom binding
+- [x] Deployment runbook documenting secret handling, deploy and verification
 - [ ] Deploy Matchmaker Durable Object binding and migration
+- [ ] Verify public Worker health endpoint and live bindings
+- [ ] Matchmaker integration tests against deployed Cloudflare Durable Objects
 - [ ] Party grouping and squad/team formation
 - [ ] Match instance allocation and player spawn handoff
 - [ ] Multiplayer transport proof-of-concept with reconnect and room lifecycle
-- [ ] Matchmaker integration tests against deployed Cloudflare Durable Objects
 - [ ] Server-authoritative inventory validation
 - [ ] Android profiling on target devices
 - [ ] QA and release packaging
