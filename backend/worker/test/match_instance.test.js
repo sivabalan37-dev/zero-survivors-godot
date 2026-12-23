@@ -776,3 +776,82 @@ test("online WebSocket character selection and skill activation are server valid
   assert.equal(messages.some((packet) => packet.code === "SKILL_ON_COOLDOWN"), true);
   assert.equal((await storage.get("player:skill-player")).health, 180);
 });
+
+
+test("server movement modifiers apply speed and jump boosts without trusting client values", () => {
+  const start = { x: -96, y: 1.2, z: -96 };
+  const normal = stepPlayerPosition(start, { moveX: 1, moveZ: 0 }, 0.1);
+  const boosted = stepPlayerPosition(start, { moveX: 1, moveZ: 0 }, 0.1, 1.5);
+  assert.ok(boosted.x > normal.x);
+  assert.ok(Math.abs((boosted.x - start.x) / (normal.x - start.x) - 1.5) < 1e-9);
+
+  const normalJump = stepPlayerPhysics(start, { moveX: 0, moveZ: 0, jump: true }, 0.05, {
+    groundY: 1.2, verticalVelocity: 0, grounded: true, previousJump: false
+  });
+  const boostedJump = stepPlayerPhysics(start, { moveX: 0, moveZ: 0, jump: true }, 0.05, {
+    groundY: 1.2, verticalVelocity: 0, grounded: true, previousJump: false
+  }, { jumpMultiplier: 1.5 });
+  assert.ok(boostedJump.position.y > normalJump.position.y);
+});
+
+test("server character skill speed and jump effects change authoritative movement", async () => {
+  const { instance, storage } = makeInstance();
+  const now = 1_000;
+  const start = { x: -96, y: 1.2, z: -96 };
+  storage.data.set("player:boosted", {
+    playerId: "boosted", playerRef: "P-BOOSTED", connectionId: "boosted-connection",
+    position: start, rotationY: 0, health: 200, mp: 0, shield: 0,
+    characterId: "kael_vanguard", eliminated: false, connected: true,
+    teamIndex: 1, lastInputSeq: 0, lastMessageAt: 0, lastInputAt: now - 20,
+    lastSimulatedAt: now - 100, input: { moveX: 1, moveZ: 0, yaw: 0, jump: false },
+    activeSkill: { type: "speed", value: 1.35, expiresAt: now + 5000 }
+  });
+  const originalNow = Date.now;
+  Date.now = () => now;
+  try {
+    const messages = [];
+    const socket = {
+      deserializeAttachment: () => ({ playerId: "boosted", connectionId: "boosted-connection" }),
+      send: (raw) => messages.push(JSON.parse(raw))
+    };
+    await instance.webSocketMessage(socket, JSON.stringify({
+      type: "input", seq: 1, moveX: 0, moveZ: 0, yaw: 0, jump: false
+    }));
+    const updated = await storage.get("player:boosted");
+    assert.ok(updated.position.x > start.x + 0.05);
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
+test("team speed skill gives nearby teammates a server-calculated movement bonus", async () => {
+  const { instance, storage } = makeInstance();
+  const now = 2_000;
+  const start = { x: -96, y: 1.2, z: -96 };
+  storage.data.set("player:captain", {
+    playerId: "captain", teamIndex: 2, connected: true, eliminated: false,
+    position: start, activeSkill: { type: "team_speed", value: 1.2, expiresAt: now + 5000 }
+  });
+  storage.data.set("player:teammate", {
+    playerId: "teammate", playerRef: "P-TEAMMATE", connectionId: "teammate-connection",
+    position: { x: -95, y: 1.2, z: -96 }, rotationY: 0, health: 200, mp: 0,
+    eliminated: false, connected: true, teamIndex: 2, lastInputSeq: 0,
+    lastMessageAt: 0, lastInputAt: now - 20, lastSimulatedAt: now - 100,
+    input: { moveX: 1, moveZ: 0, yaw: 0, jump: false }
+  });
+  const originalNow = Date.now;
+  Date.now = () => now;
+  try {
+    const socket = {
+      deserializeAttachment: () => ({ playerId: "teammate", connectionId: "teammate-connection" }),
+      send: () => {}
+    };
+    await instance.webSocketMessage(socket, JSON.stringify({
+      type: "input", seq: 1, moveX: 0, moveZ: 0, yaw: 0, jump: false
+    }));
+    const updated = await storage.get("player:teammate");
+    assert.ok(updated.position.x > -94.0, "team aura should boost teammate's movement distance");
+  } finally {
+    Date.now = originalNow;
+  }
+});
