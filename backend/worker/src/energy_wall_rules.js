@@ -37,3 +37,23 @@ export function damageEnergyWall(wall, damage, now = Date.now()) {
   const durability = Math.max(0, wall.durability - applied);
   return { ...wall, durability, destroyed: durability === 0 };
 }
+
+export function isEnergyWallBlocked(x, z, radius = 0.55, walls = [], now = Date.now()) {
+  if (![x, z, radius, now].every(Number.isFinite) || radius < 0 || !Array.isArray(walls)) return true;
+  for (const wall of walls) {
+    if (!isEnergyWallActive(wall, now)) continue;
+    const dx = x - wall.position.x;
+    const dz = z - wall.position.z;
+    const facing = wall.facing;
+    const localX = dx * Math.cos(facing) + dz * Math.sin(facing);
+    const localZ = -dx * Math.sin(facing) + dz * Math.cos(facing);
+    const halfWidth = wall.width / 2;
+    const halfThickness = wall.thickness / 2;
+    const nearestX = Math.max(-halfWidth, Math.min(halfWidth, localX));
+    const nearestZ = Math.max(-halfThickness, Math.min(halfThickness, localZ));
+    const offsetX = localX - nearestX;
+    const offsetZ = localZ - nearestZ;
+    if (offsetX * offsetX + offsetZ * offsetZ < radius * radius) return true;
+  }
+  return false;
+}
