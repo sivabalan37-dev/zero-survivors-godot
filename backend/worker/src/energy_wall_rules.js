@@ -58,3 +58,39 @@ export function isEnergyWallBlocked(x, z, radius = 0.55, walls = [], now = Date.
   }
   return false;
 }
+
+export function findEnergyWallOnSegment(start, end, walls = [], now = Date.now()) {
+  if (!start || !end || ![start.x, start.z, end.x, end.z, now].every(Number.isFinite) || !Array.isArray(walls)) return null;
+  let nearest = null;
+  for (const wall of walls) {
+    if (!isEnergyWallActive(wall, now)) continue;
+    const dx = end.x - start.x;
+    const dz = end.z - start.z;
+    const cos = Math.cos(wall.facing);
+    const sin = Math.sin(wall.facing);
+    const sx = (start.x - wall.position.x) * cos + (start.z - wall.position.z) * sin;
+    const sz = -(start.x - wall.position.x) * sin + (start.z - wall.position.z) * cos;
+    const vx = dx * cos + dz * sin;
+    const vz = -dx * sin + dz * cos;
+    const hx = wall.width / 2;
+    const hz = wall.thickness / 2;
+    let tMin = 0;
+    let tMax = 1;
+    for (const [origin, velocity, half] of [[sx, vx, hx], [sz, vz, hz]]) {
+      if (Math.abs(velocity) < 1e-9) {
+        if (origin < -half || origin > half) { tMin = 2; break; }
+        continue;
+      }
+      let t1 = (-half - origin) / velocity;
+      let t2 = (half - origin) / velocity;
+      if (t1 > t2) [t1, t2] = [t2, t1];
+      tMin = Math.max(tMin, t1);
+      tMax = Math.min(tMax, t2);
+      if (tMin > tMax) break;
+    }
+    if (tMin <= tMax && tMin >= 0 && tMin <= 1 && (!nearest || tMin < nearest.t)) {
+      nearest = { wall, t: tMin };
+    }
+  }
+  return nearest?.wall || null;
+}
