@@ -6,7 +6,8 @@ This runbook deploys only the separate `zero-survivors-api-v2` Worker. It does n
 
 - `wrangler.jsonc` is the Wrangler deployment source of truth.
 - `MATCHMAKERS` is a new SQLite-backed Durable Object class exported by this Worker.
-- `MATCH_ROOMS` remains an external binding to the existing `MatchRoom` class in `zero-survivors-api`.
+- `MATCH_INSTANCES` is a separate SQLite-backed Durable Object class for per-match WebSocket rooms and prototype authoritative movement.
+- `MATCH_ROOMS` remains an external binding to the existing legacy `MatchRoom` class in `zero-survivors-api`.
 - `DB` points to the existing `zero-survivors-db` D1 database.
 - `FIREBASE_API_KEY` is public Firebase client configuration, not a private credential.
 - `SESSION_SIGNING_SECRET` is intentionally absent from source control and must be configured as a Worker secret.
@@ -30,7 +31,7 @@ From `backend/worker`:
 npx wrangler@latest deploy --config wrangler.jsonc
 ```
 
-The first deployment that declares `Matchmaker` as a SQLite-backed exported class creates its Durable Object namespace. Do not manually create a second namespace for the same class.
+The first deployment that declares `Matchmaker` and `MatchInstance` as SQLite-backed exported classes creates their Durable Object namespaces. Do not manually create duplicate namespaces for either class.
 
 ## Verify after deployment
 
@@ -45,5 +46,5 @@ The first deployment that declares `Matchmaker` as a SQLite-backed exported clas
 - Do not deploy this configuration under the name `zero-survivors-api`.
 - Do not remove or repoint `MATCH_ROOMS`.
 - Do not print, commit, or share `SESSION_SIGNING_SECRET`.
-- A Worker deployment does not implement the actual 50-player game simulation.
+- A Worker deployment enables only the prototype movement room source; it does not complete production 50-player gameplay or validate Godot collisions.
 - If verification fails, stop and inspect the Worker deployment/version and bindings before changing the Godot API URL.
