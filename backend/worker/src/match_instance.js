@@ -214,11 +214,11 @@ function publicPlayer(player) {
     skillCooldownUntil: player.skillCooldownUntil || 0,
     skillActive: player.activeSkill && player.activeSkill.expiresAt > Date.now() ? player.activeSkill : null,
     equipment: getPublicEquipment(player.inventory),
-    arcAmmo: Number.isSafeInteger(player.arcAmmo) ? player.arcAmmo : ARC_TOOL.magazineSize,
+    arcAmmo: Number.isSafeInteger(player.weaponAmmo?.arc_tool) ? player.weaponAmmo.arc_tool : (Number.isSafeInteger(player.arcAmmo) ? player.arcAmmo : ARC_TOOL.magazineSize),
     weaponAmmo: player.weaponAmmo && typeof player.weaponAmmo === "object" ? { ...player.weaponAmmo } : { arc_tool: ARC_TOOL.magazineSize, pulse_carbine: WEAPONS.pulse_carbine.magazine, nova_repeater: WEAPONS.nova_repeater.magazine },
     equippedWeapon: player.inventory?.equipped?.tool || "arc_tool",
     arcMagazineSize: ARC_TOOL.magazineSize,
-    arcReloadingUntil: Number.isFinite(player.arcReloadingUntil) ? player.arcReloadingUntil : 0
+    arcReloadingUntil: Number.isFinite(player.weaponReloadingUntil) && (player.inventory?.equipped?.tool || "arc_tool") === "arc_tool" ? player.weaponReloadingUntil : (Number.isFinite(player.arcReloadingUntil) ? player.arcReloadingUntil : 0)
   };
 }
 
@@ -644,7 +644,7 @@ export class MatchInstance {
         if (player.weaponReloadingUntil > now) return { code: "RELOAD_IN_PROGRESS", retryAt: player.weaponReloadingUntil };
         if (ammo >= weapon.magazine) return { code: "MAGAZINE_FULL" };
         if (weapon.ammo && (player.inventory?.items?.[weapon.ammo] || 0) < 1) return { code: "NO_RESERVE_AMMO" };
-        const updated = { ...player, weaponReloadingUntil: now + weapon.reloadMs };
+        const updated = { ...player, weaponReloadingUntil: now + weapon.reloadMs, arcReloadingUntil: weaponId === "arc_tool" ? now + weapon.reloadMs : (player.arcReloadingUntil || 0) };
         await txn.put(key, updated);
         return { code: "OK", player: updated, weapon };
       });
@@ -693,7 +693,9 @@ export class MatchInstance {
         ...attacker,
         inventory,
         weaponAmmo,
+        arcAmmo: weaponId === "arc_tool" ? ammo - 1 : (attacker.arcAmmo ?? ARC_TOOL.magazineSize),
         weaponReloadingUntil: reloadFinished ? 0 : (attacker.weaponReloadingUntil || 0),
+        arcReloadingUntil: weaponId === "arc_tool" ? (reloadFinished ? 0 : (attacker.weaponReloadingUntil || 0)) : (attacker.arcReloadingUntil || 0),
         lastCombatAt: now,
         lastCombatSeq: payload.seq
       };
