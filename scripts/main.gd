@@ -13,6 +13,7 @@ const MATCHMAKING_PANEL_SCRIPT := preload("res://scripts/matchmaking_panel.gd")
 var player: CharacterBody3D
 var status_label: Label
 var timer_label: Label
+var jump_button: Button
 var storm_label: Label
 var elapsed := 0.0
 var match_length := 600.0
@@ -138,6 +139,7 @@ func _on_match_instance_connected(details: Dictionary) -> void:
     local_player_ref = str(local_info.get("playerRef", ""))
     if not local_player_ref.is_empty():
         player.enter_network_match(local_info)
+        jump_button.disabled = true
         _set_status("MATCH INSTANCE CONNECTED")
 
 func _on_match_instance_state_updated(snapshot: Dictionary) -> void:
@@ -361,20 +363,20 @@ func _build_touch_controls() -> void:
     hud_layer.add_child(joystick)
     joystick.vector_changed.connect(player.set_touch_move)
 
-    var jump := Button.new()
-    jump.text = "JUMP"
-    jump.anchor_left = 1.0
-    jump.anchor_top = 1.0
-    jump.anchor_right = 1.0
-    jump.anchor_bottom = 1.0
-    jump.offset_left = -132
-    jump.offset_top = -104
-    jump.offset_right = -24
-    jump.offset_bottom = -28
-    jump.add_theme_font_size_override("font_size", 18)
-    jump.button_down.connect(_set_action.bind("jump", true))
-    jump.button_up.connect(_set_action.bind("jump", false))
-    hud_layer.add_child(jump)
+    jump_button = Button.new()
+    jump_button.text = "JUMP"
+    jump_button.anchor_left = 1.0
+    jump_button.anchor_top = 1.0
+    jump_button.anchor_right = 1.0
+    jump_button.anchor_bottom = 1.0
+    jump_button.offset_left = -132
+    jump_button.offset_top = -104
+    jump_button.offset_right = -24
+    jump_button.offset_bottom = -28
+    jump_button.add_theme_font_size_override("font_size", 18)
+    jump_button.button_down.connect(_set_action.bind("jump", true))
+    jump_button.button_up.connect(_set_action.bind("jump", false))
+    hud_layer.add_child(jump_button)
 
 func _set_action(action: String, pressed: bool) -> void:
     if not InputMap.has_action(action):
