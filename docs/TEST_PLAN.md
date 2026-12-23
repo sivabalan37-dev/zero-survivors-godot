@@ -1,23 +1,19 @@
-# Phase 4 test plan — pickups and inventory
+# Phase 5 test plan — match flow and roaming bots
 
-## Import and launch
-1. Import `project.godot` in Godot 4.x.
-2. Run `scenes/main.tscn`; check the debugger for parse/runtime errors.
-3. Confirm the six pickup types appear around the player spawn and nearby map locations.
+## Match flow
+1. Import and run the project in Godot 4.x; check the debugger for errors.
+2. Confirm the match timer starts at 10:00 and counts down.
+3. Confirm the Null Storm announces six phases and the displayed radius decreases at each phase.
+4. Confirm the final phase reaches an 18 m radius.
+5. Confirm the simulation transitions to RESULTS at 00:00 and stops advancing.
 
-## Collection
-4. Walk close to Light Ammo; confirm it is collected and the pickup disappears.
-5. Collect Energy Cells, Field Kits, Armor Plates, Barrier Pods and the Viper Rifle.
-6. Confirm a pickup notice shows the item name and accepted quantity.
-7. Open BAG; confirm each collected stack is listed.
-8. Confirm the one-item weapon stack cap is enforced.
-9. Confirm armor level does not exceed three.
-10. Confirm a full stack refuses extra items and leaves the pickup in the world.
+## Roaming bot foundation
+6. Confirm four placeholder bots spawn at the listed test locations.
+7. Observe each bot move between randomly selected nearby points and pause briefly.
+8. Confirm bots remain non-combatant placeholders and do not target or damage the player.
 
-## Mobile and edge cases
-11. Test movement and pickup collection with the virtual joystick on Android.
-12. Test pickup collection while the inventory panel is open.
-13. Confirm UI remains readable in landscape on the target screen.
-14. Record Godot version, device model, frame rate and any errors.
+## Regression and mobile
+9. Recheck joystick movement, camera drag, jump, pickup collection and inventory.
+10. Test in landscape on Android and record device, Godot version, FPS and debugger output.
 
-Known scope limits: pickups auto-collect on proximity; Field Kits are stored but do not restore health yet; Armor Plates update a placeholder level only; the Viper Rifle is a stored item and has no firing behavior. This phase has not yet been run in Godot or tested on a real phone.
+The phase schedule is a prototype timing model, not yet tuned from live-match playtests. The storm is currently a visual boundary only: it does not apply gameplay pressure or damage. Bots use simple local roaming, not navigation meshes, matchmaking, squad logic or server authority. No Godot runtime or Android test has yet been completed.
