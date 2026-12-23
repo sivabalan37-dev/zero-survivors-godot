@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { MatchInstance, normalizeMovementInput, stepPlayerPosition } from "../src/match_instance.js";
+import { isWorldPositionBlocked, isWorldPositionSafe, isSafeTeamSpawnCenter } from "../src/world_collision.js";
 
 class MemoryStorage {
   constructor() {
@@ -134,6 +135,12 @@ test("rejects expired, malformed, or out-of-bounds connection grants", async () 
   });
   const boundsResponse = await send(instance, "/authorize", "POST", outOfBounds);
   assert.equal(boundsResponse.status, 400);
+
+  const blockedSpawn = authorization({
+    spawn: { zoneId: "spawn_02", position: { x: 0, y: 1.2, z: 0 }, rotationY: 0 }
+  });
+  const blockedResponse = await send(instance, "/authorize", "POST", blockedSpawn);
+  assert.equal(blockedResponse.status, 400);
 });
 
 test("prevents one match instance from accepting grants for a different match", async () => {
@@ -196,6 +203,32 @@ test("does not accept a WebSocket without a single-use connection grant", async 
   );
   assert.equal(response.status, 401);
   assert.equal(state.accepted.length, 0);
+});
+
+test("models the solid Veyra tower, buildings and quarry rocks as blocked space", () => {
+  assert.equal(isWorldPositionBlocked(0, 0), true, "Zero Tower base should block player movement");
+  assert.equal(isWorldPositionBlocked(-29, 84), true, "Greenfall Village building should block player movement");
+  assert.equal(isWorldPositionBlocked(-94, -13), true, "Old Quarry rock should block player movement");
+  assert.equal(isWorldPositionSafe(-5, 0), true, "A point just outside the tower should remain walkable");
+  assert.equal(isSafeTeamSpawnCenter(0, 0), false, "A team spawn cannot overlap the tower");
+  assert.equal(isSafeTeamSpawnCenter(96, 96), true, "A clear edge-grid spawn should remain available");
+});
+
+test("slides along a building wall and prevents movement through it", () => {
+  const start = { x: -5, y: 1.2, z: 0 };
+  const towardTower = stepPlayerPosition(start, { moveX: 1, moveZ: 0 }, 0.1);
+  assert.ok(towardTower.x < -4.5 && towardTower.x > -4.8);
+  assert.equal(towardTower.z, 0);
+  assert.equal(isWorldPositionBlocked(towardTower.x, towardTower.z), false);
+
+  const diagonal = stepPlayerPosition(
+    { x: -5, y: 1.2, z: -5 },
+    { moveX: 1, moveZ: 1 },
+    0.1
+  );
+  assert.ok(diagonal.x > -5, "The player should slide along the wall on the open axis");
+  assert.equal(diagonal.z, -5, "The blocked axis should not move into the tower");
+  assert.equal(isWorldPositionBlocked(diagonal.x, diagonal.z), false);
 });
 
 test("validates movement input and ignores client-supplied position values", () => {
@@ -379,7 +412,7 @@ test("server movement uses server delta, caps step size and keeps player inside 
   assert.equal(moved.y, 1.2);
 
   const capped = stepPlayerPosition({ x: 105.9, y: 1.2, z: 0 }, input, 5);
-  assert.equal(capped.x, 106);
+  assert.equal(capped.x, 105.45);
   assert.equal(capped.y, 1.2);
 
   const stopped = stepPlayerPosition(start, { moveX: 0, moveZ: 0 }, 0.1);
