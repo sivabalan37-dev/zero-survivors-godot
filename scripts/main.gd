@@ -50,19 +50,24 @@ func _ready() -> void:
     _set_status("ZERO SURVIVORS • PHASE 6")
 
 func _process(delta: float) -> void:
-    if is_instance_valid(match_rules):
+    var online_match := is_instance_valid(player) and player.network_mode_enabled
+    if is_instance_valid(match_rules) and not online_match:
         match_rules.advance(delta)
     if notice_time > 0.0:
         notice_time -= delta
         if notice_time <= 0.0 and is_instance_valid(pickup_notice):
             pickup_notice.text = ""
-    var remaining := match_rules.get_time_remaining() if is_instance_valid(match_rules) else 600.0
-    timer_label.text = "MATCH  %02d:%02d" % [int(remaining) / 60, int(remaining) % 60]
-    if is_instance_valid(match_rules):
-        storm_label.text = "%s  •  %.0f m" % [match_rules.get_phase_name(), match_rules.storm_radius]
-        if is_instance_valid(storm_visual):
-            var scale_factor := match_rules.storm_radius / 95.0
-            storm_visual.scale = Vector3(scale_factor, 1.0, scale_factor)
+    if online_match:
+        timer_label.text = "LIVE • SERVER TIMER PENDING"
+        storm_label.text = "NULL STORM • SERVER SYNC PENDING"
+    else:
+        var remaining := match_rules.get_time_remaining() if is_instance_valid(match_rules) else 600.0
+        timer_label.text = "MATCH  %02d:%02d" % [int(remaining) / 60, int(remaining) % 60]
+        if is_instance_valid(match_rules):
+            storm_label.text = "%s  •  %.0f m" % [match_rules.get_phase_name(), match_rules.storm_radius]
+            if is_instance_valid(storm_visual):
+                var scale_factor := match_rules.storm_radius / 95.0
+                storm_visual.scale = Vector3(scale_factor, 1.0, scale_factor)
 
     for remote in remote_players.values():
         if is_instance_valid(remote):
@@ -123,6 +128,7 @@ func _spawn_pickup(item_id: String, amount: int, at: Vector3) -> void:
     pickup.item_id = item_id
     pickup.amount = amount
     pickup.position = at
+    pickup.add_to_group("local_training_only")
     add_child(pickup)
 
 func _build_backend_client() -> void:
@@ -140,10 +146,17 @@ func _on_match_instance_connected(details: Dictionary) -> void:
     if not local_player_ref.is_empty():
         player.enter_network_match(local_info)
         jump_button.disabled = true
-        _set_status("MATCH INSTANCE CONNECTED")
+        for training_node in get_tree().get_nodes_in_group("local_training_only"):
+            training_node.queue_free()
+        _set_status("NETWORK TEST • MOVEMENT ONLY")
 
-func _on_match_instance_state_updated(snapshot: Dictionary) -> void:
-    var roster: Array = snapshot.get("players", []) if snapshot.get("players", []) is Array else []
+func _on_match_instance_state_updated(packet: Dictionary) -> void:
+    if str(packet.get("type", "")) == "player_update":
+        var updated_player: Dictionary = packet.get("player", {}) if packet.get("player", {}) is Dictionary else {}
+        _apply_remote_player_entry(updated_player)
+        return
+
+    var roster: Array = packet.get("players", []) if packet.get("players", []) is Array else []
     var seen := {}
     for entry in roster:
         if not entry is Dictionary:
@@ -151,29 +164,35 @@ func _on_match_instance_state_updated(snapshot: Dictionary) -> void:
         var player_ref := str(entry.get("playerRef", ""))
         if player_ref.is_empty():
             continue
-        var position_data: Dictionary = entry.get("position", {}) if entry.get("position", {}) is Dictionary else {}
-        var target := Vector3(
-            float(position_data.get("x", 0.0)),
-            float(position_data.get("y", 1.2)),
-            float(position_data.get("z", 0.0))
-        )
-        var server_yaw := float(entry.get("rotationY", 0.0))
-        if player_ref == local_player_ref:
-            player.apply_authoritative_transform(target, server_yaw)
-            continue
-
         seen[player_ref] = true
-        var remote: Node3D = remote_players.get(player_ref)
-        if not is_instance_valid(remote):
-            remote = _create_remote_player(player_ref, int(entry.get("teamIndex", 0)), target)
-            remote_players[player_ref] = remote
-        remote.set_meta("target_position", target)
-        remote.rotation.y = server_yaw
-        remote.visible = bool(entry.get("connected", false))
+        _apply_remote_player_entry(entry)
 
     for player_ref in remote_players.keys():
         if not seen.has(player_ref) and is_instance_valid(remote_players[player_ref]):
             remote_players[player_ref].visible = false
+
+func _apply_remote_player_entry(entry: Dictionary) -> void:
+    var player_ref := str(entry.get("playerRef", ""))
+    if player_ref.is_empty():
+        return
+    var position_data: Dictionary = entry.get("position", {}) if entry.get("position", {}) is Dictionary else {}
+    var target := Vector3(
+        float(position_data.get("x", 0.0)),
+        float(position_data.get("y", 1.2)),
+        float(position_data.get("z", 0.0))
+    )
+    var server_yaw := float(entry.get("rotationY", 0.0))
+    if player_ref == local_player_ref:
+        player.apply_authoritative_transform(target, server_yaw)
+        return
+
+    var remote: Node3D = remote_players.get(player_ref)
+    if not is_instance_valid(remote):
+        remote = _create_remote_player(player_ref, int(entry.get("teamIndex", 0)), target)
+        remote_players[player_ref] = remote
+    remote.set_meta("target_position", target)
+    remote.rotation.y = server_yaw
+    remote.visible = bool(entry.get("connected", false))
 
 func _create_remote_player(player_ref: String, team_index: int, at: Vector3) -> Node3D:
     var remote := Node3D.new()
