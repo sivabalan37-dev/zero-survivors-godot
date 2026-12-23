@@ -30,3 +30,11 @@ Backend tests cover bounded damage, duplicate-event protection, unknown targets,
 MP is the game's own energy reserve name. It is not presented as a copy of another game's branded mechanic. Current prototype tuning is deliberately simple: 1 MP restores 1 HP over 2 seconds (0.5 HP/second). This is server-simulated during accepted player movement updates. A future server tick will be needed to guarantee regeneration while a player is fully idle or temporarily disconnected.
 
 The server stores MP as a decimal value to support gradual conversion. The HUD displays HP and MP separately. Android/Godot UI behavior is still unverified.
+
+## Visual feedback and spectator follow-up
+- Server damage processing now broadcasts a compact `damage_state` event with target reference, remaining HP/shield, absorbed shield/armor amounts and elimination state. The event is emitted only after the server commits the damage transaction.
+- Godot displays a cyan shield-break ring when the server reports shield absorption has reduced shield to zero.
+- Local and remote hero visuals play a brief, non-graphic collapse/fade animation after server-confirmed elimination. The server-created loot cache remains the persistent world marker.
+- Eliminated local players can cycle a spectator camera between connected, non-eliminated remote players. The camera follows the selected survivor; if none are available it remains at the eliminated player's position.
+- Spectator selection is client-side viewing only. It does not change match membership, revive players, reveal hidden players or grant gameplay actions.
+- These are source-level visuals. They still require Godot editor inspection, multiple-client testing and Android device validation.
