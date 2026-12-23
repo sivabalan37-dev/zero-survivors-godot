@@ -1,5 +1,6 @@
 extends Control
 ## Lightweight Veyra tactical minimap. World X maps right; world Z maps down.
+signal ping_requested(world_position: Vector2)
 
 const MAP_HALF := 110.0
 const POIS := [
@@ -28,10 +29,12 @@ var safe_radius := 95.0
 var storm_active := false
 var outside_zone := false
 var teammate_markers: Array = []
+var squad_pings: Array = []
 
 func _ready() -> void:
     custom_minimum_size = Vector2(156,156)
-    mouse_filter = Control.MOUSE_FILTER_IGNORE
+    mouse_filter = Control.MOUSE_FILTER_STOP
+    set_process(true)
     queue_redraw()
 
 func set_map_state(world_position: Vector3, yaw: float, radius: float, active: bool) -> void:
@@ -45,6 +48,42 @@ func set_map_state(world_position: Vector3, yaw: float, radius: float, active: b
 func set_teammates(teammates: Array) -> void:
     teammate_markers = teammates.duplicate(true)
     queue_redraw()
+
+func add_squad_ping(ping: Dictionary) -> void:
+    if not ping.has("x") or not ping.has("z"):
+        return
+    squad_pings.append(ping.duplicate(true))
+    while squad_pings.size() > 8:
+        squad_pings.pop_front()
+    queue_redraw()
+
+func _process(_delta: float) -> void:
+    var now := int(Time.get_unix_time_from_system() * 1000.0)
+    var before := squad_pings.size()
+    squad_pings = squad_pings.filter(func(ping): return int(ping.get("expiresAt", 0)) > now)
+    if squad_pings.size() != before:
+        queue_redraw()
+
+func _gui_input(event: InputEvent) -> void:
+    var pressed := false
+    var point := Vector2.ZERO
+    if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+        pressed = true
+        point = event.position
+    elif event is InputEventScreenTouch and event.pressed:
+        pressed = true
+        point = event.position
+    if not pressed:
+        return
+    var map_size := minf(size.x, size.y) - 16.0
+    var center := size * 0.5
+    var island_rect := Rect2(center - Vector2(map_size, map_size) * 0.5, Vector2(map_size, map_size))
+    if not island_rect.has_point(point):
+        return
+    var scale_value := map_size / (MAP_HALF * 2.0)
+    var world := (point - center) / scale_value
+    ping_requested.emit(Vector2(clampf(world.x, -MAP_HALF, MAP_HALF), clampf(world.y, -MAP_HALF, MAP_HALF)))
+    accept_event()
 
 func _map_point(world: Vector2, center: Vector2, scale_value: float) -> Vector2:
     return center + Vector2(world.x, world.y) * scale_value
@@ -77,6 +116,18 @@ func _draw() -> void:
         var storm_px := safe_radius * scale_value
         draw_arc(center, storm_px, 0.0, TAU, 72, Color(0.12,0.88,1.0,0.95), 2.0, true)
         draw_circle(center, 2.0, Color(0.12,0.88,1.0,1.0))
+
+    var now_ms := int(Time.get_unix_time_from_system() * 1000.0)
+    for ping in squad_pings:
+        if int(ping.get("expiresAt", 0)) <= now_ms:
+            continue
+        var ping_point := _map_point(Vector2(float(ping.get("x", 0.0)), float(ping.get("z", 0.0))), center, scale_value)
+        var pulse := 1.0 + 0.22 * absf(sin(Time.get_ticks_msec() / 180.0))
+        draw_circle(ping_point, 6.0 * pulse, Color(1.0,0.55,0.12,0.24))
+        draw_arc(ping_point, 7.0 * pulse, 0.0, TAU, 24, Color(1.0,0.72,0.24,1.0), 2.0, true)
+        draw_line(ping_point + Vector2(-4,0), ping_point + Vector2(4,0), Color(1.0,0.92,0.72,1.0), 1.5, true)
+        draw_line(ping_point + Vector2(0,-4), ping_point + Vector2(0,4), Color(1.0,0.92,0.72,1.0), 1.5, true)
+        draw_string(get_theme_default_font(), ping_point + Vector2(8,-6), "PING", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(1.0,0.86,0.58,1.0))
 
     var teammate_count := 0
     for teammate in teammate_markers:
