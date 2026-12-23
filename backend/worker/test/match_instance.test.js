@@ -997,6 +997,7 @@ test("loot snapshot seeds safe, spaced drops and preserves claimed state", async
   }
   const again = await instance.getLootSnapshot();
   assert.deepEqual(again, drops);
+  assert.ok(drops.some((drop) => drop.itemId === "vehicle_repair_kit"), "repair kits should exist in the server loot table");
   assert.ok(await storage.get("loot:seeded"));
 });
 
@@ -1058,6 +1059,9 @@ test("vehicle spawns are seeded once at separated collision-safe island location
     assert.equal(isWorldPositionSafe(vehicle.position.x, vehicle.position.z, 1.9), true);
     assert.equal(vehicle.seatCount, 2);
     assert.equal(vehicle.speed, 0);
+    assert.equal(vehicle.health, 300);
+    assert.equal(vehicle.maxHealth, 300);
+    assert.equal(vehicle.destroyed, false);
     assert.equal(vehicle.driverRef, "");
     assert.equal(vehicle.passengerRef, "");
   }
