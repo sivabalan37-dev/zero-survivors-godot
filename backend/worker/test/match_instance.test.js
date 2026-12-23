@@ -1340,6 +1340,68 @@ test("vehicle repair rejects missing kits and players outside repair range", asy
   assert.equal((await storage.get("vehicle:" + vehicle.vehicleId)).health, 100);
 });
 
+test("vehicle headlights are controlled only by the active driver and appear in snapshots", async () => {
+  const { instance, storage, state } = makeInstance();
+  const vehicle = (await instance.getVehicleSnapshot())[0];
+  await storage.put("vehicle:" + vehicle.vehicleId, {
+    ...await storage.get("vehicle:" + vehicle.vehicleId),
+    driverId: "light-driver",
+    driverRef: "P-LIGHT001"
+  });
+  storage.data.set("player:light-driver", {
+    playerId: "light-driver", playerRef: "P-LIGHT001",
+    connectionId: "light-connection", connected: true, eliminated: false,
+    vehicleId: vehicle.vehicleId, vehicleSeat: "driver",
+    position: { x: vehicle.position.x, y: 1.2, z: vehicle.position.z }
+  });
+  const messages = [];
+  const socket = {
+    deserializeAttachment: () => ({ playerId: "light-driver", connectionId: "light-connection" }),
+    send: raw => messages.push(JSON.parse(raw))
+  };
+  state.sockets.push(socket);
+  await instance.webSocketMessage(socket, JSON.stringify({ type: "vehicle_lights", enabled: true }));
+  assert.equal((await storage.get("vehicle:" + vehicle.vehicleId)).headlights, true);
+  assert.equal((await instance.getVehicleSnapshot())[0].headlights, true);
+  assert.equal(messages.some(packet => packet.type === "vehicle_action" && packet.ok === true), true);
+});
+
+test("vehicle horn is broadcast to the match and rate limited by the server", async () => {
+  const { instance, storage, state } = makeInstance();
+  const vehicle = (await instance.getVehicleSnapshot())[0];
+  await storage.put("vehicle:" + vehicle.vehicleId, {
+    ...await storage.get("vehicle:" + vehicle.vehicleId),
+    driverId: "horn-driver",
+    driverRef: "P-HORN001"
+  });
+  storage.data.set("player:horn-driver", {
+    playerId: "horn-driver", playerRef: "P-HORN001",
+    connectionId: "horn-connection", connected: true, eliminated: false,
+    vehicleId: vehicle.vehicleId, vehicleSeat: "driver",
+    position: { x: vehicle.position.x, y: 1.2, z: vehicle.position.z }
+  });
+  const messages = [];
+  const socket = {
+    deserializeAttachment: () => ({ playerId: "horn-driver", connectionId: "horn-connection" }),
+    send: raw => messages.push(JSON.parse(raw))
+  };
+  state.sockets.push(socket);
+  const originalNow = Date.now;
+  let now = 300_000;
+  Date.now = () => now;
+  try {
+    await instance.webSocketMessage(socket, JSON.stringify({ type: "vehicle_horn" }));
+    assert.equal(messages.some(packet => packet.type === "vehicle_horn" && packet.vehicleId === vehicle.vehicleId), true);
+    await instance.webSocketMessage(socket, JSON.stringify({ type: "vehicle_horn" }));
+    assert.equal(messages.at(-1).code, "HORN_COOLDOWN");
+    now += 1201;
+    await instance.webSocketMessage(socket, JSON.stringify({ type: "vehicle_horn" }));
+    assert.equal(messages.filter(packet => packet.type === "vehicle_horn").length, 2);
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
 test("server validates vehicle seats, driver controls, passenger sync and safe exit", async () => {
   const { instance, storage, state } = makeInstance();
   const originalNow = Date.now;
