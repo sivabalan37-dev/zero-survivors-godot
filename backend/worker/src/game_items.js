@@ -102,3 +102,46 @@ export function consumeInventoryItem(current, itemId) {
   if (inventory.items[itemId] <= 0) delete inventory.items[itemId];
   return { ok: true, inventory };
 }
+
+export function splitInventoryForLoot(current) {
+  const inventory = createPlayerInventory(current);
+  const contents = {};
+  for (const [itemId, count] of Object.entries(inventory.items)) {
+    if (itemId === "arc_tool") continue;
+    const definition = GAME_ITEMS[itemId];
+    if (!definition || !Number.isSafeInteger(count) || count < 1) continue;
+    contents[itemId] = Math.min(definition.maxStack, count);
+  }
+  const remainingInventory = createPlayerInventory();
+  return { contents, remainingInventory };
+}
+
+export function transferInventoryContents(current, rawContents) {
+  const inventory = createPlayerInventory(current);
+  const remaining = {};
+  const transferred = {};
+  if (!rawContents || typeof rawContents !== "object" || Array.isArray(rawContents)) {
+    return { inventory, remaining, transferred, acceptedCount: 0 };
+  }
+  for (const [itemId, rawAmount] of Object.entries(rawContents)) {
+    const definition = GAME_ITEMS[itemId];
+    if (!definition || !Number.isSafeInteger(rawAmount) || rawAmount < 1) continue;
+    const currentCount = Number.isSafeInteger(inventory.items[itemId]) ? inventory.items[itemId] : 0;
+    const slotAvailable = currentCount > 0 || Object.keys(inventory.items).length < MAX_INVENTORY_STACKS;
+    const capacity = slotAvailable ? Math.max(0, definition.maxStack - currentCount) : 0;
+    const accepted = Math.min(rawAmount, capacity);
+    if (accepted > 0) {
+      const result = addInventoryItem(inventory, itemId, accepted);
+      if (result.ok) {
+        Object.assign(inventory.items, result.inventory.items);
+        inventory.equipped = result.inventory.equipped;
+        inventory.armorLevel = result.inventory.armorLevel;
+        transferred[itemId] = accepted;
+      }
+    }
+    const left = rawAmount - accepted;
+    if (left > 0) remaining[itemId] = left;
+  }
+  const acceptedCount = Object.values(transferred).reduce((sum, amount) => sum + amount, 0);
+  return { inventory, remaining, transferred, acceptedCount };
+}
