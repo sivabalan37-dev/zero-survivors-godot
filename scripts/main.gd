@@ -52,6 +52,9 @@ var server_inventory: Dictionary = {}
 var equip_gadget_button: Button
 var use_field_kit_button: Button
 var use_energy_cell_button: Button
+var combat_fire_button: Button
+var combat_reload_button: Button
+var combat_sequence := 0
 
 func _ready() -> void:
     _build_world()
@@ -184,6 +187,7 @@ func _build_backend_client() -> void:
     backend_client.inventory_updated.connect(_on_server_inventory_updated)
     backend_client.loot_claim_updated.connect(_on_loot_claim_updated)
     backend_client.item_use_updated.connect(_on_item_use_updated)
+    backend_client.combat_action_updated.connect(_on_combat_action_updated)
     backend_client.request_failed.connect(_on_backend_request_failed)
 
 func _on_match_instance_connected(details: Dictionary) -> void:
@@ -192,6 +196,8 @@ func _on_match_instance_connected(details: Dictionary) -> void:
     if not local_player_ref.is_empty():
         player.enter_network_match(local_info)
         jump_button.disabled = false
+        combat_fire_button.disabled = false
+        combat_reload_button.disabled = false
         character_select.disabled = false
         character_skill_button.disabled = false
         var chosen: Dictionary = character_roster[character_select.selected] if character_select.selected >= 0 and character_select.selected < character_roster.size() else character_roster[0]
@@ -252,6 +258,10 @@ func _apply_remote_player_entry(entry: Dictionary) -> void:
         mp_text.text = "MP  %.1f / %.0f" % [current_mp, max_mp]
         if eliminated:
             status_label.text = "ELIMINATED • SPECTATING"
+            if is_instance_valid(combat_fire_button):
+                combat_fire_button.disabled = true
+            if is_instance_valid(combat_reload_button):
+                combat_reload_button.disabled = true
         return
 
     var remote: Node3D = remote_players.get(player_ref)
@@ -790,6 +800,65 @@ func _build_touch_controls() -> void:
     jump_button.button_down.connect(_set_action.bind("jump", true))
     jump_button.button_up.connect(_set_action.bind("jump", false))
     hud_layer.add_child(jump_button)
+
+    combat_fire_button = Button.new()
+    combat_fire_button.text = "PULSE"
+    combat_fire_button.anchor_left = 1.0
+    combat_fire_button.anchor_top = 1.0
+    combat_fire_button.anchor_right = 1.0
+    combat_fire_button.anchor_bottom = 1.0
+    combat_fire_button.offset_left = -250
+    combat_fire_button.offset_top = -116
+    combat_fire_button.offset_right = -146
+    combat_fire_button.offset_bottom = -48
+    combat_fire_button.add_theme_font_size_override("font_size", 16)
+    combat_fire_button.pressed.connect(_fire_arc_tool)
+    combat_fire_button.disabled = true
+    hud_layer.add_child(combat_fire_button)
+
+    combat_reload_button = Button.new()
+    combat_reload_button.text = "RELOAD"
+    combat_reload_button.anchor_left = 1.0
+    combat_reload_button.anchor_top = 1.0
+    combat_reload_button.anchor_right = 1.0
+    combat_reload_button.anchor_bottom = 1.0
+    combat_reload_button.offset_left = -250
+    combat_reload_button.offset_top = -42
+    combat_reload_button.offset_right = -146
+    combat_reload_button.offset_bottom = 20
+    combat_reload_button.add_theme_font_size_override("font_size", 13)
+    combat_reload_button.pressed.connect(_reload_arc_tool)
+    combat_reload_button.disabled = true
+    hud_layer.add_child(combat_reload_button)
+
+func _fire_arc_tool() -> void:
+    if not is_instance_valid(backend_client) or not player.network_mode_enabled:
+        pickup_notice.text = "ARC TOOL COMBAT IS ONLINE-MATCH ONLY"
+        notice_time = 2.5
+        return
+    combat_sequence += 1
+    if backend_client.fire_online_arc_tool(combat_sequence):
+        player.play_visual_action("attack", 0.25)
+
+func _reload_arc_tool() -> void:
+    if is_instance_valid(backend_client) and backend_client.reload_online_arc_tool():
+        pickup_notice.text = "ARC TOOL RELOADING…"
+        notice_time = 2.0
+
+func _on_combat_action_updated(details: Dictionary) -> void:
+    var action_type := str(details.get("type", ""))
+    if action_type == "combat_reloading":
+        pickup_notice.text = "ARC TOOL RELOADING"
+    else:
+        var ammo := int(details.get("ammo", 0))
+        combat_fire_button.text = "PULSE %d" % ammo
+        pickup_notice.text = "ARC PULSE HIT" if bool(details.get("hit", false)) else "ARC PULSE • NO TARGET"
+        if bool(details.get("hit", false)):
+            player.play_visual_action("attack", 0.25)
+    notice_time = 2.0
+    var server_player: Dictionary = details.get("player", {}) if details.get("player", {}) is Dictionary else {}
+    if not server_player.is_empty():
+        combat_fire_button.text = "PULSE %d" % int(server_player.get("arcAmmo", 12))
 
 func _set_action(action: String, pressed: bool) -> void:
     if not InputMap.has_action(action):
