@@ -31,6 +31,7 @@ var storm_active := false
 var outside_zone := false
 var teammate_markers: Array = []
 var squad_pings: Array = []
+var vehicle_markers: Array = []
 var airdrop_markers: Array = []
 
 func _ready() -> void:
@@ -54,6 +55,10 @@ func set_teammates(teammates: Array) -> void:
 
 func set_airdrops(drops: Array) -> void:
     airdrop_markers = drops.duplicate(true)
+    queue_redraw()
+
+func set_vehicles(vehicles: Array) -> void:
+    vehicle_markers = vehicles.duplicate(true)
     queue_redraw()
 
 func add_squad_ping(ping: Dictionary) -> void:
@@ -118,6 +123,20 @@ func _draw() -> void:
     for poi in POIS:
         var point := _map_point(poi.pos, center, scale_value)
         draw_circle(point, 2.2, Color(0.93,0.85,0.59,0.95))
+
+    for vehicle in vehicle_markers:
+        if not vehicle is Dictionary:
+            continue
+        var vehicle_position: Dictionary = vehicle.get("position", {}) if vehicle.get("position", {}) is Dictionary else {}
+        var vehicle_point := _map_point(
+            Vector2(float(vehicle_position.get("x", 0.0)), float(vehicle_position.get("z", 0.0))),
+            center, scale_value
+        )
+        var occupied := not str(vehicle.get("driverRef", "")).is_empty() or not str(vehicle.get("passengerRef", "")).is_empty()
+        var vehicle_color := Color(1.0,0.66,0.22,1.0) if occupied else Color(0.48,0.86,0.96,1.0)
+        draw_rect(Rect2(vehicle_point - Vector2(3.2,3.2), Vector2(6.4,6.4)), vehicle_color, true)
+        var vehicle_label := "B" if str(vehicle.get("vehicleType", "")) == "sand_buggy" else "R"
+        draw_string(get_theme_default_font(), vehicle_point + Vector2(4,-3), vehicle_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, vehicle_color)
 
     if storm_active:
         var storm_px := safe_radius * scale_value
