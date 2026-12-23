@@ -17,7 +17,10 @@
 - [x] Four non-combat roaming bot movement prototypes
 - [ ] Godot import/runtime validation for Phases 1–5
 - [x] Separate sensitivity sliders for general/camera, Red Dot, 2×, 4×, sniper and free-look settings with local ConfigFile persistence (scope-specific aiming awaits scope mechanics)
-- [x] Graphics presets, FPS cap, camera draw distance, optional sun shadows and effects quality controls (source; device tuning pending)
+- [x] Graphics presets, FPS cap up to 240 FPS plus uncapped mode, camera draw distance, optional sun shadows and effects quality controls (source; device tuning pending)
+- [ ] Verify actual display refresh-rate detection and stable 90/120/144/165/180/240 FPS on supported Android devices
+- [ ] Play Store release checklist, Android App Bundle signing, store listing assets, privacy policy and Data safety declaration
+- [ ] Add only feature-required Android runtime permissions with in-context disclosure (microphone when voice chat is implemented; notifications when enabled); camera/location are not requested without a shipped feature
 - [ ] Touch testing and profiling on target Android devices
 - [ ] Enterable buildings, doors and interior navigation
 - [x] Server-owned 200 HP health state, idempotent trusted damage events, elimination and crate placeholder (source/backend tests only)
