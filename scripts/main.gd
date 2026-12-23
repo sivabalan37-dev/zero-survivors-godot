@@ -162,7 +162,9 @@ func _build_backend_client() -> void:
     player.configure_multiplayer_backend(backend_client)
     backend_client.match_instance_connected.connect(_on_match_instance_connected)
     backend_client.match_instance_state_updated.connect(_on_match_instance_state_updated)
-    backend_client.match_instance_disconnected.connect(_on_match_instance_disconnected)\n    backend_client.character_action_updated.connect(_on_character_action_updated)\n    backend_client.match_scan_results.connect(_on_match_scan_results)
+    backend_client.match_instance_disconnected.connect(_on_match_instance_disconnected)
+    backend_client.character_action_updated.connect(_on_character_action_updated)
+    backend_client.match_scan_results.connect(_on_match_scan_results)
 
 func _on_match_instance_connected(details: Dictionary) -> void:
     var local_info: Dictionary = details.get("player", {}) if details.get("player", {}) is Dictionary else {}
@@ -238,7 +240,9 @@ func _apply_remote_player_entry(entry: Dictionary) -> void:
         remote_players[player_ref] = remote
     remote.set_meta("target_position", target)
     remote.rotation.y = server_yaw
-    var skill_active: Dictionary = entry.get("skillActive", {}) if entry.get("skillActive", {}) is Dictionary else {}\n    var concealed := str(skill_active.get("type", "")) == "stealth" and int(skill_active.get("expiresAt", 0)) > int(Time.get_unix_time_from_system() * 1000.0)\n    remote.visible = bool(entry.get("connected", false)) and not eliminated and not concealed
+    var skill_active: Dictionary = entry.get("skillActive", {}) if entry.get("skillActive", {}) is Dictionary else {}
+    var concealed := str(skill_active.get("type", "")) == "stealth" and int(skill_active.get("expiresAt", 0)) > int(Time.get_unix_time_from_system() * 1000.0)
+    remote.visible = bool(entry.get("connected", false)) and not eliminated and not concealed
     if eliminated:
         _ensure_elimination_crate(player_ref, target, crate_data)
 
@@ -386,7 +390,8 @@ func _toggle_inventory() -> void:
 func _refresh_inventory(_snapshot: Dictionary) -> void:
     if not is_instance_valid(inventory_label):
         return
-    inventory_label.text = "\\n".join(player.inventory.get_display_lines())
+    inventory_label.text = "\
+".join(player.inventory.get_display_lines())
 
 func _show_pickup_notice(display_name: String, amount: int) -> void:
     pickup_notice.text = "COLLECTED  %s  x%d" % [display_name, amount]
