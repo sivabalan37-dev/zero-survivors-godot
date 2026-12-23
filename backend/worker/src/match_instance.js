@@ -1,5 +1,6 @@
 import { WORLD_LIMIT, PLAYER_COLLISION_RADIUS, isWorldPositionBlocked, isWorldPositionSafe } from "./world_collision.js";
 import { CHARACTER_SKILLS, activateCharacterSkill, absorbShieldDamage } from "./character_skills.js";
+import { addInventoryItem, createPlayerInventory, equipInventoryItem, getPublicEquipment, publicInventory } from "./game_items.js";
 
 const MAX_PLAYERS = 50;
 const GRANT_TTL_MAX_MS = 2 * 60 * 1000;
@@ -12,6 +13,55 @@ const MAX_HEALTH = 200;
 const MAX_MP = 200;
 const MP_TO_HP_RATE = 0.5;
 const MAX_DAMAGE_PER_EVENT = 100;
+const MAX_LOOT_DROPS = 24;
+const LOOT_PICKUP_RADIUS = 4.5;
+const LOOT_SPAWN_MIN_SPACING = 16;
+const LOOT_CONTENTS = [
+  ["field_kit", 1], ["armor_plate", 1], ["energy_cell", 12], ["barrier_pod", 1],
+  ["field_kit", 2], ["armor_plate", 1], ["energy_cell", 18], ["barrier_pod", 1],
+  ["field_kit", 1], ["energy_cell", 15], ["armor_plate", 1], ["barrier_pod", 1],
+  ["field_kit", 2], ["energy_cell", 20], ["armor_plate", 1], ["barrier_pod", 1],
+  ["energy_cell", 10], ["field_kit", 1], ["armor_plate", 1], ["energy_cell", 16],
+  ["barrier_pod", 1], ["field_kit", 1], ["energy_cell", 14], ["armor_plate", 1]
+];
+
+function buildLootSeeds() {
+  const candidates = [];
+  for (let x = -96; x <= 96; x += 12) {
+    for (let z = -96; z <= 96; z += 12) {
+      if (isWorldPositionSafe(x, z, 1.0)) candidates.push({ x, z });
+    }
+  }
+  const selected = [];
+  const target = Math.min(MAX_LOOT_DROPS, candidates.length);
+  for (let slot = 0; slot < target; slot++) {
+    const centerIndex = Math.floor(slot * (candidates.length - 1) / Math.max(1, target - 1));
+    let chosen = null;
+    for (let offset = 0; offset < candidates.length; offset++) {
+      const index = (centerIndex + offset) % candidates.length;
+      const candidate = candidates[index];
+      if (selected.every((entry) => Math.hypot(entry.x - candidate.x, entry.z - candidate.z) >= LOOT_SPAWN_MIN_SPACING)) {
+        chosen = candidate;
+        break;
+      }
+    }
+    if (!chosen) continue;
+    selected.push(chosen);
+  }
+  return selected.map((point, index) => {
+    const [itemId, amount] = LOOT_CONTENTS[index % LOOT_CONTENTS.length];
+    return {
+      dropId: "loot_" + String(index + 1).padStart(2, "0"),
+      itemId,
+      amount,
+      position: { x: point.x, y: 0.25, z: point.z },
+      claimed: false,
+      createdAt: 0
+    };
+  });
+}
+
+const LOOT_SEEDS = buildLootSeeds();
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -156,7 +206,8 @@ function publicPlayer(player) {
     characterId: player.characterId || "kael_vanguard",
     shield: Number.isFinite(player.shield) ? player.shield : 0,
     skillCooldownUntil: player.skillCooldownUntil || 0,
-    skillActive: player.activeSkill && player.activeSkill.expiresAt > Date.now() ? player.activeSkill : null
+    skillActive: player.activeSkill && player.activeSkill.expiresAt > Date.now() ? player.activeSkill : null,
+    equipment: getPublicEquipment(player.inventory)
   };
 }
 
@@ -314,6 +365,7 @@ export class MatchInstance {
         mp: existing?.mp ?? 0,
         eliminated: existing?.eliminated ?? false,
         lootCrate: existing?.lootCrate ?? null,
+        inventory: createPlayerInventory(existing?.inventory),
         groundY: existing?.groundY ?? entry.spawn.position.y,
         verticalVelocity: existing?.verticalVelocity ?? 0,
         grounded: existing?.grounded ?? true,
@@ -356,13 +408,16 @@ export class MatchInstance {
       }
     }
 
+    const loot = await this.getLootSnapshot();
     server.send(JSON.stringify({
       type: "welcome",
       matchId: reservation.meta.matchId,
       instanceId: reservation.meta.instanceId,
       mapId: reservation.meta.mapId,
       mapVersion: reservation.meta.mapVersion,
-      player: publicPlayer(reservation.player)
+      player: publicPlayer(reservation.player),
+      inventory: publicInventory(reservation.player.inventory),
+      loot
     }));
     await this.broadcastSnapshot(reservation.meta.matchId);
     return new Response(null, { status: 101, webSocket: client });
@@ -394,6 +449,14 @@ export class MatchInstance {
 
     if (payload?.type === "character_select" || payload?.type === "skill_activate") {
       await this.handleCharacterMessage(ws, attachment, payload);
+      return;
+    }
+    if (payload?.type === "loot_claim") {
+      await this.handleLootClaim(ws, attachment, payload);
+      return;
+    }
+    if (payload?.type === "equip_item") {
+      await this.handleEquipItem(ws, attachment, payload);
       return;
     }
 
@@ -491,6 +554,123 @@ export class MatchInstance {
     await this.broadcastPlayerUpdate(result.player);
   }
 
+
+  async getLootSnapshot() {
+    await this.storage.transaction(async (txn) => {
+      if (await txn.get("loot:seeded")) return;
+      const createdAt = Date.now();
+      for (const seed of LOOT_SEEDS) {
+        await txn.put("loot:drop:" + seed.dropId, { ...seed, createdAt });
+      }
+      await txn.put("loot:seeded", { createdAt, count: LOOT_SEEDS.length });
+    });
+    const stored = await this.storage.list({ prefix: "loot:drop:", limit: MAX_LOOT_DROPS });
+    return [...stored.values()]
+      .filter((drop) => drop && drop.claimed !== true)
+      .map((drop) => ({
+        dropId: drop.dropId,
+        itemId: drop.itemId,
+        amount: drop.amount,
+        position: drop.position
+      }));
+  }
+
+  async broadcastLootSnapshot() {
+    const packet = JSON.stringify({
+      type: "loot_state",
+      drops: await this.getLootSnapshot(),
+      serverTime: Date.now()
+    });
+    for (const socket of this.state.getWebSockets()) {
+      try { socket.send(packet); } catch {}
+    }
+  }
+
+  async handleLootClaim(ws, attachment, payload) {
+    const dropId = payload.dropId;
+    if (typeof dropId !== "string" || !/^loot_[0-9]{2}$/.test(dropId)) {
+      ws.send(JSON.stringify({ type: "error", code: "INVALID_LOOT_ID" }));
+      return;
+    }
+    const now = Date.now();
+    const result = await this.storage.transaction(async (txn) => {
+      const key = "player:" + attachment.playerId;
+      const player = await txn.get(key);
+      if (!player || !player.connected || player.connectionId !== attachment.connectionId) {
+        return { code: "PLAYER_NOT_ACTIVE" };
+      }
+      if (player.eliminated === true) return { code: "PLAYER_ELIMINATED" };
+      if (Number.isFinite(player.lastLootClaimAt) && now - player.lastLootClaimAt < 120) {
+        return { code: "LOOT_RATE_LIMITED" };
+      }
+      const lootKey = "loot:drop:" + dropId;
+      const drop = await txn.get(lootKey);
+      if (!drop) return { code: "LOOT_NOT_FOUND" };
+      if (drop.claimed === true) return { code: "LOOT_ALREADY_CLAIMED" };
+      const distance = Math.hypot(
+        player.position.x - drop.position.x,
+        player.position.z - drop.position.z
+      );
+      if (!Number.isFinite(distance) || distance > LOOT_PICKUP_RADIUS) {
+        return { code: "LOOT_TOO_FAR" };
+      }
+      const inventoryResult = addInventoryItem(player.inventory, drop.itemId, drop.amount);
+      if (!inventoryResult.ok) return { code: inventoryResult.code };
+      const updated = {
+        ...player,
+        inventory: inventoryResult.inventory,
+        lastLootClaimAt: now
+      };
+      await txn.put(key, updated);
+      await txn.put(lootKey, { ...drop, claimed: true, claimedBy: player.playerId, claimedAt: now });
+      return { code: "OK", player: updated, drop };
+    });
+
+    if (result.code !== "OK") {
+      ws.send(JSON.stringify({ type: "error", code: result.code }));
+      return;
+    }
+    ws.send(JSON.stringify({
+      type: "loot_claimed",
+      dropId,
+      itemId: result.drop.itemId,
+      amount: result.drop.amount,
+      inventory: publicInventory(result.player.inventory),
+      player: publicPlayer(result.player)
+    }));
+    await this.broadcastPlayerUpdate(result.player);
+    await this.broadcastLootSnapshot();
+  }
+
+  async handleEquipItem(ws, attachment, payload) {
+    if (typeof payload.itemId !== "string" || payload.itemId.length > 32) {
+      ws.send(JSON.stringify({ type: "error", code: "INVALID_ITEM" }));
+      return;
+    }
+    const result = await this.storage.transaction(async (txn) => {
+      const key = "player:" + attachment.playerId;
+      const player = await txn.get(key);
+      if (!player || !player.connected || player.connectionId !== attachment.connectionId) {
+        return { code: "PLAYER_NOT_ACTIVE" };
+      }
+      if (player.eliminated === true) return { code: "PLAYER_ELIMINATED" };
+      const equipped = equipInventoryItem(player.inventory, payload.itemId);
+      if (!equipped.ok) return { code: equipped.code };
+      const updated = { ...player, inventory: equipped.inventory };
+      await txn.put(key, updated);
+      return { code: "OK", player: updated };
+    });
+    if (result.code !== "OK") {
+      ws.send(JSON.stringify({ type: "error", code: result.code }));
+      return;
+    }
+    ws.send(JSON.stringify({
+      type: "equipment_updated",
+      inventory: publicInventory(result.player.inventory),
+      player: publicPlayer(result.player)
+    }));
+    await this.broadcastPlayerUpdate(result.player);
+  }
 
   async handleCharacterMessage(ws, attachment, payload) {
     const now = Date.now();
