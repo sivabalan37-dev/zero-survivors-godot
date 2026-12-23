@@ -37,7 +37,7 @@ var passive_cooldown_multiplier := 1.0
 var passive_effect_multiplier := 1.0
 var body_collider: CollisionShape3D
 var player_body_material: StandardMaterial3D
-var hero_visual: Node3D
+var hero_visual: ZeroSurvivorsHeroVisual
 var has_server_position := false
 var server_target_position := Vector3.ZERO
 var server_target_yaw := 0.0
@@ -57,6 +57,7 @@ func _ready() -> void:
     player_body_material = StandardMaterial3D.new()
     player_body_material.albedo_color = Color(0.92, 0.72, 0.28)
     body_mesh.material_override = player_body_material
+    body_mesh.visible = false
     add_child(body_mesh)
 
     hero_visual = HERO_VISUAL_SCRIPT.new()
