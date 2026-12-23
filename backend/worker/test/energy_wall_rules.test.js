@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ENERGY_WALL, createEnergyWall, isEnergyWallActive, damageEnergyWall } from "../src/energy_wall_rules.js";
+import { ENERGY_WALL, createEnergyWall, isEnergyWallActive, damageEnergyWall, findEnergyWallOnSegment } from "../src/energy_wall_rules.js";
 
 test("creates a bounded, time-limited Energy Wall", () => {
   const wall = createEnergyWall({ wallId: "w1", ownerId: "p1", x: 2, z: -3, facing: Math.PI / 2, now: 1000 });
@@ -33,4 +33,12 @@ test("Energy Wall collision uses its oriented rectangular footprint", async () =
   assert.equal(isEnergyWallBlocked(0, 1, 0.55, [wall], 1001), false);
   assert.equal(isEnergyWallBlocked(3.2, 0, 0.55, [wall], 1001), false);
   assert.equal(isEnergyWallBlocked(0, 0, 0.55, [wall], wall.expiresAt), false);
+});
+
+test("shot segment finds the nearest active Energy Wall", () => {
+  const near = createEnergyWall({ wallId: "near", ownerId: "p1", x: 0, z: 0, facing: 0, now: 1000 });
+  const far = createEnergyWall({ wallId: "far", ownerId: "p1", x: 0, z: -3, facing: 0, now: 1000 });
+  assert.equal(findEnergyWallOnSegment({ x: 0, z: 4 }, { x: 0, z: -6 }, [far, near], 1001).wallId, "near");
+  assert.equal(findEnergyWallOnSegment({ x: 4, z: 4 }, { x: 4, z: -6 }, [near], 1001), null);
+  assert.equal(findEnergyWallOnSegment({ x: 0, z: 4 }, { x: 0, z: -6 }, [near], near.expiresAt), null);
 });
