@@ -9,6 +9,11 @@ This client targets only `zero-survivors-19c4a`. It does not use Kakarot Chat's 
 - Firestore profile document write at `profiles/{uid}`, containing username, lowercase username, email and update timestamp.
 - Account panel integrated into the prototype HUD.
 
+## Android Firebase registration
+- The Android Firebase app registration supplied for this project uses package name `com.ZEROSURVIVORS.app` and Android Firebase App ID `1:587647317687:android:cee3f67620f565971b3f32`.
+- `export_presets.cfg` now sets the Godot Android package identifier to the exact same package name. Keep this identifier unchanged for future builds and Firebase configuration.
+- The Android registration file `google-services.json` is not required by the current REST-only authentication code. Keep it available for the future native Android Google sign-in/plugin integration; do not add service-account credentials to the repository.
+
 ## Required setup
 1. In Firebase Console for `zero-survivors-19c4a`, enable Email/Password under Authentication → Sign-in method.
 2. Add the Android app package and SHA fingerprints when the native Android sign-in integration is ready.
