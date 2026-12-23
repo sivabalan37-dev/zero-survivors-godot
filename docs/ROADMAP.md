@@ -34,7 +34,7 @@
 - [x] Expire abandoned matchmaking tickets after 30 minutes and test queue cleanup
 - [x] Godot API client methods for queue join, status and leave
 - [x] Mobile matchmaking overlay source with mode/region selection, queue status, cancel and polling (Godot/device validation pending)
-- [x] Wrangler deployment manifest for SQLite Matchmaker export, MATCHMAKERS binding, existing D1 and external MatchRoom binding
+- [x] Wrangler deployment manifest for SQLite Matchmaker and MatchInstance exports/bindings, existing D1 and external legacy MatchRoom binding
 - [x] Deployment runbook documenting secret handling, deploy and verification
 - [ ] Deploy Matchmaker Durable Object binding and migration
 - [ ] Verify public Worker health endpoint and live bindings
@@ -42,10 +42,13 @@
 - [x] Solo, Duo and Squad team assignment source with stable team IDs and ticket metadata
 - [ ] Party grouping and invite-based team formation
 - [x] Logical match instance reservation and deterministic spawn handoff source
-- [ ] Provision authoritative match runtime and connect players to an active instance
-- [ ] Godot collision/terrain validation for spawn anchors
-- [ ] Multiplayer transport proof-of-concept with reconnect and room lifecycle
-- [ ] Server-authoritative inventory validation
+- [x] MatchInstance Durable Object source with authenticated one-time connection grants
+- [x] 20 Hz server-ticked horizontal movement, player snapshots and reconnect position persistence (source only)
+- [x] Godot WebSocket client, local authoritative movement mode and remote placeholder avatars (editor/device validation pending)
+- [ ] Deploy MatchInstance Durable Object and verify WebSocket runtime
+- [ ] Godot collision/terrain validation for spawn anchors and movement
+- [ ] Load/cost/security testing at target concurrency
+- [ ] Jump/vertical movement, obstacle collision and authoritative inventory validation
 - [ ] Android profiling on target devices
 - [ ] QA and release packaging
 
