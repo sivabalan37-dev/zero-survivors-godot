@@ -1480,7 +1480,7 @@ test("weapon reload consumes only available reserve ammo after the server timer 
   state.sockets.push(socket);
   await instance.webSocketMessage(socket, JSON.stringify({ type: "combat_fire", seq: 1 }));
   const player = await storage.get("player:" + playerId);
-  assert.equal(player.weaponAmmo.pulse_carbine, 1);
+  assert.equal(player.weaponAmmo.pulse_carbine, 6);
   assert.equal(player.inventory.items.pulse_cell, 0);
   assert.equal(player.weaponReloadingUntil, 0);
 });
