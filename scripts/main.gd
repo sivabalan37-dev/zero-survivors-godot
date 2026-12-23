@@ -91,6 +91,7 @@ var vehicle_visuals: Dictionary = {}
 var vehicle_states: Array = []
 var nearest_vehicle_id := ""
 var vehicle_interact_button: Button
+var vehicle_repair_button: Button
 var vehicle_status_label: Label
 
 func _ready() -> void:
@@ -338,6 +339,7 @@ func _build_backend_client() -> void:
     backend_client.airdrop_state_updated.connect(_on_airdrop_state_updated)
     backend_client.vehicle_state_updated.connect(_on_vehicle_state_updated)
     backend_client.vehicle_action_updated.connect(_on_vehicle_action_updated)
+    backend_client.vehicle_impact_received.connect(_on_vehicle_impact_received)
     backend_client.squad_ping_received.connect(_on_squad_ping_received)
     backend_client.match_instance_disconnected.connect(_on_match_instance_disconnected)
     backend_client.character_action_updated.connect(_on_character_action_updated)
@@ -678,6 +680,7 @@ func _server_item_name(item_id: String) -> String:
         "field_kit": return "Field Kit"
         "armor_plate": return "Armor Plate"
         "energy_cell": return "Energy Cell"
+        "vehicle_repair_kit": return "Vehicle Repair Kit"
         "none", "": return "NONE"
         _: return item_id.replace("_", " ").capitalize()
 
@@ -795,13 +798,27 @@ func _update_vehicle_interaction_ui() -> void:
         vehicle_interact_button.visible = true
         vehicle_interact_button.disabled = false
         vehicle_interact_button.text = "EXIT VEHICLE"
+        vehicle_repair_button.visible = false
         vehicle_status_label.visible = true
-        vehicle_status_label.text = "DRIVER • YOU CONTROL THE VEHICLE" if player.vehicle_seat == "driver" else "PASSENGER • SEAT OCCUPIED"
+        var occupied_health := 300.0
+        var occupied_max := 300.0
+        for details in vehicle_states:
+            if str(details.get("vehicleId", "")) == player.vehicle_id:
+                occupied_health = float(details.get("health", 300.0))
+                occupied_max = float(details.get("maxHealth", 300.0))
+                break
+        vehicle_status_label.text = "%s • VEHICLE HP %.0f / %.0f" % [
+            "DRIVER" if player.vehicle_seat == "driver" else "PASSENGER",
+            occupied_health, occupied_max
+        ]
         return
 
     nearest_vehicle_id = ""
     var nearest_distance := 7.0
     var nearest_type := ""
+    var nearest_health := 300.0
+    var nearest_max_health := 300.0
+    var nearest_destroyed := false
     for details in vehicle_states:
         if not details is Dictionary:
             continue
@@ -816,10 +833,22 @@ func _update_vehicle_interaction_ui() -> void:
             nearest_distance = distance
             nearest_vehicle_id = str(details.get("vehicleId", ""))
             nearest_type = str(details.get("vehicleType", "trail_rover"))
-    vehicle_interact_button.visible = not nearest_vehicle_id.is_empty()
-    vehicle_interact_button.disabled = nearest_vehicle_id.is_empty()
-    vehicle_interact_button.text = "ENTER BUGGY" if nearest_type == "sand_buggy" else "ENTER ROVER"
-    vehicle_status_label.visible = false
+            nearest_health = float(details.get("health", 300.0))
+            nearest_max_health = maxf(1.0, float(details.get("maxHealth", 300.0)))
+            nearest_destroyed = bool(details.get("destroyed", false))
+    var has_near_vehicle := not nearest_vehicle_id.is_empty()
+    var damaged := has_near_vehicle and nearest_health < nearest_max_health
+    var items: Dictionary = server_inventory.get("items", {}) if server_inventory.get("items", {}) is Dictionary else {}
+    var repair_kits := int(items.get("vehicle_repair_kit", 0))
+    vehicle_interact_button.visible = has_near_vehicle
+    vehicle_interact_button.disabled = not has_near_vehicle or nearest_destroyed
+    vehicle_interact_button.text = "VEHICLE WRECKED" if nearest_destroyed else ("ENTER BUGGY" if nearest_type == "sand_buggy" else "ENTER ROVER")
+    vehicle_repair_button.visible = damaged
+    vehicle_repair_button.disabled = not damaged or repair_kits < 1
+    vehicle_repair_button.text = "REPAIR • %d KIT(S)" % repair_kits if repair_kits > 0 else "NEED REPAIR KIT"
+    vehicle_status_label.visible = damaged
+    if damaged:
+        vehicle_status_label.text = "VEHICLE HP  %.0f / %.0f" % [nearest_health, nearest_max_health]
 
 func _on_vehicle_interact_pressed() -> void:
     if not is_instance_valid(backend_client) or not backend_client.is_match_connected():
@@ -829,13 +858,32 @@ func _on_vehicle_interact_pressed() -> void:
         pickup_notice.text = "VEHICLE REQUEST SENT…"
         notice_time = 2.0
 
+func _on_vehicle_repair_pressed() -> void:
+    if nearest_vehicle_id.is_empty() or not is_instance_valid(backend_client):
+        return
+    if backend_client.repair_online_vehicle(nearest_vehicle_id):
+        pickup_notice.text = "VEHICLE REPAIR REQUEST SENT…"
+        notice_time = 2.0
+
 func _on_vehicle_action_updated(details: Dictionary) -> void:
     if bool(details.get("ok", false)):
-        pickup_notice.text = "VEHICLE • %s" % str(details.get("seat", "READY")).replace("_", " ").to_upper()
+        if str(details.get("action", "")) == "repair":
+            pickup_notice.text = "VEHICLE REPAIRED • +%.0f HP" % float(details.get("restored", 0.0))
+        else:
+            pickup_notice.text = "VEHICLE • %s" % str(details.get("seat", "READY")).replace("_", " ").to_upper()
         notice_time = 2.5
     else:
         pickup_notice.text = "VEHICLE • %s" % str(details.get("code", "ACTION_FAILED")).replace("_", " ")
         notice_time = 3.0
+
+func _on_vehicle_impact_received(details: Dictionary) -> void:
+    var damage := int(details.get("damage", 0))
+    if damage > 0:
+        pickup_notice.text = "VEHICLE IMPACT • -%d HP" % damage
+        notice_time = 2.5
+    if bool(details.get("destroyed", false)):
+        pickup_notice.text = "VEHICLE DISABLED • REPAIR REQUIRED"
+        notice_time = 4.0
 
 func _on_airdrop_state_updated(airdrops: Array) -> void:
     active_airdrop_states = airdrops.duplicate(true)
@@ -1309,6 +1357,22 @@ func _build_touch_controls() -> void:
     vehicle_interact_button.visible = false
     vehicle_interact_button.pressed.connect(_on_vehicle_interact_pressed)
     hud_layer.add_child(vehicle_interact_button)
+
+    vehicle_repair_button = Button.new()
+    vehicle_repair_button.name = "VehicleRepairButton"
+    vehicle_repair_button.text = "REPAIR VEHICLE"
+    vehicle_repair_button.anchor_left = 1.0
+    vehicle_repair_button.anchor_top = 1.0
+    vehicle_repair_button.anchor_right = 1.0
+    vehicle_repair_button.anchor_bottom = 1.0
+    vehicle_repair_button.offset_left = -158
+    vehicle_repair_button.offset_top = -254
+    vehicle_repair_button.offset_right = -16
+    vehicle_repair_button.offset_bottom = -198
+    vehicle_repair_button.add_theme_font_size_override("font_size", 12)
+    vehicle_repair_button.visible = false
+    vehicle_repair_button.pressed.connect(_on_vehicle_repair_pressed)
+    hud_layer.add_child(vehicle_repair_button)
 
 func _fire_arc_tool() -> void:
     if not is_instance_valid(backend_client) or not player.network_mode_enabled:
