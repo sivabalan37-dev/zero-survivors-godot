@@ -1000,6 +1000,25 @@ test("loot snapshot seeds safe, spaced drops and preserves claimed state", async
   assert.ok(await storage.get("loot:seeded"));
 });
 
+test("scheduled airdrops spawn at server match times with safe fixed landing points", async () => {
+  const { instance, storage } = makeInstance();
+  const startedAt = 1_000_000;
+  await instance.getLootSnapshot();
+  const before = await instance.spawnScheduledAirdrops({ startedAt }, startedAt + 119_999);
+  assert.equal(before, false);
+  const first = await instance.spawnScheduledAirdrops({ startedAt }, startedAt + 120_000);
+  assert.equal(first, true);
+  const drops = await instance.getLootSnapshot();
+  const airdrop = drops.find((drop) => drop.dropId === "loot_90");
+  assert.ok(airdrop);
+  assert.equal(airdrop.airdrop, true);
+  assert.equal(airdrop.itemId, "nova_repeater");
+  assert.equal(isWorldPositionSafe(airdrop.position.x, airdrop.position.z, 1.0), true);
+  assert.equal(await instance.spawnScheduledAirdrops({ startedAt }, startedAt + 120_500), false);
+  assert.equal((await instance.getLootSnapshot()).filter((drop) => drop.airdrop).length, 1);
+  assert.ok(await storage.get("loot:drop:loot_90"));
+});
+
 test("loot claim checks range, stores inventory on server and broadcasts consumed drop", async () => {
   const { instance, storage, state } = makeInstance();
   const drops = await instance.getLootSnapshot();
