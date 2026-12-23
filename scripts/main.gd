@@ -1012,9 +1012,9 @@ func _on_match_results_received(results: Dictionary) -> void:
         var player_ref := str(entry.get("playerRef", "UNKNOWN"))
         var survival := int(entry.get("survivalSeconds", 0))
         var row := Label.new()
-        row.text = "#%02d   %-16s   %2d      %4.0f      %02d:%02d" % [
+        row.text = "#%d   %s   K:%d   DMG:%.0f   %d:%02d" % [
             place,
-            player_ref,
+            player_ref.left(16),
             int(entry.get("kills", 0)),
             float(entry.get("damageDealt", 0.0)),
             survival / 60,
