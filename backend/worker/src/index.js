@@ -1,3 +1,6 @@
+import { Matchmaker } from "./matchmaker.js";
+export { Matchmaker };
+
 const SESSION_ISSUER = "https://zero-survivors-api";
 const SESSION_AUDIENCE = "zero-survivors-client";
 export const SESSION_TTL_SECONDS = 15 * 60;
@@ -300,6 +303,62 @@ export default {
         const body = await readJson(request);
         const claim = await claimUsername(env, session.sub, body?.username);
         return jsonResponse(request, { ok: true, ...claim });
+      }
+
+      if (url.pathname.startsWith("/v1/matchmaking/")) {
+        const session = await requireSession(request, env);
+        if (!env.MATCHMAKERS) {
+          throw new ApiError("MATCHMAKING_NOT_CONFIGURED", "Matchmaking is not configured on this server yet.", 503);
+        }
+
+        let mode;
+        let region;
+        let internalPath;
+        let internalBody;
+
+        if (url.pathname === "/v1/matchmaking/queue" && request.method === "POST") {
+          const body = await readJson(request);
+          mode = body?.mode;
+          region = body?.region;
+          if (!["solo", "duo", "squad"].includes(mode)) {
+            throw new ApiError("INVALID_MATCH_MODE", "Choose Solo, Duo or Squad.", 400);
+          }
+          if (!["asia", "europe", "north-america"].includes(region)) {
+            throw new ApiError("INVALID_REGION", "Choose a supported matchmaking region.", 400);
+          }
+          internalPath = "/queue";
+          internalBody = { playerId: session.sub, mode, region };
+        } else if (url.pathname === "/v1/matchmaking/leave" && request.method === "POST") {
+          const body = await readJson(request);
+          mode = body?.mode;
+          region = body?.region;
+          if (!["solo", "duo", "squad"].includes(mode) || !["asia", "europe", "north-america"].includes(region)) {
+            throw new ApiError("INVALID_QUEUE_REQUEST", "A valid mode and region are required.", 400);
+          }
+          internalPath = "/leave";
+          internalBody = { playerId: session.sub };
+        } else if (url.pathname === "/v1/matchmaking/status" && request.method === "GET") {
+          mode = url.searchParams.get("mode");
+          region = url.searchParams.get("region");
+          if (!["solo", "duo", "squad"].includes(mode) || !["asia", "europe", "north-america"].includes(region)) {
+            throw new ApiError("INVALID_QUEUE_REQUEST", "A valid mode and region are required.", 400);
+          }
+          internalPath = "/status?playerId=" + encodeURIComponent(session.sub);
+        } else {
+          throw new ApiError("NOT_FOUND", "Matchmaking endpoint not found.", 404);
+        }
+
+        const id = env.MATCHMAKERS.idFromName(region + ":" + mode);
+        const stub = env.MATCHMAKERS.get(id);
+        const matchResponse = await stub.fetch("https://matchmaker" + internalPath, {
+          method: request.method === "GET" ? "GET" : "POST",
+          headers: { "content-type": "application/json" },
+          body: internalBody ? JSON.stringify(internalBody) : undefined
+        });
+        let matchBody;
+        try { matchBody = await matchResponse.json(); }
+        catch { throw new ApiError("MATCHMAKING_UNAVAILABLE", "Matchmaking returned an invalid response.", 503); }
+        return jsonResponse(request, matchBody, matchResponse.status);
       }
 
       const roomMatch = /^\/v1\/rooms\/([A-Za-z0-9_-]{3,48})$/.exec(url.pathname);
