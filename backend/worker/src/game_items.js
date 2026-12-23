@@ -88,3 +88,17 @@ export function getPublicEquipment(current) {
     armorLevel: inventory.armorLevel
   };
 }
+
+export function consumeInventoryItem(current, itemId) {
+  if (!["field_kit", "energy_cell"].includes(itemId)) {
+    return { ok: false, code: "ITEM_NOT_USABLE" };
+  }
+  const inventory = createPlayerInventory(current);
+  const count = inventory.items[itemId];
+  if (!Number.isSafeInteger(count) || count < 1) {
+    return { ok: false, code: "ITEM_NOT_OWNED" };
+  }
+  inventory.items[itemId] = count - 1;
+  if (inventory.items[itemId] <= 0) delete inventory.items[itemId];
+  return { ok: true, inventory };
+}
