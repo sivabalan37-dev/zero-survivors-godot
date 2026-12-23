@@ -226,6 +226,8 @@ func _process(delta: float) -> void:
         if is_instance_valid(minimap) and is_instance_valid(player):
             minimap.call("set_map_state", player.global_position, player.rotation.y, 95.0, false)
 
+    _update_energy_wall_warning()
+
     vehicle_ui_refresh_remaining -= delta
     if vehicle_ui_refresh_remaining <= 0.0:
         vehicle_ui_refresh_remaining = 0.15
@@ -846,12 +848,35 @@ func _on_energy_wall_state_updated(walls: Array) -> void:
                 var durability_ratio := clampf(float(details.get("durability", 180)) / 180.0, 0.0, 1.0)
                 wall_material.albedo_color = Color(0.12, 0.72, 1.0, 0.22 + durability_ratio * 0.38)
                 wall_material.emission_energy_multiplier = 0.4 + durability_ratio * 0.95
+                visual.set_meta("durability_ratio", durability_ratio)
     for old_id in energy_wall_visuals.keys():
         if not seen.has(old_id):
             var old_visual: Node3D = energy_wall_visuals[old_id]
             if is_instance_valid(old_visual):
                 old_visual.queue_free()
             energy_wall_visuals.erase(old_id)
+
+func _update_energy_wall_warning() -> void:
+    var pulse := 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) * 0.012)
+    for wall_id in energy_wall_visuals.keys():
+        var visual: Node3D = energy_wall_visuals[wall_id]
+        if not is_instance_valid(visual) or visual.get_child_count() == 0:
+            continue
+        var wall_mesh := visual.get_child(0) as MeshInstance3D
+        if not is_instance_valid(wall_mesh) or not wall_mesh.mesh is BoxMesh:
+            continue
+        var wall_material := wall_mesh.mesh.material as StandardMaterial3D
+        if not is_instance_valid(wall_material):
+            continue
+        var durability_ratio := float(visual.get_meta("durability_ratio", 1.0))
+        if durability_ratio <= 0.3:
+            var warning_color := Color(1.0, 0.28, 0.08)
+            wall_material.albedo_color = warning_color
+            wall_material.emission = warning_color
+            wall_material.emission_energy_multiplier = 1.1 + pulse * 1.8
+        else:
+            wall_material.emission = Color(0.02, 0.38, 0.72)
+            wall_material.emission_energy_multiplier = 0.4 + durability_ratio * 0.95
 
 func _on_loot_state_updated(state: Dictionary) -> void:
     var seen := {}
