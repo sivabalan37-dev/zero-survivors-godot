@@ -3,6 +3,8 @@ import { WORLD_LIMIT, PLAYER_COLLISION_RADIUS, isWorldPositionBlocked, isWorldPo
 const MAX_PLAYERS = 50;
 const GRANT_TTL_MAX_MS = 2 * 60 * 1000;
 const PLAYER_SPEED = 5.5;
+const JUMP_SPEED = 5.2;
+const WORLD_GRAVITY = 9.8;
 const MIN_INPUT_INTERVAL_MS = 20;
 const MAX_MESSAGE_BYTES = 2048;
 
@@ -51,7 +53,8 @@ export function normalizeMovementInput(payload) {
 
   const yaw = payload.yaw === undefined ? 0 : payload.yaw;
   if (!isFiniteNumber(yaw) || Math.abs(yaw) > Math.PI * 100) return null;
-  return { seq: payload.seq, moveX, moveZ, yaw };
+  if (payload.jump !== undefined && typeof payload.jump !== "boolean") return null;
+  return { seq: payload.seq, moveX, moveZ, yaw, jump: payload.jump === true };
 }
 
 function moveAxisWithCollision(position, amount, axis) {
@@ -80,6 +83,37 @@ export function stepPlayerPosition(position, input, elapsedSeconds) {
   const afterX = { x: nextX, y: position.y, z: position.z };
   const nextZ = moveAxisWithCollision(afterX, deltaZ, "z");
   return { x: nextX, y: position.y, z: nextZ };
+}
+
+// The greybox uses a flat ground plane. groundY is fixed from the trusted spawn;
+// the client can request a jump but cannot submit a vertical position or velocity.
+export function stepPlayerPhysics(position, input, elapsedSeconds, verticalState = {}) {
+  const dt = Math.max(0, Math.min(0.1, isFiniteNumber(elapsedSeconds) ? elapsedSeconds : 0));
+  const groundY = isFiniteNumber(verticalState.groundY) ? verticalState.groundY : position.y;
+  let verticalVelocity = isFiniteNumber(verticalState.verticalVelocity) ? verticalState.verticalVelocity : 0;
+  let grounded = verticalState.grounded !== false;
+  const wasJumping = verticalState.previousJump === true;
+  if (input.jump && !wasJumping && grounded) {
+    verticalVelocity = JUMP_SPEED;
+    grounded = false;
+  }
+  if (!grounded) {
+    verticalVelocity -= WORLD_GRAVITY * dt;
+  }
+  let y = position.y + verticalVelocity * dt;
+  if (y <= groundY) {
+    y = groundY;
+    verticalVelocity = 0;
+    grounded = true;
+  }
+  const horizontal = stepPlayerPosition(position, input, dt);
+  return {
+    position: { x: horizontal.x, y, z: horizontal.z },
+    verticalVelocity,
+    grounded,
+    groundY,
+    previousJump: input.jump === true
+  };
 }
 
 function publicPlayer(player) {
@@ -243,6 +277,10 @@ export class MatchInstance {
         teamPosition: entry.team.teamPosition,
         spawnZoneId: entry.spawn.zoneId,
         position: initialPosition,
+        groundY: existing?.groundY ?? entry.spawn.position.y,
+        verticalVelocity: existing?.verticalVelocity ?? 0,
+        grounded: existing?.grounded ?? true,
+        previousJump: false,
         rotationY: existing?.rotationY ?? entry.spawn.rotationY,
         connected: true,
         joinedAt: existing?.joinedAt || Date.now(),
@@ -251,7 +289,7 @@ export class MatchInstance {
         lastMessageAt: 0,
         lastInputAt: Date.now(),
         lastSimulatedAt: Date.now(),
-        input: { moveX: 0, moveZ: 0, yaw: existing?.rotationY ?? entry.spawn.rotationY }
+        input: { moveX: 0, moveZ: 0, yaw: existing?.rotationY ?? entry.spawn.rotationY, jump: false }
       };
       await txn.put("player:" + entry.playerId, player);
       await txn.put("meta", { ...meta, runtimeStatus: "active", lastActivityAt: Date.now() });
@@ -345,10 +383,19 @@ export class MatchInstance {
       const previousInput = previousInputFresh && player.input
         ? player.input
         : { moveX: 0, moveZ: 0, yaw: player.rotationY };
-      const position = stepPlayerPosition(player.position, previousInput, elapsed);
+      const physics = stepPlayerPhysics(player.position, previousInput, elapsed, {
+        groundY: player.groundY,
+        verticalVelocity: player.verticalVelocity,
+        grounded: player.grounded,
+        previousJump: player.previousJump
+      });
       const updated = {
         ...player,
-        position,
+        position: physics.position,
+        groundY: physics.groundY,
+        verticalVelocity: physics.verticalVelocity,
+        grounded: physics.grounded,
+        previousJump: physics.previousJump,
         rotationY: previousInput.yaw,
         lastSeenAt: now,
         lastInputSeq: input.seq,
@@ -358,7 +405,8 @@ export class MatchInstance {
         input: {
           moveX: input.moveX,
           moveZ: input.moveZ,
-          yaw: input.yaw
+          yaw: input.yaw,
+          jump: input.jump
         }
       };
       await txn.put(playerKey, updated);
