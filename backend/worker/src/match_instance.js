@@ -7,6 +7,8 @@ const JUMP_SPEED = 5.2;
 const WORLD_GRAVITY = 9.8;
 const MIN_INPUT_INTERVAL_MS = 20;
 const MAX_MESSAGE_BYTES = 2048;
+const MAX_HEALTH = 100;
+const MAX_DAMAGE_PER_EVENT = 100;
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -123,7 +125,11 @@ function publicPlayer(player) {
     teamPosition: player.teamPosition,
     position: player.position,
     rotationY: player.rotationY,
-    connected: player.connected
+    connected: player.connected,
+    health: Number.isFinite(player.health) ? player.health : MAX_HEALTH,
+    maxHealth: MAX_HEALTH,
+    eliminated: player.eliminated === true,
+    lootCrate: player.lootCrate || null
   };
 }
 
@@ -277,6 +283,9 @@ export class MatchInstance {
         teamPosition: entry.team.teamPosition,
         spawnZoneId: entry.spawn.zoneId,
         position: initialPosition,
+        health: existing?.health ?? MAX_HEALTH,
+        eliminated: existing?.eliminated ?? false,
+        lootCrate: existing?.lootCrate ?? null,
         groundY: existing?.groundY ?? entry.spawn.position.y,
         verticalVelocity: existing?.verticalVelocity ?? 0,
         grounded: existing?.grounded ?? true,
@@ -367,6 +376,7 @@ export class MatchInstance {
       if (!player || !player.connected || player.connectionId !== attachment.connectionId) {
         return { code: "PLAYER_NOT_ACTIVE" };
       }
+      if (player.eliminated === true) return { code: "PLAYER_ELIMINATED" };
       const lastInputSeq = Number.isSafeInteger(player.lastInputSeq) ? player.lastInputSeq : 0;
       if (input.seq <= lastInputSeq) return { code: "STALE_INPUT" };
       if (player.lastMessageAt > 0 && now - player.lastMessageAt < MIN_INPUT_INTERVAL_MS) {
@@ -413,12 +423,76 @@ export class MatchInstance {
       return { player: updated };
     });
 
-    if (result.code === "STALE_INPUT") {
-      ws.send(JSON.stringify({ type: "error", code: "STALE_INPUT" }));
+    if (result.code === "STALE_INPUT" || result.code === "PLAYER_ELIMINATED") {
+      ws.send(JSON.stringify({ type: "error", code: result.code }));
       return;
     }
     if (!result.player) return;
     await this.broadcastPlayerUpdate(result.player);
+  }
+
+
+  // Trusted server-side gameplay systems only. This method is deliberately
+  // not exposed as an HTTP route or accepted as a WebSocket client message.
+  // Future server-validated hazards/interactions must call this method after
+  // determining a legitimate event; clients never choose damage values.
+  async applyServerDamage(targetPlayerId, amount, eventId, cause = "gameplay") {
+    const allowedCauses = new Set(["gameplay", "storm", "fall"]);
+    if (!validText(targetPlayerId, 1, 128)
+      || !isFiniteNumber(amount) || amount <= 0 || amount > MAX_DAMAGE_PER_EVENT
+      || !validText(eventId, 12, 96) || !/^[A-Za-z0-9_-]+$/.test(eventId)
+      || !allowedCauses.has(cause)) {
+      return { ok: false, code: "INVALID_DAMAGE_EVENT" };
+    }
+
+    const result = await this.storage.transaction(async (txn) => {
+      const eventKey = "damage-event:" + eventId;
+      if (await txn.get(eventKey)) return { code: "DUPLICATE_EVENT" };
+      const playerKey = "player:" + targetPlayerId;
+      const player = await txn.get(playerKey);
+      if (!player) return { code: "PLAYER_NOT_FOUND" };
+      if (player.eliminated === true) return { code: "PLAYER_ALREADY_ELIMINATED" };
+
+      const healthBefore = Number.isFinite(player.health)
+        ? Math.max(0, Math.min(MAX_HEALTH, player.health))
+        : MAX_HEALTH;
+      const healthAfter = Math.max(0, healthBefore - amount);
+      const eliminated = healthAfter <= 0;
+      const now = Date.now();
+      const lootCrate = eliminated ? {
+        crateId: "crate_" + eventId,
+        position: { ...player.position },
+        createdAt: now,
+        contentsStatus: "pending_authoritative_inventory"
+      } : (player.lootCrate || null);
+      const updated = {
+        ...player,
+        health: healthAfter,
+        eliminated,
+        lootCrate,
+        eliminatedAt: eliminated ? now : (player.eliminatedAt || null),
+        lastDamageAt: now,
+        lastDamageCause: cause
+      };
+
+      await txn.put(playerKey, updated);
+      await txn.put(eventKey, {
+        targetPlayerId,
+        amount,
+        cause,
+        createdAt: now
+      });
+      if (lootCrate) await txn.put("loot-crate:" + targetPlayerId, lootCrate);
+      return { code: "OK", player: updated, damageApplied: healthBefore - healthAfter };
+    });
+
+    if (result.code !== "OK") return { ok: false, code: result.code };
+    await this.broadcastPlayerUpdate(result.player);
+    return {
+      ok: true,
+      damageApplied: result.damageApplied,
+      player: publicPlayer(result.player)
+    };
   }
 
   async webSocketClose(ws, code, reason) {
