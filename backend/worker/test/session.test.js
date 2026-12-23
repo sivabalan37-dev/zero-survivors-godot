@@ -1,0 +1,38 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { normalizeUsername, signSessionToken, verifySessionToken, SESSION_TTL_SECONDS } from "../src/index.js";
+
+const secret = "test-only-secret-that-is-at-least-32-bytes-long";
+const now = 1_800_000_000;
+
+test("normalizes username case but preserves display spelling", () => {
+  assert.deepEqual(normalizeUsername("SkyRunner_7"), {
+    username: "SkyRunner_7",
+    normalized: "skyrunner_7"
+  });
+});
+
+test("rejects invalid and reserved usernames", () => {
+  assert.throws(() => normalizeUsername("ab"));
+  assert.throws(() => normalizeUsername("bad name"));
+  assert.throws(() => normalizeUsername("admin"));
+  assert.throws(() => normalizeUsername("name-with-dash"));
+});
+
+test("signs and verifies a short-lived session for a Firebase UID", async () => {
+  const token = await signSessionToken("firebase-user-123", secret, now);
+  const claims = await verifySessionToken(token, secret, now + 1);
+  assert.equal(claims.sub, "firebase-user-123");
+  assert.equal(claims.exp - claims.iat, SESSION_TTL_SECONDS);
+});
+
+test("rejects a modified session token", async () => {
+  const token = await signSessionToken("firebase-user-123", secret, now);
+  const altered = token.slice(0, -1) + (token.endsWith("a") ? "b" : "a");
+  assert.equal(await verifySessionToken(altered, secret, now + 1), null);
+});
+
+test("rejects expired sessions", async () => {
+  const token = await signSessionToken("firebase-user-123", secret, now);
+  assert.equal(await verifySessionToken(token, secret, now + SESSION_TTL_SECONDS + 1), null);
+});
