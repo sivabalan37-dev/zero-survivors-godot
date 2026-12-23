@@ -227,7 +227,12 @@ export class MatchInstance {
         rotationY: existing?.rotationY ?? entry.spawn.rotationY,
         connected: true,
         joinedAt: existing?.joinedAt || Date.now(),
-        lastSeenAt: Date.now()
+        lastSeenAt: Date.now(),
+        lastInputSeq: 0,
+        lastMessageAt: 0,
+        lastInputAt: Date.now(),
+        lastSimulatedAt: Date.now(),
+        input: { moveX: 0, moveZ: 0, yaw: existing?.rotationY ?? entry.spawn.rotationY }
       };
       await txn.put("player:" + entry.playerId, player);
       await txn.put("meta", { ...meta, runtimeStatus: "active", lastActivityAt: Date.now() });
@@ -243,12 +248,7 @@ export class MatchInstance {
       playerId: reservation.player.playerId,
       playerRef: reservation.player.playerRef,
       ticketId: reservation.player.ticketId,
-      connectionId: reservation.player.connectionId,
-      lastInputSeq: 0,
-      lastMessageAt: 0,
-      lastInputAt: Date.now(),
-      lastSimulatedAt: Date.now(),
-      input: { moveX: 0, moveZ: 0, yaw: reservation.player.rotationY }
+      connectionId: reservation.player.connectionId
     });
 
     // A fresh connection replaces an older socket for the same player.
@@ -308,39 +308,54 @@ export class MatchInstance {
       return;
     }
     const now = Date.now();
-    if (attachment.lastMessageAt > 0 && now - attachment.lastMessageAt < MIN_INPUT_INTERVAL_MS) return;
-    const player = await this.storage.get("player:" + attachment.playerId);
-    if (!player || !player.connected || player.connectionId !== attachment.connectionId) return;
+    const result = await this.storage.transaction(async (txn) => {
+      const playerKey = "player:" + attachment.playerId;
+      const player = await txn.get(playerKey);
+      if (!player || !player.connected || player.connectionId !== attachment.connectionId) {
+        return { code: "PLAYER_NOT_ACTIVE" };
+      }
+      const lastInputSeq = Number.isSafeInteger(player.lastInputSeq) ? player.lastInputSeq : 0;
+      if (input.seq <= lastInputSeq) return { code: "STALE_INPUT" };
+      if (player.lastMessageAt > 0 && now - player.lastMessageAt < MIN_INPUT_INTERVAL_MS) {
+        return { code: "RATE_LIMITED" };
+      }
 
-    // Advance the previous input using server-measured elapsed time. Ignore
-    // stale input after 250 ms. Client coordinates and client delta are ignored.
-    const simulatedAt = Number.isFinite(attachment.lastSimulatedAt) ? attachment.lastSimulatedAt : now;
-    const elapsed = Math.min(0.1, Math.max(0, (now - simulatedAt) / 1000));
-    const previousInputFresh = Number.isFinite(attachment.lastInputAt)
-      && now - attachment.lastInputAt <= 250;
-    const previousInput = previousInputFresh && attachment.input
-      ? attachment.input
-      : { moveX: 0, moveZ: 0, yaw: player.rotationY };
-    const position = stepPlayerPosition(player.position, previousInput, elapsed);
-    const updated = {
-      ...player,
-      position,
-      rotationY: previousInput.yaw,
-      lastSeenAt: now
-    };
-    await this.storage.put("player:" + attachment.playerId, updated);
+      // The storage transaction serializes sequence validation and movement
+      // updates. Advance the previous input using server time; ignore stale
+      // input after 250 ms. Client coordinates and client delta are ignored.
+      const simulatedAt = Number.isFinite(player.lastSimulatedAt) ? player.lastSimulatedAt : now;
+      const elapsed = Math.min(0.1, Math.max(0, (now - simulatedAt) / 1000));
+      const previousInputFresh = Number.isFinite(player.lastInputAt)
+        && now - player.lastInputAt <= 250;
+      const previousInput = previousInputFresh && player.input
+        ? player.input
+        : { moveX: 0, moveZ: 0, yaw: player.rotationY };
+      const position = stepPlayerPosition(player.position, previousInput, elapsed);
+      const updated = {
+        ...player,
+        position,
+        rotationY: previousInput.yaw,
+        lastSeenAt: now,
+        lastInputSeq: input.seq,
+        lastMessageAt: now,
+        lastInputAt: now,
+        lastSimulatedAt: now,
+        input: {
+          moveX: input.moveX,
+          moveZ: input.moveZ,
+          yaw: input.yaw
+        }
+      };
+      await txn.put(playerKey, updated);
+      return { player: updated };
+    });
 
-    attachment.lastInputSeq = input.seq;
-    attachment.lastMessageAt = now;
-    attachment.lastInputAt = now;
-    attachment.lastSimulatedAt = now;
-    attachment.input = {
-      moveX: input.moveX,
-      moveZ: input.moveZ,
-      yaw: input.yaw
-    };
-    ws.serializeAttachment(attachment);
-    await this.broadcastPlayerUpdate(updated);
+    if (result.code === "STALE_INPUT") {
+      ws.send(JSON.stringify({ type: "error", code: "STALE_INPUT" }));
+      return;
+    }
+    if (!result.player) return;
+    await this.broadcastPlayerUpdate(result.player);
   }
 
   async webSocketClose(ws, code, reason) {
