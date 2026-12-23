@@ -100,7 +100,7 @@ var vehicle_lights_enabled := false
 var vehicle_ui_refresh_remaining := 0.0
 var day_night_environment: WorldEnvironment
 var day_night_sun: DirectionalLight3D
-var settings_menu: PanelContainer
+var settings_menu: Control
 var settings_button: Button
 
 func _ready() -> void:
@@ -1247,7 +1247,7 @@ func _build_settings_ui() -> void:
 
     settings_menu = SETTINGS_MENU_SCRIPT.new()
     settings_menu.name = "SettingsMenu"
-    settings_menu.settings_changed.connect(_apply_game_settings)
+    settings_menu.connect("settings_changed", _apply_game_settings)
     hud_layer.add_child(settings_menu)
 
 func _toggle_settings() -> void:
