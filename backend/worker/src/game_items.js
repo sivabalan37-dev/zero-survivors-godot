@@ -27,6 +27,9 @@ export const GAME_ITEMS = Object.freeze({
   }),
   energy_cell: Object.freeze({
     id: "energy_cell", name: "Energy Cell", category: "resource", slot: null, maxStack: 60
+  }),
+  vehicle_repair_kit: Object.freeze({
+    id: "vehicle_repair_kit", name: "Vehicle Repair Kit", category: "consumable", slot: null, maxStack: 3
   })
 });
 
@@ -106,7 +109,7 @@ export function getPublicEquipment(current) {
 }
 
 export function consumeInventoryItem(current, itemId) {
-  if (!["field_kit", "energy_cell"].includes(itemId)) {
+  if (!["field_kit", "energy_cell", "vehicle_repair_kit"].includes(itemId)) {
     return { ok: false, code: "ITEM_NOT_USABLE" };
   }
   const inventory = createPlayerInventory(current);
