@@ -19,6 +19,10 @@ var multiplayer_backend: Node
 var network_mode_enabled := false
 var network_send_elapsed := 0.0
 var network_jump_pending := false
+var authoritative_health := 100
+var authoritative_max_health := 100
+var network_eliminated := false
+var body_collider: CollisionShape3D
 var has_server_position := false
 var server_target_position := Vector3.ZERO
 var server_target_yaw := 0.0
@@ -39,13 +43,13 @@ func _ready() -> void:
     body_mesh.material_override = material
     add_child(body_mesh)
 
-    var collider := CollisionShape3D.new()
+    body_collider = CollisionShape3D.new()
     var shape := CapsuleShape3D.new()
     shape.radius = 0.42
     shape.height = 1.8
-    collider.shape = shape
-    collider.position.y = 0.9
-    add_child(collider)
+    body_collider.shape = shape
+    body_collider.position.y = 0.9
+    add_child(body_collider)
 
     camera_pivot = Node3D.new()
     camera_pivot.name = "CameraRig"
@@ -103,6 +107,23 @@ func enter_network_match(player_info: Dictionary) -> void:
     )
     apply_authoritative_transform(server_position, float(player_info.get("rotationY", yaw)))
     global_position = server_position
+    apply_authoritative_status(
+        int(player_info.get("health", 100)),
+        int(player_info.get("maxHealth", 100)),
+        bool(player_info.get("eliminated", false))
+    )
+
+func apply_authoritative_status(health: int, max_health: int, eliminated: bool) -> void:
+    authoritative_max_health = maxi(1, max_health)
+    authoritative_health = clampi(health, 0, authoritative_max_health)
+    network_eliminated = eliminated
+    visible = not eliminated
+    if is_instance_valid(body_collider):
+        body_collider.disabled = eliminated
+    if eliminated:
+        velocity = Vector3.ZERO
+        touch_move = Vector2.ZERO
+        network_jump_pending = false
 
 func apply_authoritative_transform(server_position: Vector3, server_yaw: float) -> void:
     server_target_position = server_position
@@ -113,6 +134,8 @@ func apply_authoritative_transform(server_position: Vector3, server_yaw: float) 
 
 func _network_physics(delta: float) -> void:
     velocity = Vector3.ZERO
+    if network_eliminated:
+        return
     if not is_instance_valid(multiplayer_backend) or not multiplayer_backend.is_match_connected():
         return
 
