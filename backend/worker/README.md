@@ -22,12 +22,11 @@ The server never trusts a player UID supplied in a request body. The username ta
 
 ## Setup still required before deployment
 
-1. Apply schema.sql once to the existing zero-survivors-db D1 database.
-2. Deploy this source as the separate zero-survivors-api-v2 Worker.
-3. Set SESSION_SIGNING_SECRET as a Cloudflare Worker secret with at least 32 bytes of random data. Never commit it or put it in Godot.
-4. Confirm the D1 and MATCH_ROOMS bindings in the new Worker settings.
-5. Set the HTTPS Worker URL in Godot Project Settings as zero_survivors/api_base_url.
-6. Test invalid Firebase tokens, expired game sessions, duplicate usernames and authenticated WebSocket handshakes before enabling matchmaking.
+Use `wrangler.jsonc` as the Wrangler deployment configuration. It declares the separate `zero-survivors-api-v2` target, the SQLite-backed `Matchmaker` export and `MATCHMAKERS` binding, the existing D1 database, and the external `MATCH_ROOMS` binding to `zero-survivors-api`.
+
+Follow [DEPLOYMENT.md](./DEPLOYMENT.md) from the `backend/worker` directory. In summary: configure `SESSION_SIGNING_SECRET` interactively as a Worker secret, apply `schema.sql` to the existing D1 database if needed, then deploy with `npx wrangler@latest deploy --config wrangler.jsonc`. Review the account and Durable Object changes before confirming deployment.
+
+After deployment, verify `/health` and all bindings before setting the HTTPS Worker URL in Godot Project Settings as `zero_survivors/api_base_url`. The live deployment and integration tests are still pending.
 
 FIREBASE_API_KEY is the Firebase web API key and is public client configuration. It is not a service-account key. No Firebase service-account JSON, Cloudflare API token or private signing key belongs in this repository.
 
