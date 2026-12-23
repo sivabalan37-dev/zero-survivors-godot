@@ -1,22 +1,21 @@
-# Phase 2 test plan
+# Phase 3 test plan — Veyra Island
 
 ## Import and launch
 1. Import `project.godot` in Godot 4.x.
 2. Run `scenes/main.tscn`; confirm there are no parse errors or runtime errors.
-3. Confirm the player, training ground, HUD and storm ring appear.
+3. Confirm the player spawns near the central Zero Tower area and the camera follows.
 
-## Movement and camera
-4. Test WASD and arrow-key movement on desktop.
-5. Test the virtual joystick with mouse input in the editor.
-6. On Android, drag the left joystick in all directions; confirm movement stops when the touch is released.
-7. Confirm the joystick deadzone prevents unwanted movement from tiny touches.
-8. Drag on the right side of the screen; confirm the camera rotates and pitch remains clamped.
-9. Move around the training area; confirm the camera smoothly follows the player.
-10. Press and release JUMP; confirm one jump per grounded press.
+## Map verification
+4. Confirm all 12 location labels appear: Zero Tower, Research Lab, Rustyard, Clifftop Fort, Harbor 7, Greenfall Village, Market Square, Airstrip, Dam Gate, Old Quarry, Monsoon Marsh and Lighthouse Point.
+5. Confirm roads connect the main locations.
+6. Confirm water channels and all three bridge decks are visible.
+7. Walk into a building shell and bridge edge; confirm static collision prevents walking through solid structures.
+8. Confirm trees and five Reboot Beacon placeholders appear across the island.
+9. Check that no major location is hidden under the player spawn or camera.
 
-## HUD and performance
-11. Confirm the HUD and controls remain inside the screen in portrait/landscape test sizes; adjust project orientation before final mobile release.
-12. Confirm timer counts down and the Null Storm label changes after 30 seconds.
-13. Check touch responsiveness, frame rate, memory use and thermal behavior on the target Android phone.
+## Mobile verification
+10. Test landscape orientation and both touch controls on the target Android device.
+11. Check frame rate, memory use, loading time and thermal behavior on the 3 GB RAM target.
+12. Record Godot version, device model, average frame rate and errors.
 
-Record Godot version, device model, screen orientation, average frame rate and error messages. Do not mark device-tested until tested on a real device. Phase 2 source changes have not yet been validated by running Godot.
+Known scope limits: the island is a flat greybox; rivers are visual only; buildings are not enterable; beacons are not interactive. Do not mark Phase 3 device-tested until it has been run on a real phone.
