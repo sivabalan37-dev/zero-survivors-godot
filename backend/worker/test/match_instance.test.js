@@ -419,4 +419,29 @@ test("server movement uses server delta, caps step size and keeps player inside 
   const stopped = stepPlayerPosition(start, { moveX: 0, moveZ: 0 }, 0.1);
   assert.deepEqual(stopped, start);
 });
-\n\ntest("server jump uses a fixed impulse, gravity and trusted ground height", () => {\n  const start = { x: 4, y: 1.2, z: 6 };\n  const first = stepPlayerPhysics(start, { moveX: 0, moveZ: 0, jump: true }, 0.05, { groundY: 1.2, grounded: true, verticalVelocity: 0, previousJump: false });\n  assert.ok(first.position.y > 1.2);\n  assert.equal(first.grounded, false);\n  assert.ok(first.verticalVelocity < 5.2);\n\n  const held = stepPlayerPhysics(first.position, { moveX: 0, moveZ: 0, jump: true }, 0.05, first);\n  assert.ok(held.position.y > first.position.y);\n  assert.ok(held.position.y < 2.0, "A held jump must not retrigger or set arbitrary height");\n\n  let state = held;\n  for (let i = 0; i < 100; i++) {\n    state = stepPlayerPhysics(state.position, { moveX: 0, moveZ: 0, jump: false }, 0.1, state);\n  }\n  assert.equal(state.position.y, 1.2);\n  assert.equal(state.verticalVelocity, 0);\n  assert.equal(state.grounded, true);\n});\n\ntest("jump input cannot set a client-selected vertical coordinate or velocity", () => {\n  const input = normalizeMovementInput({ type: "input", seq: 1, moveX: 0, moveZ: 0, yaw: 0, jump: true, y: 500, velocityY: 999 });\n  assert.deepEqual(input, { seq: 1, moveX: 0, moveZ: 0, yaw: 0, jump: true });\n});\n
+
+
+test("server jump uses a fixed impulse, gravity and trusted ground height", () => {
+  const start = { x: 4, y: 1.2, z: 6 };
+  const first = stepPlayerPhysics(start, { moveX: 0, moveZ: 0, jump: true }, 0.05, { groundY: 1.2, grounded: true, verticalVelocity: 0, previousJump: false });
+  assert.ok(first.position.y > 1.2);
+  assert.equal(first.grounded, false);
+  assert.ok(first.verticalVelocity < 5.2);
+
+  const held = stepPlayerPhysics(first.position, { moveX: 0, moveZ: 0, jump: true }, 0.05, first);
+  assert.ok(held.position.y > first.position.y);
+  assert.ok(held.position.y < 2.0, "A held jump must not retrigger or set arbitrary height");
+
+  let state = held;
+  for (let i = 0; i < 100; i++) {
+    state = stepPlayerPhysics(state.position, { moveX: 0, moveZ: 0, jump: false }, 0.1, state);
+  }
+  assert.equal(state.position.y, 1.2);
+  assert.equal(state.verticalVelocity, 0);
+  assert.equal(state.grounded, true);
+});
+
+test("jump input cannot set a client-selected vertical coordinate or velocity", () => {
+  const input = normalizeMovementInput({ type: "input", seq: 1, moveX: 0, moveZ: 0, yaw: 0, jump: true, y: 500, velocityY: 999 });
+  assert.deepEqual(input, { seq: 1, moveX: 0, moveZ: 0, yaw: 0, jump: true });
+});
