@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { MatchInstance, normalizeMovementInput, stepPlayerPosition, stepPlayerPhysics, convertMPToHealth } from "../src/match_instance.js";
 import { isWorldPositionBlocked, isWorldPositionSafe, isSafeTeamSpawnCenter } from "../src/world_collision.js";
 import { activateCharacterSkill, absorbShieldDamage } from "../src/character_skills.js";
-import { publicInventory } from "../src/game_items.js";
+import { consumeInventoryItem, publicInventory } from "../src/game_items.js";
 
 class MemoryStorage {
   constructor() {
@@ -989,4 +989,72 @@ test("clients cannot assign their own inventory or teleport to a loot drop", asy
   const player = await storage.get("player:" + playerId);
   assert.equal(player.inventory, undefined);
   assert.deepEqual(player.position, { x: 0, y: 1.2, z: 0 });
+});
+
+
+test("server validates Field Kit and Energy Cell use and restores only bounded HP or MP", async () => {
+  const { instance, storage, state } = makeInstance();
+  const playerId = "consumable-player";
+  storage.data.set("player:" + playerId, {
+    playerId, playerRef: "P-CONSUME", connectionId: "consume-connection",
+    position: { x: 12, y: 1.2, z: 24 }, health: 150, mp: 195,
+    eliminated: false, connected: true,
+    inventory: {
+      items: { arc_tool: 1, field_kit: 1, energy_cell: 1 },
+      equipped: { tool: "arc_tool", gadget: null }, armorLevel: 0
+    }
+  });
+  const messages = [];
+  const socket = {
+    deserializeAttachment: () => ({ playerId, connectionId: "consume-connection" }),
+    send: (raw) => messages.push(JSON.parse(raw))
+  };
+  state.sockets.push(socket);
+  await instance.webSocketMessage(socket, JSON.stringify({
+    type: "use_item", itemId: "field_kit", restored: 999, health: 200
+  }));
+  let player = await storage.get("player:" + playerId);
+  assert.equal(player.health, 185);
+  assert.equal(player.inventory.items.field_kit, undefined);
+  assert.equal(messages.some((packet) => packet.type === "item_used" && packet.restored === 35), true);
+
+  await instance.webSocketMessage(socket, JSON.stringify({
+    type: "use_item", itemId: "energy_cell", restored: 999, mp: 0
+  }));
+  player = await storage.get("player:" + playerId);
+  assert.equal(player.mp, 200);
+  assert.equal(player.inventory.items.energy_cell, undefined);
+  assert.equal(messages.some((packet) => packet.type === "item_used" && packet.restored === 5), true);
+});
+
+test("server does not consume items when use has no effect or item is not usable", async () => {
+  const { instance, storage, state } = makeInstance();
+  const playerId = "full-consumable";
+  storage.data.set("player:" + playerId, {
+    playerId, playerRef: "P-FULLKIT", connectionId: "full-connection",
+    position: { x: 12, y: 1.2, z: 24 }, health: 200, mp: 200,
+    eliminated: false, connected: true,
+    inventory: {
+      items: { arc_tool: 1, field_kit: 1, barrier_pod: 1 },
+      equipped: { tool: "arc_tool", gadget: null }, armorLevel: 0
+    }
+  });
+  const messages = [];
+  const socket = {
+    deserializeAttachment: () => ({ playerId, connectionId: "full-connection" }),
+    send: (raw) => messages.push(JSON.parse(raw))
+  };
+  state.sockets.push(socket);
+  await instance.webSocketMessage(socket, JSON.stringify({ type: "use_item", itemId: "field_kit" }));
+  assert.equal(messages.at(-1).code, "NO_EFFECT");
+  await instance.webSocketMessage(socket, JSON.stringify({ type: "use_item", itemId: "barrier_pod" }));
+  assert.equal(messages.at(-1).code, "ITEM_NOT_USABLE");
+  const player = await storage.get("player:" + playerId);
+  assert.equal(player.inventory.items.field_kit, 1);
+  assert.equal(player.inventory.items.barrier_pod, 1);
+});
+
+test("consumable inventory helper never consumes equipment or resources through unsupported actions", () => {
+  const invalid = consumeInventoryItem({ items: { arc_tool: 1, energy_cell: 2 } }, "arc_tool");
+  assert.deepEqual(invalid, { ok: false, code: "ITEM_NOT_USABLE" });
 });
