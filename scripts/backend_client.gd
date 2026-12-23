@@ -98,7 +98,7 @@ func is_match_connected() -> bool:
 func is_match_connecting() -> bool:
     return is_instance_valid(match_socket) and match_socket.get_ready_state() == WebSocketPeer.STATE_CONNECTING
 
-func send_movement_input(move: Vector2, yaw: float = 0.0) -> bool:
+func send_movement_input(move: Vector2, yaw: float = 0.0, jump: bool = false) -> bool:
     if not is_match_connected():
         return false
     match_input_sequence += 1
@@ -107,7 +107,8 @@ func send_movement_input(move: Vector2, yaw: float = 0.0) -> bool:
         "seq": match_input_sequence,
         "moveX": clampf(move.x, -1.0, 1.0),
         "moveZ": clampf(move.y, -1.0, 1.0),
-        "yaw": yaw
+        "yaw": yaw,
+        "jump": jump
     }
     return match_socket.send_text(JSON.stringify(payload)) == OK
 
