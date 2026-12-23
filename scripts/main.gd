@@ -7,6 +7,8 @@ const PICKUP_SCRIPT := preload("res://scripts/item_pickup.gd")
 const MATCH_RULES_SCRIPT := preload("res://scripts/match_rules.gd")
 const BOT_SCRIPT := preload("res://scripts/bot_agent.gd")
 const ACCOUNT_PANEL_SCRIPT := preload("res://scripts/account_panel.gd")
+const BACKEND_SCRIPT := preload("res://scripts/backend_client.gd")
+const MATCHMAKING_PANEL_SCRIPT := preload("res://scripts/matchmaking_panel.gd")
 
 var player: CharacterBody3D
 var status_label: Label
@@ -24,6 +26,8 @@ var notice_time := 0.0
 var match_rules
 var bot_count := 4
 var account_panel: Control
+var backend_client: Node
+var matchmaking_panel: Control
 
 func _ready() -> void:
     _build_world()
@@ -34,7 +38,9 @@ func _ready() -> void:
     _build_pickups()
     _build_bots()
     _build_inventory_ui()
+    _build_backend_client()
     _build_account_panel()
+    _build_matchmaking_panel()
     player.inventory.inventory_changed.connect(_refresh_inventory)
     player.inventory.item_collected.connect(_show_pickup_notice)
     _refresh_inventory(player.inventory.get_snapshot())
@@ -111,8 +117,14 @@ func _spawn_pickup(item_id: String, amount: int, at: Vector3) -> void:
     pickup.position = at
     add_child(pickup)
 
+func _build_backend_client() -> void:
+    backend_client = BACKEND_SCRIPT.new()
+    backend_client.name = "GameBackend"
+    add_child(backend_client)
+
 func _build_account_panel() -> void:
     account_panel = ACCOUNT_PANEL_SCRIPT.new()
+    account_panel.backend = backend_client
     account_panel.name = "AccountPanel"
     account_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
     hud_layer.add_child(account_panel)
@@ -128,6 +140,27 @@ func _build_account_panel() -> void:
     account_toggle.offset_bottom = 68
     account_toggle.pressed.connect(func(): account_panel.visible = not account_panel.visible)
     hud_layer.add_child(account_toggle)
+
+func _build_matchmaking_panel() -> void:
+    matchmaking_panel = MATCHMAKING_PANEL_SCRIPT.new()
+    matchmaking_panel.name = "MatchmakingPanel"
+    matchmaking_panel.backend = backend_client
+    matchmaking_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+    matchmaking_panel.visible = false
+    hud_layer.add_child(matchmaking_panel)
+
+    var match_toggle := Button.new()
+    match_toggle.text = "MATCH"
+    match_toggle.anchor_left = 0.5
+    match_toggle.anchor_right = 0.5
+    match_toggle.anchor_top = 0.0
+    match_toggle.anchor_bottom = 0.0
+    match_toggle.offset_left = -78
+    match_toggle.offset_right = 78
+    match_toggle.offset_top = 18
+    match_toggle.offset_bottom = 68
+    match_toggle.pressed.connect(func(): matchmaking_panel.visible = not matchmaking_panel.visible)
+    hud_layer.add_child(match_toggle)
 
 func _build_inventory_ui() -> void:
     inventory_panel = PanelContainer.new()
