@@ -1,12 +1,26 @@
 extends Node3D
 class_name ZeroSurvivorsVehicleVisual
-## Lightweight, original low-poly Veyra off-road vehicle.
+## Lightweight original Trail Rover and Sand Buggy with local presentation effects.
 
 var vehicle_id := ""
 var vehicle_type := "trail_rover"
 var vehicle_speed := 0.0
+var vehicle_steer := 0.0
+var vehicle_health := 300.0
+var vehicle_max_health := 300.0
+var vehicle_destroyed := false
 var seat_label: Label3D
+var health_label: Label3D
 var body_shape: CollisionShape3D
+var body_visual: Node3D
+var wheel_rigs: Array[Dictionary] = []
+var engine_audio: AudioStreamPlayer3D
+var visual_clock := 0.0
+var suspension_phase := 0.0
+var body_base_y := 0.0
+
+func _ready() -> void:
+    set_process(true)
 
 func configure(details: Dictionary) -> void:
     vehicle_id = str(details.get("vehicleId", ""))
@@ -18,7 +32,6 @@ func configure(details: Dictionary) -> void:
         float(position_data.get("z", 0.0))
     )
     rotation.y = float(details.get("rotationY", 0.0))
-    vehicle_speed = float(details.get("speed", 0.0))
     _build_vehicle()
     update_from_server(details)
 
@@ -32,10 +45,47 @@ func update_from_server(details: Dictionary) -> void:
     position = position.lerp(target, 0.72)
     rotation.y = lerp_angle(rotation.y, float(details.get("rotationY", rotation.y)), 0.72)
     vehicle_speed = float(details.get("speed", 0.0))
+    vehicle_steer = float(details.get("steer", 0.0))
+    vehicle_health = float(details.get("health", 300.0))
+    vehicle_max_health = maxf(1.0, float(details.get("maxHealth", 300.0)))
+    vehicle_destroyed = bool(details.get("destroyed", vehicle_health <= 0.0))
     if is_instance_valid(seat_label):
         var driver := "DRIVER" if not str(details.get("driverRef", "")).is_empty() else "DRIVER OPEN"
         var passenger := "PASSENGER" if not str(details.get("passengerRef", "")).is_empty() else "SEAT OPEN"
         seat_label.text = "%s  •  %s" % [driver, passenger]
+    if is_instance_valid(health_label):
+        health_label.text = "WRECKED" if vehicle_destroyed else "VEHICLE  %d / %d" % [roundi(vehicle_health), roundi(vehicle_max_health)]
+        health_label.modulate = Color("#ff765e") if vehicle_health <= vehicle_max_health * 0.33 else Color("#d9e8d4")
+    if is_instance_valid(engine_audio):
+        var occupied := not str(details.get("driverRef", "")).is_empty() or not str(details.get("passengerRef", "")).is_empty()
+        if occupied and not vehicle_destroyed:
+            if not engine_audio.playing:
+                engine_audio.play()
+        elif engine_audio.playing:
+            engine_audio.stop()
+
+func _process(delta: float) -> void:
+    visual_clock += delta
+    var speed_ratio := clampf(absf(vehicle_speed) / 12.0, 0.0, 1.0)
+    var ride_amount := 0.008 + speed_ratio * 0.035
+    var ride_rate := 7.0 + speed_ratio * 7.0
+    var bounce := sin(visual_clock * ride_rate + suspension_phase) * ride_amount
+    if is_instance_valid(body_visual):
+        body_visual.position.y = body_base_y + bounce
+        body_visual.rotation.z = sin(visual_clock * ride_rate * 0.5) * speed_ratio * 0.018
+        body_visual.rotation.x = cos(visual_clock * ride_rate * 0.62) * speed_ratio * 0.012
+    var wheel_spin := vehicle_speed * delta / 0.54
+    for rig in wheel_rigs:
+        var pivot: Node3D = rig.get("pivot")
+        if not is_instance_valid(pivot):
+            continue
+        pivot.rotation.x += wheel_spin
+        var is_front := bool(rig.get("front", false))
+        pivot.rotation.y = lerpf(pivot.rotation.y, vehicle_steer * 0.34 if is_front else 0.0, 1.0 - exp(-12.0 * delta))
+        pivot.position.y = 0.52 + sin(visual_clock * ride_rate + float(rig.get("phase", 0.0))) * ride_amount * 0.75
+    if is_instance_valid(engine_audio) and engine_audio.playing:
+        engine_audio.pitch_scale = 0.82 + speed_ratio * 0.58
+        engine_audio.volume_db = -24.0 + speed_ratio * 3.0
 
 func _build_vehicle() -> void:
     var rover := vehicle_type == "trail_rover"
@@ -43,6 +93,7 @@ func _build_vehicle() -> void:
     var trim := _material(Color("#28343a"), 0.0)
     var glass := _material(Color("#66c7d8"), 0.16)
     var light := _material(Color("#f6d48a"), 0.34)
+
     var chassis := StaticBody3D.new()
     chassis.name = "VehicleCollision"
     var shape := CollisionShape3D.new()
@@ -53,6 +104,11 @@ func _build_vehicle() -> void:
     chassis.add_child(shape)
     body_shape = shape
     add_child(chassis)
+
+    body_visual = Node3D.new()
+    body_visual.name = "SuspendedBody"
+    add_child(body_visual)
+    body_base_y = 0.0
 
     _add_box("LowerChassis", Vector3(2.75, 0.38, 4.0) if rover else Vector3(2.4, 0.32, 3.5), Vector3(0, 0.62, 0), trim)
     _add_box("FrontHood", Vector3(2.35, 0.62, 1.15), Vector3(0, 1.02, -1.34), primary)
@@ -77,8 +133,14 @@ func _build_vehicle() -> void:
         _add_box("RollBarSideRight", Vector3(0.13, 0.13, 1.0), Vector3(0.92, 2.02, 0.12), trim)
         _add_box("SeatBack", Vector3(1.55, 0.58, 0.18), Vector3(0, 1.14, 0.15), trim)
 
+    var wheel_index := 0
     for x in [-1.28, 1.28]:
         for z in [-1.45, 1.45]:
+            var pivot := Node3D.new()
+            pivot.name = "WheelRig_%d" % wheel_index
+            pivot.position = Vector3(x, 0.52, z)
+            add_child(pivot)
+
             var wheel := MeshInstance3D.new()
             wheel.name = "OffroadWheel"
             var wheel_mesh := CylinderMesh.new()
@@ -87,29 +149,46 @@ func _build_vehicle() -> void:
             wheel_mesh.height = 0.34
             wheel_mesh.radial_segments = 12
             wheel.mesh = wheel_mesh
-            wheel.position = Vector3(x, 0.52, z)
             wheel.rotation.z = PI * 0.5
             wheel.material_override = trim
-            add_child(wheel)
+            pivot.add_child(wheel)
+
             var hub := MeshInstance3D.new()
             var hub_mesh := CylinderMesh.new()
             hub_mesh.top_radius = 0.20
             hub_mesh.bottom_radius = 0.20
             hub_mesh.height = 0.36
             hub.mesh = hub_mesh
-            hub.position = wheel.position
             hub.rotation.z = PI * 0.5
             hub.material_override = light
-            add_child(hub)
+            pivot.add_child(hub)
+            wheel_rigs.append({"pivot": pivot, "front": z < 0.0, "phase": float(wheel_index) * 0.8})
+            wheel_index += 1
 
     seat_label = Label3D.new()
     seat_label.name = "SeatStatus"
     seat_label.position.y = 2.65
-    seat_label.font_size = 24
+    seat_label.font_size = 20
     seat_label.outline_size = 5
     seat_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
     seat_label.text = "DRIVER OPEN  •  SEAT OPEN"
     add_child(seat_label)
+
+    health_label = Label3D.new()
+    health_label.name = "VehicleHealth"
+    health_label.position.y = 3.05
+    health_label.font_size = 18
+    health_label.outline_size = 5
+    health_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+    add_child(health_label)
+
+    engine_audio = AudioStreamPlayer3D.new()
+    engine_audio.name = "VehicleEngineAudio"
+    engine_audio.volume_db = -24.0
+    engine_audio.max_distance = 65.0
+    engine_audio.unit_size = 10.0
+    engine_audio.stream = _make_engine_loop()
+    add_child(engine_audio)
 
 func _add_box(node_name: String, dimensions: Vector3, at: Vector3, material: Material) -> void:
     var part := MeshInstance3D.new()
@@ -119,7 +198,7 @@ func _add_box(node_name: String, dimensions: Vector3, at: Vector3, material: Mat
     part.mesh = mesh
     part.position = at
     part.material_override = material
-    add_child(part)
+    body_visual.add_child(part)
 
 func _material(color: Color, glow: float) -> StandardMaterial3D:
     var result := StandardMaterial3D.new()
@@ -128,3 +207,29 @@ func _material(color: Color, glow: float) -> StandardMaterial3D:
         result.emission_enabled = true
         result.emission = color * glow
     return result
+
+func _make_engine_loop() -> AudioStreamWAV:
+    var sample_rate := 22050
+    var count := sample_rate
+    var bytes := PackedByteArray()
+    bytes.resize(count * 2)
+    for index in range(count):
+        var time := float(index) / float(sample_rate)
+        var rumble := sin(TAU * 68.0 * time) * 0.52
+        var harmonic := sin(TAU * 136.0 * time) * 0.22
+        var engine_pulse := sin(TAU * 4.0 * time) * 0.08
+        var sample := (rumble + harmonic + engine_pulse) * (0.82 + 0.18 * sin(TAU * 2.0 * time)) * 0.22
+        bytes.encode_s16(index * 2, int(clampf(sample, -1.0, 1.0) * 32767.0))
+    var stream := AudioStreamWAV.new()
+    stream.format = AudioStreamWAV.FORMAT_16_BITS
+    stream.mix_rate = sample_rate
+    stream.stereo = false
+    stream.data = bytes
+    stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+    stream.loop_begin = 0
+    stream.loop_end = count
+    return stream
+
+func _exit_tree() -> void:
+    if is_instance_valid(engine_audio) and engine_audio.playing:
+        engine_audio.stop()
