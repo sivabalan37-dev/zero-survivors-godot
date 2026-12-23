@@ -47,7 +47,7 @@
 - [x] Server-owned 12-stack item inventory and private inventory snapshots (backend source/tests)
 - [x] Deterministic island loot spawns, collision-safe placement and atomic proximity-validated claims
 - [x] Three server-timed airdrops at 2:00, 5:00 and 7:30 with collision-safe fixed landing points, rare equipment rewards, visible 3D landing beacons and minimap markers (source/backend test pending)
-- [x] Server-clock aircraft flyover, 6-second release point, 12-second parachute descent, late-join snapshots and synchronized low-poly Godot visuals (source; CI/device validation pending)
+- [x] Server-clock aircraft flyover, 6-second release point, 12-second parachute descent, late-join snapshots and synchronized low-poly Godot visuals (backend 106/106 tests passed; Godot headless import/startup passed; Android device validation pending)
 - [x] Server-side equip validation for the Arc Tool and Barrier Pod gadget slot
 - [x] Server-validated Field Kit HP restoration and Energy Cell MP restoration
 - [x] Armor plate collection raises server-owned armor level; HUD displays armor tier
