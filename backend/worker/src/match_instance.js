@@ -1,6 +1,6 @@
 import { WORLD_LIMIT, PLAYER_COLLISION_RADIUS, isWorldPositionBlocked, isWorldPositionSafe } from "./world_collision.js";
 import { CHARACTER_SKILLS, activateCharacterSkill, absorbShieldDamage } from "./character_skills.js";
-import { addInventoryItem, createPlayerInventory, equipInventoryItem, getPublicEquipment, publicInventory } from "./game_items.js";
+import { addInventoryItem, consumeInventoryItem, createPlayerInventory, equipInventoryItem, getPublicEquipment, publicInventory } from "./game_items.js";
 
 const MAX_PLAYERS = 50;
 const GRANT_TTL_MAX_MS = 2 * 60 * 1000;
@@ -459,6 +459,10 @@ export class MatchInstance {
       await this.handleEquipItem(ws, attachment, payload);
       return;
     }
+    if (payload?.type === "use_item") {
+      await this.handleUseItem(ws, attachment, payload);
+      return;
+    }
 
     const input = normalizeMovementInput(payload);
     if (!input) {
@@ -640,6 +644,58 @@ export class MatchInstance {
     }));
     await this.broadcastPlayerUpdate(result.player);
     await this.broadcastLootSnapshot();
+  }
+
+  async handleUseItem(ws, attachment, payload) {
+    if (typeof payload.itemId !== "string" || payload.itemId.length > 32) {
+      ws.send(JSON.stringify({ type: "error", code: "INVALID_ITEM" }));
+      return;
+    }
+    const result = await this.storage.transaction(async (txn) => {
+      const key = "player:" + attachment.playerId;
+      const player = await txn.get(key);
+      if (!player || !player.connected || player.connectionId !== attachment.connectionId) {
+        return { code: "PLAYER_NOT_ACTIVE" };
+      }
+      if (player.eliminated === true) return { code: "PLAYER_ELIMINATED" };
+      const health = Number.isFinite(player.health) ? Math.max(0, Math.min(MAX_HEALTH, player.health)) : MAX_HEALTH;
+      const mp = Number.isFinite(player.mp) ? Math.max(0, Math.min(MAX_MP, player.mp)) : 0;
+      let restored = 0;
+      let updatedVitals = {};
+      if (payload.itemId === "field_kit") {
+        restored = Math.min(35, MAX_HEALTH - health);
+        if (restored <= 0) return { code: "NO_EFFECT" };
+        updatedVitals = { health: health + restored };
+      } else if (payload.itemId === "energy_cell") {
+        restored = Math.min(20, MAX_MP - mp);
+        if (restored <= 0) return { code: "NO_EFFECT" };
+        updatedVitals = { mp: mp + restored };
+      } else {
+        return { code: "ITEM_NOT_USABLE" };
+      }
+      const consumed = consumeInventoryItem(player.inventory, payload.itemId);
+      if (!consumed.ok) return { code: consumed.code };
+      const updated = {
+        ...player,
+        ...updatedVitals,
+        inventory: consumed.inventory,
+        lastItemUsedAt: Date.now()
+      };
+      await txn.put(key, updated);
+      return { code: "OK", player: updated, restored };
+    });
+    if (result.code !== "OK") {
+      ws.send(JSON.stringify({ type: "error", code: result.code }));
+      return;
+    }
+    ws.send(JSON.stringify({
+      type: "item_used",
+      itemId: payload.itemId,
+      restored: result.restored,
+      player: publicPlayer(result.player),
+      inventory: publicInventory(result.player.inventory)
+    }));
+    await this.broadcastPlayerUpdate(result.player);
   }
 
   async handleEquipItem(ws, attachment, payload) {
