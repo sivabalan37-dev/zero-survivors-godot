@@ -3,6 +3,7 @@ extends Node
 signal session_created(session_token: String, expires_at: int)
 signal username_claimed(username: String)
 signal matchmaking_ticket_updated(ticket: Dictionary)
+signal match_instance_connecting
 signal match_instance_connected(details: Dictionary)
 signal match_instance_state_updated(state: Dictionary)
 signal match_instance_disconnected(code: int, reason: String)
@@ -94,6 +95,9 @@ func request_match_connection(match_id: String, mode: String, region: String = "
 func is_match_connected() -> bool:
     return is_instance_valid(match_socket) and match_socket.get_ready_state() == WebSocketPeer.STATE_OPEN
 
+func is_match_connecting() -> bool:
+    return is_instance_valid(match_socket) and match_socket.get_ready_state() == WebSocketPeer.STATE_CONNECTING
+
 func send_movement_input(move: Vector2, yaw: float = 0.0) -> bool:
     if not is_match_connected():
         return false
@@ -127,6 +131,7 @@ func _open_match_socket(connect_url: String) -> void:
         return
     socket_connect_started_at = Time.get_ticks_msec()
     socket_was_open = false
+    match_instance_connecting.emit()
 
 func _process(_delta: float) -> void:
     if not is_instance_valid(match_socket):
