@@ -90,7 +90,10 @@ func _send_json(url: String, payload: Dictionary, method: int = HTTPClient.METHO
     headers.append_array(extra_headers)
     var error := http.request(url, headers, method, JSON.stringify(payload))
     if error != OK:
-        auth_failed.emit("Could not start the network request. Check your connection.")
+        if pending_action == "profile":
+            profile_failed.emit("Could not start the network request. Check your connection.")
+        else:
+            auth_failed.emit("Could not start the network request. Check your connection.")
         pending_action = ""
 
 func _on_request_completed(_result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
