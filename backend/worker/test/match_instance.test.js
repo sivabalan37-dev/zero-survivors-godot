@@ -5,6 +5,7 @@ import { isWorldPositionBlocked, isWorldPositionSafe, isSafeTeamSpawnCenter } fr
 import { activateCharacterSkill, absorbShieldDamage } from "../src/character_skills.js";
 import { consumeInventoryItem, publicInventory, splitInventoryForLoot, transferInventoryContents } from "../src/game_items.js";
 import { ARC_TOOL, WEAPONS, findArcToolTarget, normalizeCombatMessage } from "../src/combat_rules.js";
+import { createEnergyWall } from "../src/energy_wall_rules.js";
 
 class MemoryStorage {
   constructor() {
@@ -2194,4 +2195,14 @@ test("Energy Wall deployment rejects players without the equipped gadget", async
   assert.equal(packets.at(-1).code, "ENERGY_WALL_NOT_EQUIPPED");
   assert.equal((await storage.get("player:" + playerId)).inventory.items.barrier_pod, 1);
   assert.equal((await instance.getEnergyWallSnapshot()).length, 0);
+});
+
+test("authoritative player movement stops at an active Energy Wall", () => {
+  const now = 5000;
+  const wall = createEnergyWall({ wallId: "move-wall", ownerId: "builder", x: 60, z: 18, facing: 0, now });
+  const start = { x: 60, y: 1.2, z: 19 };
+  const next = stepPlayerPosition(start, { moveX: 0, moveZ: -1 }, 0.1, 1, [wall], now + 1);
+  assert.equal(next.z, 19);
+  const expired = stepPlayerPosition(start, { moveX: 0, moveZ: -1 }, 0.1, 1, [wall], wall.expiresAt);
+  assert.ok(expired.z < 19);
 });
