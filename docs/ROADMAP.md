@@ -26,7 +26,8 @@
 - [x] Storm boundary ring, outside-zone HUD warning and Veyra tactical minimap (source; Android device validation pending)
 - [x] Server-team-filtered squad teammate markers and TEAM +N count on minimap (source; Godot/Android validation pending)
 - [x] Tap-to-ping minimap markers delivered only to living squad teammates with server bounds and cooldown (source; validation pending)
-- [ ] Moving safe-zone center, warning audio and ping categories/compass indicator
+- [x] Typed squad pings (location/danger/loot), server allowlist validation, category-specific minimap symbols and short-lived direction/distance compass (source; Godot/device validation pending)
+- [ ] Moving safe-zone center and warning audio
 - [x] Godot winner announcement and scrollable match leaderboard UI (source; Godot validation pending)
 - [x] Shield-break flash, non-graphic elimination animation and survivor spectator camera source (Godot CI/device validation pending)
 - [x] 200 MP reserve, trusted server-side MP awards and gradual MP-to-HP conversion (source/backend tests only)
