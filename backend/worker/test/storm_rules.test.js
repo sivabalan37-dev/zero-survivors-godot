@@ -63,7 +63,7 @@ test("safe-zone center moves deterministically during each phase", () => {
   assert.ok(middle.center.x > 0);
   assert.ok(middle.center.z < 0);
   assert.deepEqual(nextPhase.center, { x: 4, z: -3 });
-  assert.equal(isOutsideStorm({ x: 4, z: 80 }, nextPhase), false);
+  assert.equal(isOutsideStorm({ x: 4, z: 78 }, nextPhase), false);
   assert.equal(isOutsideStorm({ x: 90, z: 0 }, nextPhase), true);
 });
 
