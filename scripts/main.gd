@@ -50,6 +50,8 @@ var hero_portrait: ZeroSurvivorsHeroPortrait
 var online_loot_nodes: Dictionary = {}
 var server_inventory: Dictionary = {}
 var equip_gadget_button: Button
+var use_field_kit_button: Button
+var use_energy_cell_button: Button
 
 func _ready() -> void:
     _build_world()
@@ -181,6 +183,7 @@ func _build_backend_client() -> void:
     backend_client.loot_state_updated.connect(_on_loot_state_updated)
     backend_client.inventory_updated.connect(_on_server_inventory_updated)
     backend_client.loot_claim_updated.connect(_on_loot_claim_updated)
+    backend_client.item_use_updated.connect(_on_item_use_updated)
 
 func _on_match_instance_connected(details: Dictionary) -> void:
     var local_info: Dictionary = details.get("player", {}) if details.get("player", {}) is Dictionary else {}
@@ -383,6 +386,18 @@ func _build_inventory_ui() -> void:
     equip_gadget_button.pressed.connect(_equip_server_gadget)
     box.add_child(equip_gadget_button)
 
+    use_field_kit_button = Button.new()
+    use_field_kit_button.text = "USE FIELD KIT"
+    use_field_kit_button.disabled = true
+    use_field_kit_button.pressed.connect(func(): _use_server_item("field_kit"))
+    box.add_child(use_field_kit_button)
+
+    use_energy_cell_button = Button.new()
+    use_energy_cell_button.text = "USE ENERGY CELL"
+    use_energy_cell_button.disabled = true
+    use_energy_cell_button.pressed.connect(func(): _use_server_item("energy_cell"))
+    box.add_child(use_energy_cell_button)
+
     var toggle := Button.new()
     toggle.text = "BAG"
     toggle.anchor_left = 1.0
@@ -442,6 +457,11 @@ func _refresh_server_inventory_display() -> void:
         equip_gadget_button.disabled = not (is_instance_valid(player) and player.network_mode_enabled
             and int(items.get("barrier_pod", 0)) > 0
             and str(equipped.get("gadget", "")) != "barrier_pod")
+    var online := is_instance_valid(player) and player.network_mode_enabled
+    if is_instance_valid(use_field_kit_button):
+        use_field_kit_button.disabled = not online or int(items.get("field_kit", 0)) <= 0
+    if is_instance_valid(use_energy_cell_button):
+        use_energy_cell_button.disabled = not online or int(items.get("energy_cell", 0)) <= 0
 
 func _server_item_name(item_id: String) -> String:
     match item_id:
@@ -452,6 +472,18 @@ func _server_item_name(item_id: String) -> String:
         "energy_cell": return "Energy Cell"
         "none", "": return "NONE"
         _: return item_id.replace("_", " ").capitalize()
+
+func _use_server_item(item_id: String) -> void:
+    if is_instance_valid(backend_client) and backend_client.use_online_item(item_id):
+        pickup_notice.text = "USING %s…" % _server_item_name(item_id).to_upper()
+        notice_time = 2.5
+
+func _on_item_use_updated(details: Dictionary) -> void:
+    pickup_notice.text = "%s RESTORED %.0f" % [
+        _server_item_name(str(details.get("itemId", ""))).to_upper(),
+        float(details.get("restored", 0))
+    ]
+    notice_time = 3.0
 
 func _equip_server_gadget() -> void:
     if is_instance_valid(backend_client) and backend_client.equip_online_item("barrier_pod"):
