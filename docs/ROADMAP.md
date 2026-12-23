@@ -47,7 +47,7 @@
 - [x] Three original server-defined weapon classes with distinct game-balance profiles
 - [x] Server-owned weapon switching, magazine state and reserve-ammo reload transfer
 - [x] Weapon and ammunition loot pickups plus mobile inventory switching controls (source only)
-- [ ] Physical projectile replication, weapon-specific animations, recoil/spread and full combat balancing
+- [x] Weapon-specific attack poses and recoil, local pulse tracer, server-confirmed hit feedback and procedural placeholder sounds (source; Godot CI pending)\n- [ ] Remote synchronized shot/impact events, physical projectile replication, camera recoil/spread and full combat balancing
 - [ ] Armor durability/degradation, player-initiated item dropping and loot respawn/expiry rules
 - [ ] Inventory drag-and-drop, more equipment slots and full item-use UI
 - [ ] Match state machine and bot navigation
