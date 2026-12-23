@@ -613,7 +613,7 @@ export class MatchInstance {
       }
       await txn.put("loot:seeded", { createdAt, count: LOOT_SEEDS.length });
     });
-    const stored = await this.storage.list({ prefix: "loot:drop:", limit: MAX_LOOT_DROPS });
+    const stored = await this.storage.list({ prefix: "loot:drop:", limit: MAX_LOOT_DROPS + AIRDROP_SCHEDULE.length });
     return [...stored.values()]
       .filter((drop) => drop && drop.claimed !== true)
       .map((drop) => ({
