@@ -2,7 +2,7 @@ import { WORLD_LIMIT, PLAYER_COLLISION_RADIUS, isWorldPositionBlocked, isWorldPo
 import { CHARACTER_SKILLS, activateCharacterSkill, absorbShieldDamage } from "./character_skills.js";
 import { addInventoryItem, consumeInventoryItem, createPlayerInventory, equipInventoryItem, getPublicEquipment, publicInventory, splitInventoryForLoot, transferInventoryContents } from "./game_items.js";
 import { ARC_TOOL, WEAPONS, normalizeCombatMessage, findArcToolTarget } from "./combat_rules.js";
-import { STORM_DAMAGE_PER_TICK, STORM_MATCH_DURATION_MS, STORM_TICK_MS, getStormState, isOutsideStorm } from "./storm_rules.js";
+import { STORM_DAMAGE_PER_TICK, STORM_TICK_MS, getStormState, isOutsideStorm } from "./storm_rules.js";
 
 const MAX_PLAYERS = 50;
 const GRANT_TTL_MAX_MS = 2 * 60 * 1000;
@@ -1308,7 +1308,10 @@ export class MatchInstance {
           "storm"
         );
       }
-      await this.storage.put("meta", { ...meta, stormLastTickAt: now });
+      const freshMeta = await this.storage.get("meta");
+      if (freshMeta && !freshMeta.matchResults) {
+        await this.storage.put("meta", { ...freshMeta, stormLastTickAt: now });
+      }
     }
 
     await this.broadcastCombatEvent({
