@@ -15,6 +15,12 @@ var body_shape: CollisionShape3D
 var body_visual: Node3D
 var wheel_rigs: Array[Dictionary] = []
 var engine_audio: AudioStreamPlayer3D
+var horn_audio: AudioStreamPlayer3D
+var left_headlight: SpotLight3D
+var right_headlight: SpotLight3D
+var brake_light_material: StandardMaterial3D
+var reverse_light_material: StandardMaterial3D
+var previous_speed := 0.0
 var visual_clock := 0.0
 var suspension_phase := 0.0
 var body_base_y := 0.0
@@ -49,6 +55,17 @@ func update_from_server(details: Dictionary) -> void:
     vehicle_health = float(details.get("health", 300.0))
     vehicle_max_health = maxf(1.0, float(details.get("maxHealth", 300.0)))
     vehicle_destroyed = bool(details.get("destroyed", vehicle_health <= 0.0))
+    var headlights_on := bool(details.get("headlights", false))
+    if is_instance_valid(left_headlight):
+        left_headlight.visible = headlights_on and not vehicle_destroyed
+    if is_instance_valid(right_headlight):
+        right_headlight.visible = headlights_on and not vehicle_destroyed
+    var braking := bool(details.get("brakeLights", false))
+    if is_instance_valid(brake_light_material):
+        brake_light_material.emission = Color("#ff2418") * (2.8 if braking else 0.12)
+    var reversing := bool(details.get("reverseLights", false))
+    if is_instance_valid(reverse_light_material):
+        reverse_light_material.emission = Color("#e8f3ff") * (1.8 if reversing else 0.08)
     if is_instance_valid(seat_label):
         var driver := "DRIVER" if not str(details.get("driverRef", "")).is_empty() else "DRIVER OPEN"
         var passenger := "PASSENGER" if not str(details.get("passengerRef", "")).is_empty() else "SEAT OPEN"
@@ -93,6 +110,8 @@ func _build_vehicle() -> void:
     var trim := _material(Color("#28343a"), 0.0)
     var glass := _material(Color("#66c7d8"), 0.16)
     var light := _material(Color("#f6d48a"), 0.34)
+    brake_light_material = _material(Color("#ff2418"), 0.12)
+    reverse_light_material = _material(Color("#e8f3ff"), 0.08)
 
     var chassis := StaticBody3D.new()
     chassis.name = "VehicleCollision"
@@ -116,6 +135,12 @@ func _build_vehicle() -> void:
     _add_box("FrontGrille", Vector3(1.0, 0.38, 0.08), Vector3(0, 0.82, -1.94), trim)
     _add_box("LeftHeadlight", Vector3(0.38, 0.24, 0.10), Vector3(-0.88, 1.04, -1.94), light)
     _add_box("RightHeadlight", Vector3(0.38, 0.24, 0.10), Vector3(0.88, 1.04, -1.94), light)
+    _add_box("LeftBrakeLight", Vector3(0.34, 0.22, 0.10), Vector3(-0.88, 0.98, 1.96), brake_light_material)
+    _add_box("RightBrakeLight", Vector3(0.34, 0.22, 0.10), Vector3(0.88, 0.98, 1.96), brake_light_material)
+    _add_box("LeftReverseLight", Vector3(0.20, 0.16, 0.10), Vector3(-0.48, 0.98, 1.97), reverse_light_material)
+    _add_box("RightReverseLight", Vector3(0.20, 0.16, 0.10), Vector3(0.48, 0.98, 1.97), reverse_light_material)
+    left_headlight = _make_headlight("LeftHeadlightBeam", Vector3(-0.88, 1.05, -1.98))
+    right_headlight = _make_headlight("RightHeadlightBeam", Vector3(0.88, 1.05, -1.98))
 
     if rover:
         _add_box("Cabin", Vector3(2.0, 1.0, 1.85), Vector3(0, 1.48, 0.05), primary)
@@ -189,6 +214,49 @@ func _build_vehicle() -> void:
     engine_audio.unit_size = 10.0
     engine_audio.stream = _make_engine_loop()
     add_child(engine_audio)
+    horn_audio = AudioStreamPlayer3D.new()
+    horn_audio.name = "VehicleHornAudio"
+    horn_audio.volume_db = -5.0
+    horn_audio.max_distance = 55.0
+    horn_audio.stream = _make_horn_tone()
+    add_child(horn_audio)
+
+func _make_headlight(node_name: String, at: Vector3) -> SpotLight3D:
+    var lamp := SpotLight3D.new()
+    lamp.name = node_name
+    lamp.position = at
+    lamp.rotation.x = deg_to_rad(-7.0)
+    lamp.light_energy = 2.0
+    lamp.spot_range = 22.0
+    lamp.spot_angle = 34.0
+    lamp.shadow_enabled = false
+    lamp.visible = false
+    add_child(lamp)
+    return lamp
+
+func play_horn() -> void:
+    if is_instance_valid(horn_audio):
+        horn_audio.play()
+
+func _make_horn_tone() -> AudioStreamWAV:
+    var sample_rate := 22050
+    var duration := 0.48
+    var count := int(sample_rate * duration)
+    var bytes := PackedByteArray()
+    bytes.resize(count * 2)
+    for i in range(count):
+        var t := float(i) / float(sample_rate)
+        var envelope := minf(1.0, t * 18.0) * (1.0 - t / duration)
+        var wave := sin(TAU * 440.0 * t) * 0.58 + sin(TAU * 554.0 * t) * 0.42
+        var sample := int(clampf(wave * envelope * 12000.0, -32768.0, 32767.0))
+        bytes[i * 2] = sample & 0xff
+        bytes[i * 2 + 1] = (sample >> 8) & 0xff
+    var stream := AudioStreamWAV.new()
+    stream.format = AudioStreamWAV.FORMAT_16_BITS
+    stream.mix_rate = sample_rate
+    stream.stereo = false
+    stream.data = bytes
+    return stream
 
 func _add_box(node_name: String, dimensions: Vector3, at: Vector3, material: Material) -> void:
     var part := MeshInstance3D.new()
