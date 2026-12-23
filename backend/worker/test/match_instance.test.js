@@ -1000,13 +1000,38 @@ test("loot snapshot seeds safe, spaced drops and preserves claimed state", async
   assert.ok(await storage.get("loot:seeded"));
 });
 
-test("scheduled airdrops spawn at server match times with safe fixed landing points", async () => {
+test("aircraft and parachute phases are driven by the authoritative match clock", () => {
+  const { instance } = makeInstance();
+  const startedAt = 1_000_000;
+  assert.equal(instance.getAirdropStates({ startedAt }, startedAt + 119_999).length, 0);
+  const inbound = instance.getAirdropStates({ startedAt }, startedAt + 120_000);
+  assert.equal(inbound.length, 1);
+  assert.equal(inbound[0].aircraftActive, true);
+  assert.equal(inbound[0].parachuteActive, false);
+  assert.equal(inbound[0].aircraftPosition.y, 32);
+  const release = instance.getAirdropStates({ startedAt }, startedAt + 126_000);
+  assert.equal(release[0].aircraftActive, true);
+  assert.equal(release[0].parachuteActive, true);
+  assert.equal(release[0].parachutePosition.y, 32);
+  assert.equal(release[0].landingPosition.x, release[0].parachutePosition.x);
+  const descending = instance.getAirdropStates({ startedAt }, startedAt + 130_000);
+  assert.ok(descending[0].parachutePosition.y < 32);
+  assert.ok(descending[0].parachutePosition.y > 1.15);
+  assert.equal(descending[0].aircraftActive, true);
+  const final = instance.getAirdropStates({ startedAt }, startedAt + 133_000);
+  assert.equal(final[0].aircraftActive, false);
+  assert.equal(final[0].parachuteActive, true);
+  assert.equal(instance.getAirdropStates({ startedAt }, startedAt + 138_000).length, 0);
+});
+
+test("scheduled airdrops become claimable only after parachutes reach safe landing points", async () => {
   const { instance, storage } = makeInstance();
   const startedAt = 1_000_000;
   await instance.getLootSnapshot();
-  const before = await instance.spawnScheduledAirdrops({ startedAt }, startedAt + 119_999);
+  const before = await instance.spawnScheduledAirdrops({ startedAt }, startedAt + 137_999);
   assert.equal(before, false);
-  const first = await instance.spawnScheduledAirdrops({ startedAt }, startedAt + 120_000);
+  assert.equal((await instance.getLootSnapshot()).some((drop) => drop.dropId === "loot_90"), false);
+  const first = await instance.spawnScheduledAirdrops({ startedAt }, startedAt + 138_000);
   assert.equal(first, true);
   const drops = await instance.getLootSnapshot();
   const airdrop = drops.find((drop) => drop.dropId === "loot_90");
@@ -1015,7 +1040,7 @@ test("scheduled airdrops spawn at server match times with safe fixed landing poi
   assert.equal(airdrop.itemId, "nova_repeater");
   assert.equal(drops.some((drop) => drop.dropId === "loot_04"), false, "the landing point should not contain overlapping ground loot");
   assert.equal(isWorldPositionSafe(airdrop.position.x, airdrop.position.z, 1.0), true);
-  assert.equal(await instance.spawnScheduledAirdrops({ startedAt }, startedAt + 120_500), false);
+  assert.equal(await instance.spawnScheduledAirdrops({ startedAt }, startedAt + 138_500), false);
   assert.ok(await instance.spawnScheduledAirdrops({ startedAt }, startedAt + 8 * 60_000));
   const allAirdrops = (await instance.getLootSnapshot()).filter((drop) => drop.airdrop);
   assert.equal(allAirdrops.length, 3);
