@@ -164,56 +164,98 @@ test("validates movement input and ignores client-supplied position values", () 
   assert.equal(normalizeMovementInput({ type: "teleport", seq: 3, moveX: 0, moveZ: 0 }), null);
 });
 
-test("applies server-calculated movement and ignores client-supplied coordinates", async () => {
+test("advances previous movement using server time and ignores client-supplied coordinates", async () => {
   const { instance, storage, state } = makeInstance();
-  const now = Date.now();
-  storage.data.set("meta", { matchId: "zs_0123456789abcdefabcd" });
-  storage.data.set("player:firebase-user-001", {
-    playerId: "firebase-user-001",
-    playerRef: "P-ABCDEFGH",
-    connectionId: "connection-current",
-    position: { x: 1, y: 1.2, z: 2 },
-    rotationY: 0,
-    connected: true,
-    teamIndex: 1,
-    teamPosition: 1
-  });
-  const attachment = {
-    playerId: "firebase-user-001",
-    connectionId: "connection-current",
-    lastInputSeq: 0,
-    lastMessageAt: 0,
-    lastInputAt: 0,
-    lastSimulatedAt: now - 200,
-    input: { moveX: 0, moveZ: 0, yaw: 0 }
-  };
-  let savedAttachment = null;
-  const socket = {
-    deserializeAttachment: () => attachment,
-    serializeAttachment: (value) => { savedAttachment = structuredClone(value); },
-    send: () => {}
-  };
-  state.sockets.push(socket);
+  const originalNow = Date.now;
+  let fakeNow = 1_000;
+  Date.now = () => fakeNow;
+  try {
+    storage.data.set("meta", { matchId: "zs_0123456789abcdefabcd" });
+    storage.data.set("player:firebase-user-001", {
+      playerId: "firebase-user-001",
+      playerRef: "P-ABCDEFGH",
+      connectionId: "connection-current",
+      position: { x: 1, y: 1.2, z: 2 },
+      rotationY: 0,
+      connected: true,
+      teamIndex: 1,
+      teamPosition: 1
+    });
+    const attachment = {
+      playerId: "firebase-user-001",
+      connectionId: "connection-current",
+      lastInputSeq: 0,
+      lastMessageAt: 0,
+      lastInputAt: 980,
+      lastSimulatedAt: 950,
+      input: { moveX: 1, moveZ: 0, yaw: 0.5 }
+    };
+    let savedAttachment = null;
+    const socket = {
+      deserializeAttachment: () => attachment,
+      serializeAttachment: (value) => { savedAttachment = structuredClone(value); },
+      send: () => {}
+    };
+    state.sockets.push(socket);
 
-  await instance.webSocketMessage(socket, JSON.stringify({
-    type: "input",
-    seq: 1,
-    moveX: 1,
-    moveZ: 0,
-    yaw: 0.5,
-    position: { x: 999999, y: 999999, z: 999999 }
-  }));
+    await instance.webSocketMessage(socket, JSON.stringify({
+      type: "input",
+      seq: 1,
+      moveX: 0,
+      moveZ: 0,
+      yaw: 0.5,
+      position: { x: 999999, y: 999999, z: 999999 }
+    }));
 
-  const beforeTick = await storage.get("player:firebase-user-001");
-  assert.equal(beforeTick.position.x, 1);
-  assert.equal(savedAttachment.lastInputSeq, 1);
-  await instance.alarm();
+    const player = await storage.get("player:firebase-user-001");
+    assert.ok(Math.abs(player.position.x - 1.275) < 1e-9);
+    assert.equal(player.position.y, 1.2);
+    assert.equal(player.position.z, 2);
+    assert.equal(player.rotationY, 0.5);
+    assert.equal(savedAttachment.lastInputSeq, 1);
+    assert.deepEqual(savedAttachment.input, { moveX: 0, moveZ: 0, yaw: 0.5 });
+  } finally {
+    Date.now = originalNow;
+  }
+});
 
-  const player = await storage.get("player:firebase-user-001");
-  assert.ok(Math.abs(player.position.x - 1.275) < 1e-9);
-  assert.equal(player.position.y, 1.2);
-  assert.equal(player.position.z, 2);
-  assert.equal(player.rotationY, 0.5);
+test("does not apply movement input after it becomes stale", async () => {
+  const { instance, storage, state } = makeInstance();
+  const originalNow = Date.now;
+  Date.now = () => 2_000;
+  try {
+    storage.data.set("meta", { matchId: "zs_0123456789abcdefabcd" });
+    storage.data.set("player:firebase-user-001", {
+      playerId: "firebase-user-001",
+      playerRef: "P-ABCDEFGH",
+      connectionId: "connection-current",
+      position: { x: 1, y: 1.2, z: 2 },
+      rotationY: 0,
+      connected: true
+    });
+    const attachment = {
+      playerId: "firebase-user-001",
+      connectionId: "connection-current",
+      lastInputSeq: 0,
+      lastMessageAt: 0,
+      lastInputAt: 1_700,
+      lastSimulatedAt: 1_950,
+      input: { moveX: 1, moveZ: 0, yaw: 0 }
+    };
+    const socket = {
+      deserializeAttachment: () => attachment,
+      serializeAttachment: () => {},
+      send: () => {}
+    };
+    state.sockets.push(socket);
+    await instance.webSocketMessage(socket, JSON.stringify({
+      type: "input", seq: 1, moveX: 0, moveZ: 0, yaw: 0
+    }));
+    const player = await storage.get("player:firebase-user-001");
+    assert.deepEqual(player.position, { x: 1, y: 1.2, z: 2 });
+  } finally {
+    Date.now = originalNow;
+  }
 });
 
 test("stale socket close cannot mark a newer reconnect as offline", async () => {
