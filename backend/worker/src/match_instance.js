@@ -204,8 +204,10 @@ export class MatchInstance {
       await txn.delete(grantKey);
 
       const initialPosition = existing?.position || entry.spawn.position;
+      const connectionId = crypto.randomUUID();
       const player = {
         playerId: entry.playerId,
+        connectionId,
         playerRef: entry.playerRef,
         ticketId: entry.ticketId,
         teamId: entry.team.teamId,
@@ -232,6 +234,7 @@ export class MatchInstance {
       playerId: reservation.player.playerId,
       playerRef: reservation.player.playerRef,
       ticketId: reservation.player.ticketId,
+      connectionId: reservation.player.connectionId,
       lastInputSeq: 0,
       lastMessageAt: 0
     });
@@ -286,7 +289,7 @@ export class MatchInstance {
 
     const playerKey = "player:" + attachment.playerId;
     const player = await this.storage.get(playerKey);
-    if (!player || !player.connected) return;
+    if (!player || !player.connected || player.connectionId !== attachment.connectionId) return;
     const elapsed = attachment.lastMessageAt > 0
       ? Math.min(0.1, Math.max(0, (now - attachment.lastMessageAt) / 1000))
       : 0;
@@ -322,7 +325,7 @@ export class MatchInstance {
     if (!attachment?.playerId) return;
     const key = "player:" + attachment.playerId;
     const player = await this.storage.get(key);
-    if (!player) return;
+    if (!player || player.connectionId !== attachment.connectionId) return;
     await this.storage.put(key, { ...player, connected: false, lastSeenAt: Date.now() });
     const meta = await this.storage.get("meta");
     await this.broadcastSnapshot(meta?.matchId || "");
