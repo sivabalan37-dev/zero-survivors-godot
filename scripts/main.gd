@@ -15,6 +15,8 @@ var status_label: Label
 var timer_label: Label
 var jump_button: Button
 var storm_label: Label
+var health_bar: ProgressBar
+var health_text: Label
 var elapsed := 0.0
 var match_length := 600.0
 var storm_radius := 95.0
@@ -30,6 +32,7 @@ var account_panel
 var backend_client: Node
 var matchmaking_panel
 var remote_players: Dictionary = {}
+var elimination_crates: Dictionary = {}
 var local_player_ref := ""
 
 func _ready() -> void:
@@ -183,8 +186,20 @@ func _apply_remote_player_entry(entry: Dictionary) -> void:
         float(position_data.get("z", 0.0))
     )
     var server_yaw := float(entry.get("rotationY", 0.0))
+    var current_health := int(entry.get("health", 100))
+    var max_health := maxi(1, int(entry.get("maxHealth", 100)))
+    var eliminated := bool(entry.get("eliminated", false))
+    var crate_data: Dictionary = entry.get("lootCrate", {}) if entry.get("lootCrate", {}) is Dictionary else {}
+
     if player_ref == local_player_ref:
         player.apply_authoritative_transform(target, server_yaw)
+        player.apply_authoritative_status(current_health, max_health, eliminated)
+        health_bar.max_value = max_health
+        health_bar.value = current_health
+        health_text.text = "HEALTH  %d / %d" % [current_health, max_health]
+        if eliminated:
+            status_label.text = "ELIMINATED • SPECTATING"
+            _ensure_elimination_crate(player_ref, target, crate_data)
         return
 
     var remote: Node3D = remote_players.get(player_ref)
@@ -193,7 +208,33 @@ func _apply_remote_player_entry(entry: Dictionary) -> void:
         remote_players[player_ref] = remote
     remote.set_meta("target_position", target)
     remote.rotation.y = server_yaw
-    remote.visible = bool(entry.get("connected", false))
+    remote.visible = bool(entry.get("connected", false)) and not eliminated
+    if eliminated:
+        _ensure_elimination_crate(player_ref, target, crate_data)
+
+func _ensure_elimination_crate(player_ref: String, at: Vector3, crate_data: Dictionary = {}) -> void:
+    var crate: Node3D = elimination_crates.get(player_ref)
+    if not is_instance_valid(crate):
+        crate = Node3D.new()
+        crate.name = "EliminationCrate_" + player_ref
+        var mesh := MeshInstance3D.new()
+        var box := BoxMesh.new()
+        box.size = Vector3(0.9, 0.6, 0.7)
+        mesh.mesh = box
+        mesh.position.y = 0.3
+        var material := StandardMaterial3D.new()
+        material.albedo_color = Color(0.72, 0.48, 0.16)
+        material.roughness = 0.9
+        mesh.material_override = material
+        crate.add_child(mesh)
+        add_child(crate)
+        elimination_crates[player_ref] = crate
+    var crate_position: Dictionary = crate_data.get("position", {}) if crate_data.get("position", {}) is Dictionary else {}
+    crate.position = Vector3(
+        float(crate_position.get("x", at.x)),
+        float(crate_position.get("y", at.y)),
+        float(crate_position.get("z", at.z))
+    )
 
 func _create_remote_player(player_ref: String, team_index: int, at: Vector3) -> Node3D:
     var remote := Node3D.new()
@@ -354,6 +395,20 @@ func _build_hud() -> void:
     storm_label.text = "NULL STORM  •  STABLE"
     storm_label.add_theme_font_size_override("font_size", 14)
     column.add_child(storm_label)
+
+    health_text = Label.new()
+    health_text.text = "HEALTH  100 / 100"
+    health_text.add_theme_font_size_override("font_size", 13)
+    column.add_child(health_text)
+
+    health_bar = ProgressBar.new()
+    health_bar.min_value = 0
+    health_bar.max_value = 100
+    health_bar.value = 100
+    health_bar.show_percentage = false
+    health_bar.custom_minimum_size = Vector2(250, 12)
+    column.add_child(health_bar)
+    panel.offset_bottom = 132
 
     var hint := Label.new()
     hint.text = "RIGHT SIDE: DRAG TO LOOK"
