@@ -473,6 +473,10 @@ export class MatchInstance {
       ws.send(JSON.stringify({ type: "pong", serverTime: Date.now() }));
       return;
     }
+    if (payload?.type === "squad_ping") {
+      await this.handleSquadPing(ws, attachment, payload);
+      return;
+    }
 
     const combatMessage = normalizeCombatMessage(payload);
     if (combatMessage) {
@@ -1001,6 +1005,56 @@ export class MatchInstance {
       player: publicPlayer(result.player)
     }));
     await this.broadcastPlayerUpdate(result.player);
+  }
+
+  async handleSquadPing(ws, attachment, payload) {
+    const now = Date.now();
+    const x = payload.x;
+    const z = payload.z;
+    if (!Number.isFinite(x) || !Number.isFinite(z) || Math.abs(x) > 110 || Math.abs(z) > 110) {
+      ws.send(JSON.stringify({ type: "error", code: "INVALID_PING_POSITION" }));
+      return;
+    }
+    const result = await this.storage.transaction(async (txn) => {
+      const key = "player:" + attachment.playerId;
+      const player = await txn.get(key);
+      if (!player || !player.connected || player.connectionId !== attachment.connectionId) return { code: "PLAYER_NOT_ACTIVE" };
+      if (player.eliminated === true) return { code: "PLAYER_ELIMINATED" };
+      if (!Number.isSafeInteger(player.teamIndex) || player.teamIndex < 1 || !validText(player.teamId, 8, 128)) return { code: "NO_SQUAD" };
+      if (Number.isFinite(player.lastSquadPingAt) && now - player.lastSquadPingAt < 2500) {
+        return { code: "PING_RATE_LIMITED", retryAt: player.lastSquadPingAt + 2500 };
+      }
+      const updated = { ...player, lastSquadPingAt: now };
+      await txn.put(key, updated);
+      return {
+        code: "OK",
+        ping: {
+          pingId: "sp_" + attachment.playerId.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32) + "_" + now,
+          playerRef: player.playerRef,
+          teamId: player.teamId,
+          teamIndex: player.teamIndex,
+          x,
+          z,
+          createdAt: now,
+          expiresAt: now + 12000
+        }
+      };
+    });
+    if (result.code !== "OK") {
+      ws.send(JSON.stringify({ type: "error", code: result.code, retryAt: result.retryAt || null }));
+      return;
+    }
+    const packet = JSON.stringify({ type: "squad_ping", ping: result.ping, serverTime: now });
+    for (const socket of this.state.getWebSockets()) {
+      try {
+        const recipient = socket.deserializeAttachment();
+        if (!recipient?.playerId) continue;
+        const teammate = await this.storage.get("player:" + recipient.playerId);
+        if (teammate?.connected && teammate.eliminated !== true && teammate.teamId === result.ping.teamId) {
+          socket.send(packet);
+        }
+      } catch {}
+    }
   }
 
   async handleCharacterMessage(ws, attachment, payload) {
