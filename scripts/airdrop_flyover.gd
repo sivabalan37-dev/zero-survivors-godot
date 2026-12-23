@@ -115,14 +115,21 @@ func _build_aircraft() -> void:
         propeller.position = Vector3(side * 2.35, -0.35, -0.68)
         plane_root.add_child(propeller)
         _add_box(propeller, "PropellerBladeA", Vector3(0.12, 1.6, 0.10), Vector3.ZERO, glass_material)
-        _add_box(propeller, "PropellerBladeB", Vector3(0.12, 1.6, 0.10), Vector3.ZERO, glass_material)
+        var second_blade := MeshInstance3D.new()
+        second_blade.name = "PropellerBladeB"
+        var second_blade_mesh := BoxMesh.new()
+        second_blade_mesh.size = Vector3(0.12, 1.6, 0.10)
+        second_blade.mesh = second_blade_mesh
+        second_blade.rotation.z = PI * 0.5
+        second_blade.material_override = glass_material
+        propeller.add_child(second_blade)
         if side < 0.0:
             propeller_left = propeller
         else:
             propeller_right = propeller
-        _add_smoke_trail(Vector3(side * 2.35, -0.35, 0.72), body_material)
+        _add_smoke_trail(Vector3(side * 2.35, -0.35, 0.72))
 
-func _add_smoke_trail(at: Vector3, tint_material: Material) -> void:
+func _add_smoke_trail(at: Vector3) -> void:
     var smoke := GPUParticles3D.new()
     smoke.name = "EngineSmokeTrail"
     smoke.position = at
