@@ -593,7 +593,7 @@ export class MatchInstance {
   async getLootCrateSnapshot() {
     const stored = await this.storage.list({ prefix: "loot-crate:", limit: MAX_PLAYERS });
     return [...stored.values()]
-      .filter((crate) => crate && crate.itemCount > 0 && crate.contents && Object.keys(crate.contents).length > 0)
+      .filter((crate) => crate && Number.isSafeInteger(crate.itemCount) && crate.itemCount >= 0 && crate.contents && typeof crate.contents === "object")
       .map((crate) => ({
         crateId: crate.crateId,
         position: crate.position,
@@ -918,15 +918,15 @@ export class MatchInstance {
         const extracted = splitInventoryForLoot(player.inventory);
         remainingInventory = extracted.remainingInventory;
         const itemCount = Object.values(extracted.contents).reduce((sum, count) => sum + count, 0);
-        lootCrate = itemCount > 0 ? {
+        lootCrate = {
           crateId: "crate_" + eventId,
           ownerPlayerId: player.playerId,
           position: { ...player.position },
           contents: extracted.contents,
           itemCount,
           createdAt: now
-        } : null;
-        if (lootCrate) await txn.put("loot-crate:" + lootCrate.crateId, lootCrate);
+        };
+        await txn.put("loot-crate:" + lootCrate.crateId, lootCrate);
       }
       const updated = {
         ...player,
