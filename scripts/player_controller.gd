@@ -35,6 +35,7 @@ var passive_speed_multiplier := 1.0
 var passive_cooldown_multiplier := 1.0
 var passive_effect_multiplier := 1.0
 var body_collider: CollisionShape3D
+var player_body_material: StandardMaterial3D
 var has_server_position := false
 var server_target_position := Vector3.ZERO
 var server_target_yaw := 0.0
@@ -50,9 +51,9 @@ func _ready() -> void:
     capsule.height = 1.8
     body_mesh.mesh = capsule
     body_mesh.position.y = 0.9
-    var material := StandardMaterial3D.new()
-    material.albedo_color = Color(0.92, 0.72, 0.28)
-    body_mesh.material_override = material
+    player_body_material = StandardMaterial3D.new()
+    player_body_material.albedo_color = Color(0.92, 0.72, 0.28)
+    body_mesh.material_override = player_body_material
     add_child(body_mesh)
 
     body_collider = CollisionShape3D.new()
@@ -110,15 +111,20 @@ func _process(delta: float) -> void:
     if network_mode_enabled and has_server_position:
         global_position = global_position.lerp(server_target_position, 1.0 - exp(-18.0 * delta))
         rotation.y = server_target_yaw
+    if is_instance_valid(player_body_material):
+        player_body_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if skill_stealth_active else BaseMaterial3D.TRANSPARENCY_DISABLED
+        player_body_material.albedo_color = Color(0.92, 0.72, 0.28, 0.3) if skill_stealth_active else Color(0.92, 0.72, 0.28, 1.0)
     if is_instance_valid(camera_pivot):
         var target := global_position + Vector3.UP * 1.45
         camera_pivot.global_position = camera_pivot.global_position.lerp(target, 1.0 - exp(-camera_follow_speed * delta))
 
 func set_selected_character(character: Dictionary) -> void:
     selected_character = character.duplicate(true)
-    passive_speed_multiplier = float(selected_character.get("passive_value", 1.0)) if str(selected_character.get("skill_type", "")) in ["speed", "balanced"] else 1.0
-    passive_cooldown_multiplier = clampf(float(selected_character.get("passive_value", 1.0)), 0.75, 1.0) if str(selected_character.get("id", "")) == "aya_kestrel" else 1.0
-    passive_effect_multiplier = float(selected_character.get("passive_value", 1.0))
+    var passive_type := str(selected_character.get("passive_type", ""))
+    var passive_value := float(selected_character.get("passive_value", 1.0))
+    passive_speed_multiplier = passive_value if passive_type == "speed" else 1.0
+    passive_cooldown_multiplier = clampf(passive_value, 0.75, 1.0) if passive_type == "cooldown" else 1.0
+    passive_effect_multiplier = passive_value if passive_type in ["heal", "mp", "shield", "scan", "duration"] else 1.0
 
 func activate_character_skill() -> Dictionary:
     if selected_character.is_empty():
@@ -164,7 +170,7 @@ func activate_character_skill() -> Dictionary:
             for bot in get_tree().get_nodes_in_group("training_bot"):
                 if not is_instance_valid(bot):
                     continue
-                if global_position.distance_to(bot.global_position) <= value and bot.has_method("reveal_for_scan"):
+                if global_position.distance_to(bot.global_position) <= value * passive_effect_multiplier and bot.has_method("reveal_for_scan"):
                     bot.reveal_for_scan(duration)
                     revealed += 1
             message += " Revealed %d nearby training bots" % revealed
