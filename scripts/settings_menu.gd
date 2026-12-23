@@ -57,7 +57,7 @@ func _ready() -> void:
     _add_slider(content, "sniper_sensitivity", "Sniper Scope", 0.2, 3.0, 0.05)
     _add_slider(content, "free_look_sensitivity", "Free Look", 0.2, 3.0, 0.05)
     _section(content, "GRAPHICS")
-    _add_option(content, "graphics_preset", "Graphics Quality", ["Smooth", "Standard", "High", "Ultra"])
+    _add_option(content, "graphics_preset", "Graphics Quality", ["Smooth", "Middle", "Higher", "Extreme"])
     _add_option(content, "fps_limit", "Frame Rate", ["30 FPS", "45 FPS", "60 FPS", "90 FPS", "120 FPS", "144 FPS", "165 FPS", "180 FPS", "240 FPS", "Uncapped"])
     _add_check(content, "shadows", "Dynamic shadows (higher GPU load)")
     _add_option(content, "effects", "Effects Quality", ["Low", "Medium", "High"])
