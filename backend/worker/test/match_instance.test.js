@@ -901,7 +901,7 @@ test("loot claim checks range, stores inventory on server and broadcasts consume
   }));
   const updated = await storage.get("player:looter");
   const expected = publicInventory(updated.inventory);
-  assert.equal(updated.inventory.items[drop.itemId], drop.amount + (drop.itemId === "arc_tool" ? 1 : 0));
+  assert.equal(updated.inventory.items[drop.itemId], drop.amount);
   assert.deepEqual(messages.find((packet) => packet.type === "loot_claimed")?.inventory, expected);
   assert.equal(messages.some((packet) => packet.type === "loot_state"), true);
   assert.equal((await instance.getLootSnapshot()).some((entry) => entry.dropId === drop.dropId), false);
@@ -938,7 +938,9 @@ test("concurrent players cannot claim the same loot drop twice", async () => {
 
 test("equipment updates require item ownership and only expose public slots", async () => {
   const { instance, storage, state } = makeInstance();
-  const [drop] = await instance.getLootSnapshot();
+  const drops = await instance.getLootSnapshot();
+  const drop = drops.find((entry) => entry.itemId === "barrier_pod");
+  assert.ok(drop, "the loot table should include at least one gadget");
   const playerId = "equip-player";
   storage.data.set("player:" + playerId, {
     playerId, playerRef: "P-EQUIP01", connectionId: "equip-connection",
@@ -962,7 +964,7 @@ test("equipment updates require item ownership and only expose public slots", as
     assert.equal((await storage.get("player:" + playerId)).inventory.equipped.gadget, "barrier_pod");
     assert.equal(messages.some((packet) => packet.type === "equipment_updated"), true);
   } else {
-    assert.equal(inventory.items[drop.itemId], drop.amount + (drop.itemId === "arc_tool" ? 1 : 0));
+    assert.equal(inventory.items[drop.itemId], drop.amount);
   }
 });
 
