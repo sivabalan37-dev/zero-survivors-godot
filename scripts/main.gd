@@ -11,6 +11,7 @@ const BACKEND_SCRIPT := preload("res://scripts/backend_client.gd")
 const MATCHMAKING_PANEL_SCRIPT := preload("res://scripts/matchmaking_panel.gd")
 const CHARACTER_ROSTER_SCRIPT := preload("res://scripts/character_roster.gd")
 const HERO_PORTRAIT_SCRIPT := preload("res://scripts/hero_portrait.gd")
+const HERO_VISUAL_SCRIPT := preload("res://scripts/hero_visual.gd")
 
 var player: CharacterBody3D
 var status_label: Label
@@ -97,7 +98,13 @@ func _process(delta: float) -> void:
     for remote in remote_players.values():
         if is_instance_valid(remote):
             var target: Vector3 = remote.get_meta("target_position", remote.position)
+            var previous_position: Vector3 = remote.get_meta("previous_render_position", remote.position)
+            var render_speed := Vector2(remote.position.x - previous_position.x, remote.position.z - previous_position.z).length() / maxf(delta, 0.001)
             remote.position = remote.position.lerp(target, 1.0 - exp(-16.0 * delta))
+            remote.set_meta("previous_render_position", remote.position)
+            var visual: ZeroSurvivorsHeroVisual = remote.get_meta("hero_visual")
+            if is_instance_valid(visual):
+                visual.animate(delta, render_speed)
 
 func _build_match_rules() -> void:
     match_rules = MATCH_RULES_SCRIPT.new()
@@ -242,6 +249,12 @@ func _apply_remote_player_entry(entry: Dictionary) -> void:
         remote_players[player_ref] = remote
     remote.set_meta("target_position", target)
     remote.rotation.y = server_yaw
+    var character_id := str(entry.get("characterId", "kael_vanguard"))
+    if str(remote.get_meta("hero_id", "")) != character_id:
+        var remote_visual: ZeroSurvivorsHeroVisual = remote.get_meta("hero_visual")
+        if is_instance_valid(remote_visual):
+            remote_visual.build(character_id)
+        remote.set_meta("hero_id", character_id)
     var skill_active: Dictionary = entry.get("skillActive", {}) if entry.get("skillActive", {}) is Dictionary else {}
     var concealed := str(skill_active.get("type", "")) == "stealth" and int(skill_active.get("expiresAt", 0)) > int(Time.get_unix_time_from_system() * 1000.0)
     remote.visible = bool(entry.get("connected", false)) and not eliminated and not concealed
@@ -277,19 +290,14 @@ func _create_remote_player(player_ref: String, team_index: int, at: Vector3) -> 
     remote.name = "Remote_" + player_ref
     remote.position = at
     remote.set_meta("target_position", at)
+    remote.set_meta("previous_render_position", at)
+    remote.set_meta("hero_id", "kael_vanguard")
 
-    var body := MeshInstance3D.new()
-    var capsule := CapsuleMesh.new()
-    capsule.radius = 0.42
-    capsule.height = 1.8
-    body.mesh = capsule
-    body.position.y = 0.9
-
-    var material := StandardMaterial3D.new()
-    material.albedo_color = Color.from_hsv(float(posmod(team_index, 12)) / 12.0, 0.55, 0.95)
-    material.roughness = 0.8
-    body.material_override = material
-    remote.add_child(body)
+    var visual: ZeroSurvivorsHeroVisual = HERO_VISUAL_SCRIPT.new()
+    visual.name = "RemoteHeroVisual"
+    remote.add_child(visual)
+    visual.build("kael_vanguard")
+    remote.set_meta("hero_visual", visual)
     add_child(remote)
     return remote
 
