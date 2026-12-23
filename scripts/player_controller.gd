@@ -42,6 +42,9 @@ var has_server_position := false
 var server_target_position := Vector3.ZERO
 var server_target_yaw := 0.0
 var spectator_target: Node3D
+var vehicle_id := ""
+var vehicle_seat := ""
+var vehicle_mode_enabled := false
 
 func _ready() -> void:
     _ensure_actions()
@@ -265,7 +268,7 @@ func apply_authoritative_status(health: int, max_health: int, mp: float, max_mp:
         if not was_eliminated and is_instance_valid(hero_visual):
             hero_visual.play_elimination()
     elif is_instance_valid(hero_visual):
-        hero_visual.visible = true
+        hero_visual.visible = not vehicle_mode_enabled
 
 func set_spectator_target(target: Node3D) -> void:
     spectator_target = target
@@ -288,6 +291,14 @@ func _network_physics(delta: float) -> void:
     var input_dir := keyboard_dir
     if touch_move.length() > 0.08:
         input_dir = touch_move
+    if vehicle_mode_enabled:
+        network_send_elapsed += delta
+        if network_send_elapsed >= 0.05:
+            network_send_elapsed = 0.0
+            if vehicle_seat == "driver":
+                multiplayer_backend.send_vehicle_input(input_dir.x, -input_dir.y)
+        network_jump_pending = false
+        return
     var move_basis := Basis(Vector3.UP, yaw)
     var direction := (move_basis * Vector3(input_dir.x, 0, input_dir.y)).normalized()
     if Input.is_action_just_pressed("jump"):
@@ -297,6 +308,20 @@ func _network_physics(delta: float) -> void:
         network_send_elapsed = 0.0
         multiplayer_backend.send_movement_input(Vector2(direction.x, direction.z), yaw, network_jump_pending)
         network_jump_pending = false
+
+func set_vehicle_occupancy(next_vehicle_id: String, next_seat: String) -> void:
+    vehicle_id = next_vehicle_id
+    vehicle_seat = next_seat
+    vehicle_mode_enabled = not vehicle_id.is_empty()
+    network_jump_pending = false
+    touch_move = Vector2.ZERO
+    velocity = Vector3.ZERO
+    if is_instance_valid(hero_visual):
+        hero_visual.visible = not vehicle_mode_enabled and not network_eliminated
+    if is_instance_valid(body_collider):
+        body_collider.disabled = network_eliminated or vehicle_mode_enabled
+    if is_instance_valid(camera):
+        camera.position = Vector3(0, 3.2, 9.0) if vehicle_mode_enabled else Vector3(0, 2.2, camera_distance)
 
 func set_touch_move(value: Vector2) -> void:
     touch_move = value.limit_length(1.0)
