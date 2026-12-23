@@ -463,7 +463,7 @@ export class MatchInstance {
         crateId: "crate_" + eventId,
         position: { ...player.position },
         createdAt: now,
-        contentsStatus: "pending_authoritative_inventory"
+        contentsStatus: "visual_placeholder_inventory_not_connected"
       } : (player.lootCrate || null);
       const updated = {
         ...player,
