@@ -38,7 +38,7 @@ func _ready() -> void:
     player.inventory.inventory_changed.connect(_refresh_inventory)
     player.inventory.item_collected.connect(_show_pickup_notice)
     _refresh_inventory(player.inventory.get_snapshot())
-    _set_status("VEYRA ISLAND • PHASE 5")
+    _set_status("ZERO SURVIVORS • PHASE 6")
 
 func _process(delta: float) -> void:
     if is_instance_valid(match_rules):
