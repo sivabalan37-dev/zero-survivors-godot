@@ -500,7 +500,7 @@ func _on_loot_claim_updated(details: Dictionary) -> void:
             int(details.get("amount", 0))
         ]
     else:
-        var pickup: Node3D = online_loot_nodes.get(drop_id)
+        var pickup: ZeroSurvivorsOnlineLootPickup = online_loot_nodes.get(drop_id)
         if is_instance_valid(pickup):
             pickup.set_pending(false)
         pickup_notice.text = "LOOT NOT COLLECTED • %s" % str(details.get("code", "TRY_AGAIN"))
