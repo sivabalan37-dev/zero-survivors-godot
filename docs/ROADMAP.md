@@ -41,6 +41,10 @@
 - [x] Elimination extracts transferable inventory into a server-owned cache while preserving the cosmetic starter Arc Tool
 - [x] Survivors can atomically claim cache contents within proximity; partial stack transfers keep remaining items in the cache
 - [x] Godot renders and requests claims for server-owned elimination caches (headless validation pending)
+- [x] Server-authoritative Arc Tool pulse hit validation using server positions, facing and fixed game-only damage
+- [x] Server-owned Arc Tool magazine, fire-rate validation and timed reload request
+- [x] Godot mobile pulse/reload controls and combat result HUD feedback (source; Android testing pending)
+- [ ] Physical projectile replication, weapon variants, recoil/spread and full combat balancing
 - [ ] Armor durability/degradation, player-initiated item dropping and loot respawn/expiry rules
 - [ ] Inventory drag-and-drop, more equipment slots and full item-use UI
 - [ ] Match state machine and bot navigation
