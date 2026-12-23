@@ -34,8 +34,10 @@ ZERO SURVIVORS uses an original cast. The supplied anime names, character design
 - Mobility, jump, dash, healing, MP, shield and stealth effects are prototype effects.
 - Online character selection and skill activation now have server-side message validation and per-character cooldown timestamps. Clients cannot supply skill values, healing amounts, MP, shield points or cooldown durations.
 - Server-side heal, MP and shield skills update stored player state. Shield absorbs trusted server damage before HP.
-- Speed, jump, dash, stealth, scan and team-speed skills are currently recorded as server-owned active effects but are not yet fully applied to authoritative movement, visibility or teammates. Do not treat those effects as gameplay-complete.
-- The Godot API client now exposes online character-selection and skill-activation WebSocket methods. The character UI still needs to call these methods and display server cooldown/results.
+- Server-authoritative movement now applies speed, short dash bursts and jump multipliers. Team-speed creates an 18 m teammate aura, calculated from server-owned team and position state.
+- Scan skills return a server-calculated list of connected nearby opponents to the activating player. Stealth state is server-owned and remote avatars hide while its timed effect is active.
+- The Godot character selector and skill button now send online actions, and the UI receives server confirmation, cooldown information and scan counts.
+- Remaining work: validate GDScript in Godot, add a proper minimap/radar for scan results, improve stealth feedback, and test the full experience with multiple live clients.
 - Shield points are stored locally but cannot absorb damage yet because the authoritative damage/armor pipeline is not connected.
 - Healing and MP skills affect local training values only; they do not modify server player state.
 - Team buffs currently affect only the local training player.
