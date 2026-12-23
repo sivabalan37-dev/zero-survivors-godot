@@ -70,6 +70,8 @@ var character_notice_time := 0.0
 var character_roster: Array = []
 var hero_portrait: ZeroSurvivorsHeroPortrait
 var online_loot_nodes: Dictionary = {}
+var known_airdrop_ids: Dictionary = {}
+var received_first_loot_state := false
 var server_inventory: Dictionary = {}
 var equip_gadget_button: Button
 var use_field_kit_button: Button
@@ -697,9 +699,24 @@ func _on_loot_state_updated(state: Dictionary) -> void:
     var seen := {}
     var drops: Array = state.get("drops", []) if state.get("drops", []) is Array else []
     var crates: Array = state.get("crates", []) if state.get("crates", []) is Array else []
+    var active_airdrops: Array = []
+    var new_airdrop_count := 0
     for drop in drops:
         if drop is Dictionary:
             _upsert_online_loot(drop, false, seen)
+            if bool(drop.get("airdrop", false)):
+                active_airdrops.append(drop)
+                var airdrop_id := str(drop.get("dropId", ""))
+                if not known_airdrop_ids.has(airdrop_id):
+                    known_airdrop_ids[airdrop_id] = true
+                    if received_first_loot_state:
+                        new_airdrop_count += 1
+    received_first_loot_state = true
+    if new_airdrop_count > 0:
+        pickup_notice.text = "SUPPLY DROP LANDED • %d NEW" % new_airdrop_count
+        notice_time = 4.0
+    if is_instance_valid(minimap):
+        minimap.call("set_airdrops", active_airdrops)
     for crate_data in crates:
         if crate_data is Dictionary:
             _upsert_online_loot(crate_data, true, seen)
