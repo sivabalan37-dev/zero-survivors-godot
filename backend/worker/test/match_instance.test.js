@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { MatchInstance, normalizeMovementInput, stepPlayerPosition, stepPlayerPhysics, convertMPToHealth } from "../src/match_instance.js";
 import { isWorldPositionBlocked, isWorldPositionSafe, isSafeTeamSpawnCenter } from "../src/world_collision.js";
 import { activateCharacterSkill, absorbShieldDamage } from "../src/character_skills.js";
-import { consumeInventoryItem, publicInventory } from "../src/game_items.js";
+import { consumeInventoryItem, publicInventory, splitInventoryForLoot, transferInventoryContents } from "../src/game_items.js";
 
 class MemoryStorage {
   constructor() {
@@ -1057,4 +1057,174 @@ test("server does not consume items when use has no effect or item is not usable
 test("consumable inventory helper never consumes equipment or resources through unsupported actions", () => {
   const invalid = consumeInventoryItem({ items: { arc_tool: 1, energy_cell: 2 } }, "arc_tool");
   assert.deepEqual(invalid, { ok: false, code: "ITEM_NOT_USABLE" });
+});
+
+
+test("armor plates reduce server damage after shield absorption with a 30 percent cap", async () => {
+  const { instance, storage } = makeInstance();
+  storage.data.set("player:armored", {
+    playerId: "armored", playerRef: "P-ARMORED",
+    position: { x: 10, y: 1.2, z: 10 },
+    health: 200, mp: 0, shield: 20, eliminated: false,
+    inventory: {
+      items: { arc_tool: 1, armor_plate: 2 },
+      equipped: { tool: "arc_tool", gadget: null },
+      armorLevel: 2
+    }
+  });
+  const result = await instance.applyServerDamage("armored", 100, "armor_event_0001", "gameplay");
+  assert.equal(result.ok, true);
+  assert.equal(result.shieldAbsorbed, 20);
+  assert.equal(result.armorAbsorbed, 16);
+  assert.equal(result.damageApplied, 64);
+  assert.equal(result.player.health, 136);
+  assert.equal((await storage.get("player:armored")).shield, 0);
+});
+
+test("armor reduction is zero without plates and capped at 30 percent", async () => {
+  const { instance, storage } = makeInstance();
+  storage.data.set("player:no-armor", {
+    playerId: "no-armor", playerRef: "P-NOARMOR",
+    position: { x: 10, y: 1.2, z: 10 }, health: 200, mp: 0, shield: 0, eliminated: false,
+    inventory: { items: { arc_tool: 1 }, equipped: { tool: "arc_tool", gadget: null }, armorLevel: 0 }
+  });
+  storage.data.set("player:max-armor", {
+    playerId: "max-armor", playerRef: "P-MAXARMOR",
+    position: { x: 20, y: 1.2, z: 20 }, health: 200, mp: 0, shield: 0, eliminated: false,
+    inventory: {
+      items: { arc_tool: 1, armor_plate: 3 },
+      equipped: { tool: "arc_tool", gadget: null }, armorLevel: 3
+    }
+  });
+  const normal = await instance.applyServerDamage("no-armor", 80, "armor_event_0002", "storm");
+  const armored = await instance.applyServerDamage("max-armor", 80, "armor_event_0003", "storm");
+  assert.equal(normal.damageApplied, 80);
+  assert.equal(normal.armorAbsorbed, 0);
+  assert.equal(armored.armorAbsorbed, 24);
+  assert.equal(armored.damageApplied, 56);
+});
+
+test("elimination transfers the player's inventory into a private-content loot crate", async () => {
+  const { instance, storage } = makeInstance();
+  storage.data.set("player:fallen", {
+    playerId: "fallen", playerRef: "P-FALLEN01", connectionId: "fall-connection",
+    position: { x: 14, y: 1.2, z: 16 }, health: 50, mp: 0, shield: 0,
+    eliminated: false, connected: true,
+    inventory: {
+      items: { arc_tool: 1, barrier_pod: 1, field_kit: 2, armor_plate: 2, energy_cell: 14 },
+      equipped: { tool: "arc_tool", gadget: "barrier_pod" }, armorLevel: 2
+    }
+  });
+  const result = await instance.applyServerDamage("fallen", 100, "death_event_0001", "gameplay");
+  assert.equal(result.ok, true);
+  assert.equal(result.player.eliminated, true);
+  assert.equal(result.player.lootCrate.itemCount, 19);
+  assert.equal(Object.hasOwn(result.player.lootCrate, "contents"), false);
+
+  const fallen = await storage.get("player:fallen");
+  assert.deepEqual(fallen.inventory.items, { arc_tool: 1 });
+  assert.equal(fallen.inventory.equipped.gadget, null);
+
+  const crate = await storage.get("loot-crate:crate_death_event_0001");
+  assert.deepEqual(crate.contents, {
+    barrier_pod: 1, field_kit: 2, armor_plate: 2, energy_cell: 14
+  });
+  const snapshots = await instance.getLootCrateSnapshot();
+  assert.equal(snapshots.some((item) => item.crateId === crate.crateId && item.itemCount === 19), true);
+});
+
+test("survivors can partially claim elimination caches and the crate keeps its remainder", async () => {
+  const { instance, storage, state } = makeInstance();
+  const crateId = "crate_death_event_0002";
+  storage.data.set("player:fallen-owner", {
+    playerId: "fallen-owner", playerRef: "P-FALLEN02", health: 0, mp: 0, eliminated: true,
+    position: { x: 18, y: 1.2, z: 18 },
+    lootCrate: { crateId, position: { x: 18, y: 1.2, z: 18 }, itemCount: 12, createdAt: 1 }
+  });
+  storage.data.set("loot-crate:" + crateId, {
+    crateId, ownerPlayerId: "fallen-owner",
+    position: { x: 18, y: 1.2, z: 18 },
+    contents: { energy_cell: 10, field_kit: 2, barrier_pod: 1 },
+    itemCount: 13, createdAt: 1
+  });
+  storage.data.set("player:scavenger", {
+    playerId: "scavenger", playerRef: "P-SCAVENGER", connectionId: "scavenger-connection",
+    position: { x: 18, y: 1.2, z: 18 }, health: 200, mp: 0, eliminated: false, connected: true,
+    inventory: {
+      items: { arc_tool: 1, energy_cell: 59, field_kit: 4 },
+      equipped: { tool: "arc_tool", gadget: null }, armorLevel: 0
+    }
+  });
+  const messages = [];
+  const socket = {
+    deserializeAttachment: () => ({ playerId: "scavenger", connectionId: "scavenger-connection" }),
+    send: (raw) => messages.push(JSON.parse(raw))
+  };
+  state.sockets.push(socket);
+
+  await instance.webSocketMessage(socket, JSON.stringify({ type: "crate_claim", crateId }));
+  const scavenger = await storage.get("player:scavenger");
+  assert.equal(scavenger.inventory.items.energy_cell, 60);
+  assert.equal(scavenger.inventory.items.field_kit, 5);
+  assert.equal(scavenger.inventory.items.barrier_pod, 1);
+  const remaining = await storage.get("loot-crate:" + crateId);
+  assert.deepEqual(remaining.contents, { energy_cell: 9, field_kit: 1 });
+  assert.equal(remaining.itemCount, 10);
+  assert.equal(messages.some((packet) => packet.type === "crate_claimed" && packet.remainingCount === 10), true);
+  assert.equal((await storage.get("player:fallen-owner")).lootCrate.itemCount, 10);
+});
+
+test("crate claims enforce proximity, living player status and inventory capacity", async () => {
+  const { instance, storage, state } = makeInstance();
+  const crateId = "crate_death_event_0003";
+  storage.data.set("loot-crate:" + crateId, {
+    crateId, ownerPlayerId: "fallen", position: { x: 20, y: 1.2, z: 20 },
+    contents: { barrier_pod: 1 }, itemCount: 1, createdAt: 1
+  });
+  storage.data.set("player:far-player", {
+    playerId: "far-player", playerRef: "P-FARPLAYER", connectionId: "far-connection",
+    position: { x: -20, y: 1.2, z: -20 }, health: 200, mp: 0, eliminated: false, connected: true
+  });
+  storage.data.set("player:dead-player", {
+    playerId: "dead-player", playerRef: "P-DEADPLAYER", connectionId: "dead-connection",
+    position: { x: 20, y: 1.2, z: 20 }, health: 0, mp: 0, eliminated: true, connected: true
+  });
+  const packets = [];
+  const farSocket = {
+    deserializeAttachment: () => ({ playerId: "far-player", connectionId: "far-connection" }),
+    send: (raw) => packets.push(JSON.parse(raw))
+  };
+  const deadSocket = {
+    deserializeAttachment: () => ({ playerId: "dead-player", connectionId: "dead-connection" }),
+    send: (raw) => packets.push(JSON.parse(raw))
+  };
+  state.sockets.push(farSocket, deadSocket);
+  await instance.webSocketMessage(farSocket, JSON.stringify({ type: "crate_claim", crateId }));
+  assert.equal(packets.at(-1).code, "CRATE_TOO_FAR");
+  await instance.webSocketMessage(deadSocket, JSON.stringify({ type: "crate_claim", crateId }));
+  assert.equal(packets.at(-1).code, "PLAYER_ELIMINATED");
+  assert.ok(await storage.get("loot-crate:" + crateId));
+});
+
+test("a fully collected crate is removed and cannot be claimed twice", async () => {
+  const { instance, storage, state } = makeInstance();
+  const crateId = "crate_death_event_0004";
+  storage.data.set("loot-crate:" + crateId, {
+    crateId, ownerPlayerId: "fallen", position: { x: 22, y: 1.2, z: 22 },
+    contents: { barrier_pod: 1 }, itemCount: 1, createdAt: 1
+  });
+  storage.data.set("player:survivor", {
+    playerId: "survivor", playerRef: "P-SURVIVOR", connectionId: "survivor-connection",
+    position: { x: 22, y: 1.2, z: 22 }, health: 200, mp: 0, eliminated: false, connected: true
+  });
+  const packets = [];
+  const socket = {
+    deserializeAttachment: () => ({ playerId: "survivor", connectionId: "survivor-connection" }),
+    send: (raw) => packets.push(JSON.parse(raw))
+  };
+  state.sockets.push(socket);
+  await instance.webSocketMessage(socket, JSON.stringify({ type: "crate_claim", crateId }));
+  assert.equal(await storage.get("loot-crate:" + crateId), undefined);
+  await instance.webSocketMessage(socket, JSON.stringify({ type: "crate_claim", crateId }));
+  assert.equal(packets.at(-1).code, "CRATE_EMPTY_OR_GONE");
 });
