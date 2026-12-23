@@ -46,9 +46,11 @@
 - [x] Event-driven horizontal movement using server-measured time, player delta updates and reconnect position persistence (source only)
 - [x] Godot WebSocket client, local authoritative movement mode and remote placeholder avatars (editor/device validation pending)
 - [ ] Deploy MatchInstance Durable Object and verify WebSocket runtime
-- [ ] Godot collision/terrain validation for spawn anchors and movement
+- [x] Server-side X/Z collision against greybox buildings, landmark solids and quarry/fort rocks (source only)
+- [x] Match spawn candidates checked against the shared server collision map
+- [ ] Godot/Android collision parity and terrain validation for spawn anchors and movement
 - [ ] Load/cost/security testing at target concurrency
-- [ ] Jump/vertical movement, obstacle collision and authoritative inventory validation
+- [ ] Jump/vertical movement, slopes, tree/water collision and authoritative inventory validation
 - [ ] Android profiling on target devices
 - [ ] QA and release packaging
 
