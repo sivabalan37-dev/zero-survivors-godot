@@ -215,8 +215,7 @@ test("validates movement input and ignores client-supplied position values", () 
 test("advances previous movement using server time and ignores client-supplied coordinates", async () => {
   const { instance, storage, state } = makeInstance();
   const originalNow = Date.now;
-  let fakeNow = 1_000;
-  Date.now = () => fakeNow;
+  Date.now = () => 1_000;
   try {
     storage.data.set("meta", { matchId: "zs_0123456789abcdefabcd" });
     storage.data.set("player:firebase-user-001", {
@@ -227,22 +226,21 @@ test("advances previous movement using server time and ignores client-supplied c
       rotationY: 0,
       connected: true,
       teamIndex: 1,
-      teamPosition: 1
-    });
-    const attachment = {
-      playerId: "firebase-user-001",
-      connectionId: "connection-current",
+      teamPosition: 1,
       lastInputSeq: 0,
       lastMessageAt: 0,
       lastInputAt: 980,
       lastSimulatedAt: 950,
       input: { moveX: 1, moveZ: 0, yaw: 0.5 }
+    });
+    const attachment = {
+      playerId: "firebase-user-001",
+      connectionId: "connection-current"
     };
-    let savedAttachment = null;
+    const messages = [];
     const socket = {
       deserializeAttachment: () => attachment,
-      serializeAttachment: (value) => { savedAttachment = structuredClone(value); },
-      send: () => {}
+      send: (raw) => messages.push(JSON.parse(raw))
     };
     state.sockets.push(socket);
 
@@ -260,8 +258,55 @@ test("advances previous movement using server time and ignores client-supplied c
     assert.equal(player.position.y, 1.2);
     assert.equal(player.position.z, 2);
     assert.equal(player.rotationY, 0.5);
-    assert.equal(savedAttachment.lastInputSeq, 1);
-    assert.deepEqual(savedAttachment.input, { moveX: 0, moveZ: 0, yaw: 0.5 });
+    assert.equal(player.lastInputSeq, 1);
+    assert.deepEqual(player.input, { moveX: 0, moveZ: 0, yaw: 0.5 });
+    assert.equal(messages.some((packet) => packet.type === "player_update"), true);
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
+test("serializes concurrent duplicate input sequences in one storage transaction", async () => {
+  const { instance, storage, state } = makeInstance();
+  const originalNow = Date.now;
+  Date.now = () => 1_000;
+  try {
+    storage.data.set("meta", { matchId: "zs_0123456789abcdefabcd" });
+    storage.data.set("player:firebase-user-001", {
+      playerId: "firebase-user-001",
+      playerRef: "P-ABCDEFGH",
+      connectionId: "connection-current",
+      position: { x: 1, y: 1.2, z: 2 },
+      rotationY: 0,
+      connected: true,
+      lastInputSeq: 0,
+      lastMessageAt: 0,
+      lastInputAt: 980,
+      lastSimulatedAt: 950,
+      input: { moveX: 1, moveZ: 0, yaw: 0 }
+    });
+    const attachment = {
+      playerId: "firebase-user-001",
+      connectionId: "connection-current"
+    };
+    const messages = [];
+    const socket = {
+      deserializeAttachment: () => attachment,
+      send: (raw) => messages.push(JSON.parse(raw))
+    };
+    state.sockets.push(socket);
+
+    const packet = JSON.stringify({ type: "input", seq: 1, moveX: 0, moveZ: 0, yaw: 0 });
+    await Promise.all([
+      instance.webSocketMessage(socket, packet),
+      instance.webSocketMessage(socket, packet)
+    ]);
+
+    const player = await storage.get("player:firebase-user-001");
+    assert.equal(player.lastInputSeq, 1);
+    assert.ok(Math.abs(player.position.x - 1.275) < 1e-9);
+    assert.equal(messages.filter((message) => message.type === "player_update").length, 1);
+    assert.equal(messages.filter((message) => message.code === "STALE_INPUT").length, 1);
   } finally {
     Date.now = originalNow;
   }
@@ -279,20 +324,19 @@ test("does not apply movement input after it becomes stale", async () => {
       connectionId: "connection-current",
       position: { x: 1, y: 1.2, z: 2 },
       rotationY: 0,
-      connected: true
-    });
-    const attachment = {
-      playerId: "firebase-user-001",
-      connectionId: "connection-current",
+      connected: true,
       lastInputSeq: 0,
       lastMessageAt: 0,
       lastInputAt: 1_700,
       lastSimulatedAt: 1_950,
       input: { moveX: 1, moveZ: 0, yaw: 0 }
+    });
+    const attachment = {
+      playerId: "firebase-user-001",
+      connectionId: "connection-current"
     };
     const socket = {
       deserializeAttachment: () => attachment,
-      serializeAttachment: () => {},
       send: () => {}
     };
     state.sockets.push(socket);
