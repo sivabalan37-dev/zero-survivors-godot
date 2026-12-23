@@ -160,7 +160,14 @@ func activate_character_skill() -> Dictionary:
             skill_stealth_active = true
             skill_effect_remaining = duration
         "scan":
-            message += " Scan pulse (training bots only)"
+            var revealed := 0
+            for bot in get_tree().get_nodes_in_group("training_bot"):
+                if not is_instance_valid(bot):
+                    continue
+                if global_position.distance_to(bot.global_position) <= value and bot.has_method("reveal_for_scan"):
+                    bot.reveal_for_scan(duration)
+                    revealed += 1
+            message += " Revealed %d nearby training bots" % revealed
         "team_speed":
             skill_speed_multiplier = value
             skill_effect_remaining = duration
