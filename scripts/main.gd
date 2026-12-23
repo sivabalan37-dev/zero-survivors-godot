@@ -3,6 +3,7 @@ extends Node3D
 const PLAYER_SCRIPT := preload("res://scripts/player_controller.gd")
 const JOYSTICK_SCRIPT := preload("res://scripts/virtual_joystick.gd")
 const VEYRA_MAP_SCRIPT := preload("res://scripts/veyra_island.gd")
+const PICKUP_SCRIPT := preload("res://scripts/item_pickup.gd")
 
 var player: CharacterBody3D
 var status_label: Label
@@ -13,16 +14,29 @@ var match_length := 600.0
 var storm_radius := 95.0
 var storm_visual: MeshInstance3D
 var hud_layer: CanvasLayer
+var inventory_label: Label
+var inventory_panel: PanelContainer
+var pickup_notice: Label
+var notice_time := 0.0
 
 func _ready() -> void:
     _build_world()
     _build_player()
     _build_hud()
     _build_touch_controls()
-    _set_status("VEYRA ISLAND • PHASE 3")
+    _build_pickups()
+    _build_inventory_ui()
+    player.inventory.inventory_changed.connect(_refresh_inventory)
+    player.inventory.item_collected.connect(_show_pickup_notice)
+    _refresh_inventory(player.inventory.get_snapshot())
+    _set_status("VEYRA ISLAND • PHASE 4")
 
 func _process(delta: float) -> void:
     elapsed += delta
+    if notice_time > 0.0:
+        notice_time -= delta
+        if notice_time <= 0.0 and is_instance_valid(pickup_notice):
+            pickup_notice.text = ""
     var remaining := maxf(0.0, match_length - elapsed)
     timer_label.text = "SIMULATION  %02d:%02d" % [int(remaining) / 60, int(remaining) % 60]
     if elapsed > 30.0:
@@ -38,6 +52,86 @@ func _build_world() -> void:
     var island = VEYRA_MAP_SCRIPT.new()
     island.name = "VeyraIsland"
     add_child(island)
+
+func _build_pickups() -> void:
+    _spawn_pickup("light_ammo", 30, Vector3(4,0.2,18))
+    _spawn_pickup("energy_cell", 24, Vector3(-4,0.2,18))
+    _spawn_pickup("field_kit", 1, Vector3(8,0.2,25))
+    _spawn_pickup("armor_plate", 1, Vector3(-8,0.2,25))
+    _spawn_pickup("barrier_pod", 1, Vector3(0,0.2,31))
+    _spawn_pickup("viper_rifle", 1, Vector3(12,0.2,30))
+    _spawn_pickup("light_ammo", 45, Vector3(-18,0.2,-10))
+    _spawn_pickup("field_kit", 1, Vector3(26,0.2,35))
+    _spawn_pickup("armor_plate", 1, Vector3(-35,0.2,-20))
+
+func _spawn_pickup(item_id: String, amount: int, at: Vector3) -> void:
+    var pickup = PICKUP_SCRIPT.new()
+    pickup.name = "Pickup_" + item_id
+    pickup.item_id = item_id
+    pickup.amount = amount
+    pickup.position = at
+    add_child(pickup)
+
+func _build_inventory_ui() -> void:
+    inventory_panel = PanelContainer.new()
+    inventory_panel.anchor_left = 1.0
+    inventory_panel.anchor_right = 1.0
+    inventory_panel.anchor_top = 0.0
+    inventory_panel.anchor_bottom = 0.0
+    inventory_panel.offset_left = -250
+    inventory_panel.offset_right = -18
+    inventory_panel.offset_top = 94
+    inventory_panel.offset_bottom = 280
+    inventory_panel.visible = false
+    hud_layer.add_child(inventory_panel)
+
+    var box := VBoxContainer.new()
+    inventory_panel.add_child(box)
+    var title := Label.new()
+    title.text = "FIELD INVENTORY"
+    title.add_theme_font_size_override("font_size", 18)
+    box.add_child(title)
+    inventory_label = Label.new()
+    inventory_label.text = "Inventory empty"
+    box.add_child(inventory_label)
+
+    var toggle := Button.new()
+    toggle.text = "BAG"
+    toggle.anchor_left = 1.0
+    toggle.anchor_right = 1.0
+    toggle.anchor_top = 0.0
+    toggle.anchor_bottom = 0.0
+    toggle.offset_left = -92
+    toggle.offset_right = -18
+    toggle.offset_top = 18
+    toggle.offset_bottom = 68
+    toggle.pressed.connect(_toggle_inventory)
+    hud_layer.add_child(toggle)
+
+    pickup_notice = Label.new()
+    pickup_notice.anchor_left = 0.5
+    pickup_notice.anchor_right = 0.5
+    pickup_notice.anchor_top = 0.0
+    pickup_notice.anchor_bottom = 0.0
+    pickup_notice.offset_left = -150
+    pickup_notice.offset_right = 150
+    pickup_notice.offset_top = 92
+    pickup_notice.offset_bottom = 122
+    pickup_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    pickup_notice.add_theme_font_size_override("font_size", 17)
+    hud_layer.add_child(pickup_notice)
+
+func _toggle_inventory() -> void:
+    inventory_panel.visible = not inventory_panel.visible
+
+func _refresh_inventory(_snapshot: Dictionary) -> void:
+    if not is_instance_valid(inventory_label):
+        return
+    inventory_label.text = "\\n".join(player.inventory.get_display_lines())
+
+func _show_pickup_notice(display_name: String, amount: int) -> void:
+    pickup_notice.text = "COLLECTED  %s  x%d" % [display_name, amount]
+    notice_time = 2.5
 
 func _build_player() -> void:
     player = CharacterBody3D.new()
