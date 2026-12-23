@@ -58,11 +58,11 @@ func _ready() -> void:
     _add_slider(content, "free_look_sensitivity", "Free Look", 0.2, 3.0, 0.05)
     _section(content, "GRAPHICS")
     _add_option(content, "graphics_preset", "Graphics Quality", ["Smooth", "Standard", "High", "Ultra"])
-    _add_option(content, "fps_limit", "Frame Rate", ["30 FPS", "45 FPS", "60 FPS"])
+    _add_option(content, "fps_limit", "Frame Rate", ["30 FPS", "45 FPS", "60 FPS", "90 FPS", "120 FPS", "144 FPS", "165 FPS", "180 FPS", "240 FPS", "Uncapped"])
     _add_check(content, "shadows", "Dynamic shadows (higher GPU load)")
     _add_option(content, "effects", "Effects Quality", ["Low", "Medium", "High"])
     var note := Label.new()
-    note.text = "Scope sensitivity values save now; scope-specific aiming activates when those scope controls are added. Ultra settings depend on device capability."
+    note.text = "Scope sensitivity values save now; scope-specific aiming activates when those scope controls are added. High refresh rates depend on the display and device; Uncapped removes the engine FPS cap but does not guarantee a particular FPS."
     note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     note.add_theme_font_size_override("font_size", 11)
     content.add_child(note)
@@ -113,11 +113,14 @@ func _add_option(parent: VBoxContainer, key: String, label_text: String, options
         picker.add_item(str(option))
     var selected := int(values[key])
     if key == "fps_limit":
-        selected = 0 if selected <= 30 else (1 if selected <= 45 else 2)
+        var fps_options: Array[int] = [30, 45, 60, 90, 120, 144, 165, 180, 240, 0]
+        selected = fps_options.find(selected)
+        if selected < 0:
+            selected = 2
     picker.select(clampi(selected, 0, options.size() - 1))
     picker.item_selected.connect(func(index: int):
         if key == "fps_limit":
-            values[key] = [30, 45, 60][index]
+            values[key] = [30, 45, 60, 90, 120, 144, 165, 180, 240, 0][index]
         else:
             values[key] = index
         _save_values()
