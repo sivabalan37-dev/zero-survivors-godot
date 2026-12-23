@@ -159,6 +159,71 @@ test("validates movement input and ignores client-supplied position values", () 
   assert.equal(normalizeMovementInput({ type: "teleport", seq: 3, moveX: 0, moveZ: 0 }), null);
 });
 
+test("applies server-calculated movement and ignores client-supplied coordinates", async () => {
+  const { instance, storage } = makeInstance();
+  const now = Date.now();
+  storage.data.set("meta", { matchId: "zs_0123456789abcdefabcd" });
+  storage.data.set("player:firebase-user-001", {
+    playerId: "firebase-user-001",
+    playerRef: "P-ABCDEFGH",
+    connectionId: "connection-current",
+    position: { x: 1, y: 1.2, z: 2 },
+    rotationY: 0,
+    connected: true,
+    teamIndex: 1,
+    teamPosition: 1
+  });
+  const attachment = {
+    playerId: "firebase-user-001",
+    connectionId: "connection-current",
+    lastInputSeq: 0,
+    lastMessageAt: now - 100
+  };
+  let savedAttachment = null;
+  const socket = {
+    deserializeAttachment: () => attachment,
+    serializeAttachment: (value) => { savedAttachment = structuredClone(value); },
+    send: () => {}
+  };
+
+  await instance.webSocketMessage(socket, JSON.stringify({
+    type: "input",
+    seq: 1,
+    moveX: 1,
+    moveZ: 0,
+    yaw: 0.5,
+    position: { x: 999999, y: 999999, z: 999999 }
+  }));
+
+  const player = await storage.get("player:firebase-user-001");
+  assert.ok(Math.abs(player.position.x - 1.55) < 1e-9);
+  assert.equal(player.position.y, 1.2);
+  assert.equal(player.position.z, 2);
+  assert.equal(player.rotationY, 0.5);
+  assert.equal(savedAttachment.lastInputSeq, 1);
+});
+
+test("stale socket close cannot mark a newer reconnect as offline", async () => {
+  const { instance, storage } = makeInstance();
+  storage.data.set("player:firebase-user-001", {
+    playerId: "firebase-user-001",
+    connectionId: "connection-new",
+    position: { x: 1, y: 1.2, z: 2 },
+    connected: true
+  });
+  const oldSocket = {
+    deserializeAttachment: () => ({
+      playerId: "firebase-user-001",
+      connectionId: "connection-old"
+    })
+  };
+
+  await instance.markDisconnected(oldSocket);
+  const player = await storage.get("player:firebase-user-001");
+  assert.equal(player.connected, true);
+  assert.equal(player.connectionId, "connection-new");
+});
+
 test("server movement uses server delta, caps step size and keeps player inside the island", () => {
   const start = { x: 0, y: 1.2, z: 0 };
   const input = { moveX: 1, moveZ: 0, yaw: 0 };
