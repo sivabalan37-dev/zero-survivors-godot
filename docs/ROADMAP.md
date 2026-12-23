@@ -16,6 +16,8 @@
 - [x] Match phase notifications and results transition
 - [x] Four non-combat roaming bot movement prototypes
 - [ ] Godot import/runtime validation for Phases 1–5
+- [x] Separate sensitivity sliders for general/camera, Red Dot, 2×, 4×, sniper and free-look settings with local ConfigFile persistence (scope-specific aiming awaits scope mechanics)
+- [x] Graphics presets, FPS cap, camera draw distance, optional sun shadows and effects quality controls (source; device tuning pending)
 - [ ] Touch testing and profiling on target Android devices
 - [ ] Enterable buildings, doors and interior navigation
 - [x] Server-owned 200 HP health state, idempotent trusted damage events, elimination and crate placeholder (source/backend tests only)
