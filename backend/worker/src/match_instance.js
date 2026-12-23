@@ -1,6 +1,7 @@
 import { WORLD_LIMIT, PLAYER_COLLISION_RADIUS, isWorldPositionBlocked, isWorldPositionSafe } from "./world_collision.js";
 import { CHARACTER_SKILLS, activateCharacterSkill, absorbShieldDamage } from "./character_skills.js";
 import { addInventoryItem, consumeInventoryItem, createPlayerInventory, equipInventoryItem, getPublicEquipment, publicInventory, splitInventoryForLoot, transferInventoryContents } from "./game_items.js";
+import { ARC_TOOL, normalizeCombatMessage, findArcToolTarget } from "./combat_rules.js";
 
 const MAX_PLAYERS = 50;
 const GRANT_TTL_MAX_MS = 2 * 60 * 1000;
@@ -212,7 +213,10 @@ function publicPlayer(player) {
     shield: Number.isFinite(player.shield) ? player.shield : 0,
     skillCooldownUntil: player.skillCooldownUntil || 0,
     skillActive: player.activeSkill && player.activeSkill.expiresAt > Date.now() ? player.activeSkill : null,
-    equipment: getPublicEquipment(player.inventory)
+    equipment: getPublicEquipment(player.inventory),
+    arcAmmo: Number.isSafeInteger(player.arcAmmo) ? player.arcAmmo : ARC_TOOL.magazineSize,
+    arcMagazineSize: ARC_TOOL.magazineSize,
+    arcReloadingUntil: Number.isFinite(player.arcReloadingUntil) ? player.arcReloadingUntil : 0
   };
 }
 
@@ -371,6 +375,10 @@ export class MatchInstance {
         eliminated: existing?.eliminated ?? false,
         lootCrate: existing?.lootCrate ?? null,
         inventory: createPlayerInventory(existing?.inventory),
+        arcAmmo: Number.isSafeInteger(existing?.arcAmmo) ? existing.arcAmmo : ARC_TOOL.magazineSize,
+        arcReloadingUntil: Number.isFinite(existing?.arcReloadingUntil) ? existing.arcReloadingUntil : 0,
+        lastCombatAt: Number.isFinite(existing?.lastCombatAt) ? existing.lastCombatAt : 0,
+        lastCombatSeq: Number.isSafeInteger(existing?.lastCombatSeq) ? existing.lastCombatSeq : 0,
         groundY: existing?.groundY ?? entry.spawn.position.y,
         verticalVelocity: existing?.verticalVelocity ?? 0,
         grounded: existing?.grounded ?? true,
@@ -454,6 +462,11 @@ export class MatchInstance {
       return;
     }
 
+    const combatMessage = normalizeCombatMessage(payload);
+    if (combatMessage) {
+      await this.handleCombatMessage(ws, attachment, combatMessage);
+      return;
+    }
     if (payload?.type === "character_select" || payload?.type === "skill_activate") {
       await this.handleCharacterMessage(ws, attachment, payload);
       return;
@@ -612,6 +625,82 @@ export class MatchInstance {
     for (const socket of this.state.getWebSockets()) {
       try { socket.send(packet); } catch {}
     }
+  }
+
+  async handleCombatMessage(ws, attachment, payload) {
+    const now = Date.now();
+    if (payload.type === "combat_reload") {
+      const result = await this.storage.transaction(async (txn) => {
+        const key = "player:" + attachment.playerId;
+        const player = await txn.get(key);
+        if (!player || !player.connected || player.connectionId !== attachment.connectionId) return { code: "PLAYER_NOT_ACTIVE" };
+        if (player.eliminated) return { code: "PLAYER_ELIMINATED" };
+        if (player.arcReloadingUntil > now) return { code: "RELOAD_IN_PROGRESS", retryAt: player.arcReloadingUntil };
+        if ((player.arcAmmo ?? ARC_TOOL.magazineSize) >= ARC_TOOL.magazineSize) return { code: "MAGAZINE_FULL" };
+        const updated = { ...player, arcReloadingUntil: now + ARC_TOOL.reloadMs };
+        await txn.put(key, updated);
+        return { code: "OK", player: updated };
+      });
+      if (result.code !== "OK") {
+        ws.send(JSON.stringify({ type: "error", code: result.code, retryAt: result.retryAt || null }));
+        return;
+      }
+      ws.send(JSON.stringify({ type: "combat_reloading", reloadUntil: result.player.arcReloadingUntil, player: publicPlayer(result.player) }));
+      await this.broadcastPlayerUpdate(result.player);
+      return;
+    }
+
+    const result = await this.storage.transaction(async (txn) => {
+      const attackerKey = "player:" + attachment.playerId;
+      const attacker = await txn.get(attackerKey);
+      if (!attacker || !attacker.connected || attacker.connectionId !== attachment.connectionId) return { code: "PLAYER_NOT_ACTIVE" };
+      if (attacker.eliminated) return { code: "PLAYER_ELIMINATED" };
+      if (!attacker.inventory?.equipped || attacker.inventory.equipped.tool !== "arc_tool") return { code: "TOOL_NOT_EQUIPPED" };
+      if (payload.seq <= (attacker.lastCombatSeq || 0)) return { code: "STALE_COMBAT_INPUT" };
+      if (attacker.arcReloadingUntil > now) return { code: "RELOAD_IN_PROGRESS", retryAt: attacker.arcReloadingUntil };
+      if (now - (attacker.lastCombatAt || 0) < ARC_TOOL.fireCooldownMs) return { code: "FIRE_RATE_LIMITED" };
+      const ammo = Number.isSafeInteger(attacker.arcAmmo) ? attacker.arcAmmo : ARC_TOOL.magazineSize;
+      if (ammo <= 0) return { code: "MAGAZINE_EMPTY" };
+      const roster = await txn.list({ prefix: "player:", limit: MAX_PLAYERS });
+      const target = findArcToolTarget(attacker, [...roster.values()]);
+      const updated = {
+        ...attacker,
+        arcAmmo: ammo - 1,
+        lastCombatAt: now,
+        lastCombatSeq: payload.seq
+      };
+      await txn.put(attackerKey, updated);
+      return { code: "OK", attacker: updated, targetId: target?.playerId || null, targetRef: target?.playerRef || null };
+    });
+
+    if (result.code !== "OK") {
+      ws.send(JSON.stringify({ type: "error", code: result.code, retryAt: result.retryAt || null }));
+      return;
+    }
+    let hit = false;
+    let targetHealth = null;
+    if (result.targetId) {
+      const damage = await this.applyServerDamage(
+        result.targetId,
+        ARC_TOOL.damage,
+        "arc_" + result.attacker.playerId.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 48) + "_" + String(payload.seq),
+        "gameplay"
+      );
+      hit = damage.ok;
+      targetHealth = damage.ok ? damage.player.health : null;
+    }
+    ws.send(JSON.stringify({
+      type: "combat_result",
+      action: "arc_tool_pulse",
+      hit,
+      targetRef: hit ? result.targetRef : null,
+      targetHealth,
+      damage: hit ? ARC_TOOL.damage : 0,
+      ammo: result.attacker.arcAmmo,
+      magazineSize: ARC_TOOL.magazineSize,
+      player: publicPlayer(result.attacker)
+    }));
+    await this.broadcastPlayerUpdate(result.attacker);
   }
 
   async handleLootClaim(ws, attachment, payload) {
