@@ -81,6 +81,8 @@ var active_airdrop_states: Array = []
 var landed_airdrop_markers: Array = []
 var server_inventory: Dictionary = {}
 var equip_gadget_button: Button
+var deploy_energy_wall_button: Button
+var energy_wall_visuals: Dictionary = {}
 var use_field_kit_button: Button
 var use_energy_cell_button: Button
 var equip_pulse_carbine_button: Button
@@ -394,6 +396,7 @@ func _build_backend_client() -> void:
     backend_client.storm_state_received.connect(_on_storm_state_received)
     backend_client.airdrop_state_updated.connect(_on_airdrop_state_updated)
     backend_client.vehicle_state_updated.connect(_on_vehicle_state_updated)
+    backend_client.energy_wall_state_updated.connect(_on_energy_wall_state_updated)
     backend_client.vehicle_action_updated.connect(_on_vehicle_action_updated)
     backend_client.vehicle_impact_received.connect(_on_vehicle_impact_received)
     backend_client.vehicle_horn_received.connect(_on_vehicle_horn_received)
@@ -415,6 +418,7 @@ func _on_match_instance_connected(details: Dictionary) -> void:
     local_team_index = int(local_info.get("teamIndex", -1))
     _on_airdrop_state_updated(details.get("airdrops", []) if details.get("airdrops", []) is Array else [])
     _on_vehicle_state_updated(details.get("vehicles", []) if details.get("vehicles", []) is Array else [])
+    _on_energy_wall_state_updated(details.get("energyWalls", []) if details.get("energyWalls", []) is Array else [])
     var initial_storm: Dictionary = details.get("storm", {}) if details.get("storm", {}) is Dictionary else {}
     if not initial_storm.is_empty():
         _on_storm_state_received(initial_storm)
@@ -621,7 +625,7 @@ func _build_inventory_ui() -> void:
     box.add_child(inventory_label)
 
     equip_gadget_button = Button.new()
-    equip_gadget_button.text = "EQUIP BARRIER POD"
+    equip_gadget_button.text = "EQUIP ENERGY WALL"
     equip_gadget_button.disabled = true
     equip_gadget_button.pressed.connect(_equip_server_gadget)
     box.add_child(equip_gadget_button)
@@ -716,6 +720,9 @@ func _refresh_server_inventory_display() -> void:
         equip_gadget_button.disabled = not (is_instance_valid(player) and player.network_mode_enabled
             and int(items.get("barrier_pod", 0)) > 0
             and str(equipped.get("gadget", "")) != "barrier_pod")
+    if is_instance_valid(deploy_energy_wall_button):
+        deploy_energy_wall_button.disabled = not (is_instance_valid(player) and player.network_mode_enabled
+            and str(equipped.get("gadget", "")) == "barrier_pod" and int(items.get("barrier_pod", 0)) > 0)
     var online := is_instance_valid(player) and player.network_mode_enabled
     if is_instance_valid(use_field_kit_button):
         use_field_kit_button.disabled = not online or int(items.get("field_kit", 0)) <= 0
@@ -778,8 +785,59 @@ func _equip_server_weapon(weapon_id: String) -> void:
 
 func _equip_server_gadget() -> void:
     if is_instance_valid(backend_client) and backend_client.equip_online_item("barrier_pod"):
-        pickup_notice.text = "EQUIPPING BARRIER POD…"
+        pickup_notice.text = "EQUIPPING ENERGY WALL…"
         notice_time = 2.5
+
+func _deploy_energy_wall() -> void:
+    if is_instance_valid(backend_client) and backend_client.deploy_online_energy_wall():
+        pickup_notice.text = "DEPLOYING ENERGY WALL…"
+        notice_time = 2.0
+
+func _on_energy_wall_state_updated(walls: Array) -> void:
+    var seen := {}
+    for details in walls:
+        if not details is Dictionary:
+            continue
+        var wall_id := str(details.get("wallId", ""))
+        if wall_id.is_empty():
+            continue
+        seen[wall_id] = true
+        var visual: Node3D = energy_wall_visuals.get(wall_id)
+        if not is_instance_valid(visual):
+            visual = Node3D.new()
+            visual.name = "EnergyWall_" + wall_id
+            var mesh_instance := MeshInstance3D.new()
+            var box := BoxMesh.new()
+            box.size = Vector3(
+                maxf(0.5, float(details.get("width", 5.0))),
+                maxf(0.5, float(details.get("height", 2.8))),
+                maxf(0.1, float(details.get("thickness", 0.35)))
+            )
+            var material := StandardMaterial3D.new()
+            material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+            material.albedo_color = Color(0.12, 0.72, 1.0, 0.38)
+            material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+            material.emission_enabled = true
+            material.emission = Color(0.08, 0.55, 1.0)
+            material.emission_energy_multiplier = 1.35
+            box.material = material
+            mesh_instance.mesh = box
+            visual.add_child(mesh_instance)
+            add_child(visual)
+            energy_wall_visuals[wall_id] = visual
+        var position_data: Dictionary = details.get("position", {}) if details.get("position", {}) is Dictionary else {}
+        visual.position = Vector3(
+            float(position_data.get("x", 0.0)),
+            float(position_data.get("y", 1.4)),
+            float(position_data.get("z", 0.0))
+        )
+        visual.rotation.y = float(details.get("facing", 0.0))
+    for old_id in energy_wall_visuals.keys():
+        if not seen.has(old_id):
+            var old_visual: Node3D = energy_wall_visuals[old_id]
+            if is_instance_valid(old_visual):
+                old_visual.queue_free()
+            energy_wall_visuals.erase(old_id)
 
 func _on_loot_state_updated(state: Dictionary) -> void:
     var seen := {}
@@ -1162,6 +1220,21 @@ func _build_hud() -> void:
     minimap.z_index = 8
     hud_layer.add_child(minimap)
     minimap.ping_requested.connect(_on_minimap_ping_requested)
+
+    deploy_energy_wall_button = Button.new()
+    deploy_energy_wall_button.text = "ENERGY WALL"
+    deploy_energy_wall_button.disabled = true
+    deploy_energy_wall_button.anchor_left = 1.0
+    deploy_energy_wall_button.anchor_right = 1.0
+    deploy_energy_wall_button.anchor_top = 1.0
+    deploy_energy_wall_button.anchor_bottom = 1.0
+    deploy_energy_wall_button.offset_left = -184
+    deploy_energy_wall_button.offset_right = -16
+    deploy_energy_wall_button.offset_top = -112
+    deploy_energy_wall_button.offset_bottom = -62
+    deploy_energy_wall_button.z_index = 12
+    deploy_energy_wall_button.pressed.connect(_deploy_energy_wall)
+    hud_layer.add_child(deploy_energy_wall_button)
 
     ping_category_button = Button.new()
     ping_category_button.text = "PING: LOCATION"
