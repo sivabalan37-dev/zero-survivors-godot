@@ -1,6 +1,6 @@
 # ZERO SURVIVORS — Godot prototype
 
-Original mobile battle-royale project. Phase 7 adds a separate Cloudflare API source foundation for Firebase-verified game sessions, D1 username claims and authenticated room handshakes. Phase 6 adds a Firebase email/password account and profile foundation for the dedicated ZERO SURVIVORS Firebase project. Phase 5 adds a six-stage Null Storm schedule, match timer/state tracking and roaming bot movement prototypes, building on the Phase 4 inventory and pickup systems for the Veyra Island greybox. This remains an offline prototype, not a finished multiplayer game.
+Original mobile battle-royale project. Phase 7 adds a separate Cloudflare API source foundation for Firebase-verified game sessions, D1 username claims and authenticated room handshakes. Phase 6 adds a Firebase email/password account and profile foundation for the dedicated ZERO SURVIVORS Firebase project. Phase 5 adds a six-stage Null Storm schedule, match timer/state tracking and roaming bot movement prototypes, building on the Phase 4 inventory and pickup systems for the Veyra Island greybox. Phase 20 now adds a 200 HP pool and a 200 MP (Momentum Points) reserve prototype with server-side gradual MP-to-HP restoration. This remains a prototype, not a finished or deployed multiplayer game.
 
 ## Engine
 - Godot 4.x / GDScript
@@ -30,10 +30,11 @@ Original mobile battle-royale project. Phase 7 adds a separate Cloudflare API so
 - D1-backed unique username claim and authenticated WebSocket room gateway source
 - Godot API client for obtaining the game session and claiming a username
 - Proximity pickups, collection notifications and BAG inventory panel
-- Anchored HUD, match timer and Null Storm phase/radius display
+- Anchored HUD, 200 HP and MP bars, match timer and Null Storm phase/radius display
+- Server-authoritative health, bounded damage events, elimination placeholder and gradual MP-to-HP conversion source
 
 ## Not implemented yet
-Health restoration, armor damage absorption, weapon firing, ammo consumption, item dropping, random loot tables, enterable buildings, vehicles, bot decision-making and navigation, online matchmaking, server-authoritative inventory, native Google sign-in plugin, refresh-token renewal, deployed Cloudflare session services, matchmaking, authoritative multiplayer simulation, anti-cheat, production art/audio and Android export signing.
+Weapon/projectile hit detection, active storm/fall damage sources, MP pickups/objectives, armor damage absorption, healing items, crate looting and server-authoritative inventory, weapon firing, ammo consumption, item dropping, random loot tables, enterable buildings, vehicles, bot decision-making and navigation, native Google sign-in plugin, refresh-token renewal, deployed Cloudflare session services, live multiplayer validation, anti-cheat, production art/audio and Android export signing.
 
 ## Planned phases
 1. Movement sandbox — source implemented; awaiting device verification.
