@@ -93,9 +93,15 @@ var nearest_vehicle_id := ""
 var vehicle_interact_button: Button
 var vehicle_repair_button: Button
 var vehicle_status_label: Label
+var vehicle_lights_button: Button
+var vehicle_horn_button: Button
+var vehicle_lights_enabled := false
+var day_night_environment: WorldEnvironment
+var day_night_sun: DirectionalLight3D
 
 func _ready() -> void:
     _build_world()
+    _build_day_night_lighting()
     _build_match_rules()
     _build_player()
     combat_feedback = COMBAT_FEEDBACK_SCRIPT.new()
@@ -150,6 +156,7 @@ func _process(delta: float) -> void:
             var received_server_ms := int(server_storm_state.get("serverTime", server_now_ms))
             var elapsed_since_update := maxi(0, server_now_ms - received_server_ms)
             var remaining_ms := maxi(0, int(server_storm_state.get("remainingMs", 600000)) - elapsed_since_update)
+            _update_day_night(600.0 - float(remaining_ms) / 1000.0)
             timer_label.text = "MATCH  %02d:%02d" % [remaining_ms / 60000, (remaining_ms / 1000) % 60]
             storm_label.text = "NULL STORM • %s • %.0f m" % [
                 str(server_storm_state.get("phaseName", "SIGNAL")),
@@ -165,6 +172,7 @@ func _process(delta: float) -> void:
             storm_label.text = "NULL STORM • WAITING FOR SERVER"
     else:
         var remaining := match_rules.get_time_remaining() if is_instance_valid(match_rules) else 600.0
+        _update_day_night(600.0 - remaining)
         timer_label.text = "MATCH  %02d:%02d" % [int(remaining) / 60, int(remaining) % 60]
         if is_instance_valid(match_rules):
             storm_label.text = "%s  •  %.0f m" % [match_rules.get_phase_name(), match_rules.storm_radius]
@@ -219,6 +227,43 @@ func _process(delta: float) -> void:
             var visual: ZeroSurvivorsHeroVisual = remote.get_meta("hero_visual")
             if is_instance_valid(visual):
                 visual.animate(delta, render_speed)
+
+func _build_day_night_lighting() -> void:
+    day_night_environment = WorldEnvironment.new()
+    day_night_environment.name = "MatchDayNightEnvironment"
+    var environment := Environment.new()
+    environment.background_mode = Environment.BG_SKY
+    var sky := Sky.new()
+    var sky_material := ProceduralSkyMaterial.new()
+    sky_material.sky_top_color = Color("#16375d")
+    sky_material.sky_horizon_color = Color("#b9c5cf")
+    sky_material.ground_bottom_color = Color("#17231d")
+    sky_material.ground_horizon_color = Color("#87938b")
+    sky.sky_material = sky_material
+    environment.sky = sky
+    environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+    environment.ambient_light_color = Color("#d9e5ef")
+    environment.ambient_light_energy = 0.8
+    day_night_environment.environment = environment
+    add_child(day_night_environment)
+
+    day_night_sun = DirectionalLight3D.new()
+    day_night_sun.name = "MatchSun"
+    day_night_sun.rotation = Vector3(deg_to_rad(-42.0), deg_to_rad(-25.0), 0.0)
+    day_night_sun.light_energy = 1.1
+    day_night_sun.shadow_enabled = false
+    add_child(day_night_sun)
+
+func _update_day_night(match_elapsed: float) -> void:
+    var cycle := fposmod(match_elapsed, 600.0) / 600.0
+    var daylight := 0.16 + 0.84 * (0.5 + 0.5 * cos(TAU * cycle))
+    var night := 1.0 - daylight
+    if is_instance_valid(day_night_sun):
+        day_night_sun.light_energy = 0.12 + daylight * 1.15
+        day_night_sun.rotation.x = lerpf(deg_to_rad(-8.0), deg_to_rad(-168.0), cycle)
+    if is_instance_valid(day_night_environment) and is_instance_valid(day_night_environment.environment):
+        day_night_environment.environment.ambient_light_energy = 0.22 + daylight * 0.62
+        day_night_environment.environment.ambient_light_color = Color("#7186ad").lerp(Color("#d9e5ef"), daylight)
 
 func _build_match_rules() -> void:
     match_rules = MATCH_RULES_SCRIPT.new()
@@ -340,6 +385,7 @@ func _build_backend_client() -> void:
     backend_client.vehicle_state_updated.connect(_on_vehicle_state_updated)
     backend_client.vehicle_action_updated.connect(_on_vehicle_action_updated)
     backend_client.vehicle_impact_received.connect(_on_vehicle_impact_received)
+    backend_client.vehicle_horn_received.connect(_on_vehicle_horn_received)
     backend_client.squad_ping_received.connect(_on_squad_ping_received)
     backend_client.match_instance_disconnected.connect(_on_match_instance_disconnected)
     backend_client.character_action_updated.connect(_on_character_action_updated)
@@ -792,6 +838,8 @@ func _update_vehicle_interaction_ui() -> void:
     if not online:
         vehicle_interact_button.visible = false
         vehicle_status_label.visible = false
+        vehicle_lights_button.visible = false
+        vehicle_horn_button.visible = false
         nearest_vehicle_id = ""
         return
     if player.vehicle_mode_enabled:
@@ -799,6 +847,9 @@ func _update_vehicle_interaction_ui() -> void:
         vehicle_interact_button.disabled = false
         vehicle_interact_button.text = "EXIT VEHICLE"
         vehicle_repair_button.visible = false
+        vehicle_lights_button.visible = player.vehicle_seat == "driver"
+        vehicle_horn_button.visible = true
+        vehicle_lights_button.text = "LIGHTS • ON" if vehicle_lights_enabled else "LIGHTS • OFF"
         vehicle_status_label.visible = true
         var occupied_health := 300.0
         var occupied_max := 300.0
@@ -813,6 +864,8 @@ func _update_vehicle_interaction_ui() -> void:
         ]
         return
 
+    vehicle_lights_button.visible = false
+    vehicle_horn_button.visible = false
     nearest_vehicle_id = ""
     var nearest_distance := 7.0
     var nearest_type := ""
@@ -857,6 +910,24 @@ func _on_vehicle_interact_pressed() -> void:
     if sent:
         pickup_notice.text = "VEHICLE REQUEST SENT…"
         notice_time = 2.0
+
+func _on_vehicle_lights_pressed() -> void:
+    if not is_instance_valid(backend_client) or not player.vehicle_mode_enabled or player.vehicle_seat != "driver":
+        return
+    var desired := not vehicle_lights_enabled
+    if backend_client.set_online_vehicle_lights(desired):
+        vehicle_lights_enabled = desired
+        vehicle_lights_button.text = "LIGHTS • ON" if desired else "LIGHTS • OFF"
+
+func _on_vehicle_horn_pressed() -> void:
+    if is_instance_valid(backend_client) and player.vehicle_mode_enabled:
+        backend_client.honk_online_vehicle()
+
+func _on_vehicle_horn_received(details: Dictionary) -> void:
+    var vehicle_id := str(details.get("vehicleId", ""))
+    var visual: Node3D = vehicle_visuals.get(vehicle_id)
+    if is_instance_valid(visual) and visual.has_method("play_horn"):
+        visual.call("play_horn")
 
 func _on_vehicle_repair_pressed() -> void:
     if nearest_vehicle_id.is_empty() or not is_instance_valid(backend_client):
@@ -1357,6 +1428,38 @@ func _build_touch_controls() -> void:
     vehicle_interact_button.visible = false
     vehicle_interact_button.pressed.connect(_on_vehicle_interact_pressed)
     hud_layer.add_child(vehicle_interact_button)
+
+    vehicle_lights_button = Button.new()
+    vehicle_lights_button.name = "VehicleLightsButton"
+    vehicle_lights_button.text = "LIGHTS • OFF"
+    vehicle_lights_button.anchor_left = 1.0
+    vehicle_lights_button.anchor_top = 1.0
+    vehicle_lights_button.anchor_right = 1.0
+    vehicle_lights_button.anchor_bottom = 1.0
+    vehicle_lights_button.offset_left = -158
+    vehicle_lights_button.offset_top = -318
+    vehicle_lights_button.offset_right = -16
+    vehicle_lights_button.offset_bottom = -266
+    vehicle_lights_button.add_theme_font_size_override("font_size", 12)
+    vehicle_lights_button.visible = false
+    vehicle_lights_button.pressed.connect(_on_vehicle_lights_pressed)
+    hud_layer.add_child(vehicle_lights_button)
+
+    vehicle_horn_button = Button.new()
+    vehicle_horn_button.name = "VehicleHornButton"
+    vehicle_horn_button.text = "HORN"
+    vehicle_horn_button.anchor_left = 1.0
+    vehicle_horn_button.anchor_top = 1.0
+    vehicle_horn_button.anchor_right = 1.0
+    vehicle_horn_button.anchor_bottom = 1.0
+    vehicle_horn_button.offset_left = -158
+    vehicle_horn_button.offset_top = -380
+    vehicle_horn_button.offset_right = -16
+    vehicle_horn_button.offset_bottom = -326
+    vehicle_horn_button.add_theme_font_size_override("font_size", 14)
+    vehicle_horn_button.visible = false
+    vehicle_horn_button.pressed.connect(_on_vehicle_horn_pressed)
+    hud_layer.add_child(vehicle_horn_button)
 
     vehicle_repair_button = Button.new()
     vehicle_repair_button.name = "VehicleRepairButton"
