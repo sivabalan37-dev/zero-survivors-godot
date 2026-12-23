@@ -41,6 +41,7 @@ var hero_visual: ZeroSurvivorsHeroVisual
 var has_server_position := false
 var server_target_position := Vector3.ZERO
 var server_target_yaw := 0.0
+var spectator_target: Node3D
 
 func _ready() -> void:
     _ensure_actions()
@@ -126,7 +127,10 @@ func _process(delta: float) -> void:
         player_body_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if skill_stealth_active else BaseMaterial3D.TRANSPARENCY_DISABLED
         player_body_material.albedo_color = Color(0.92, 0.72, 0.28, 0.3) if skill_stealth_active else Color(0.92, 0.72, 0.28, 1.0)
     if is_instance_valid(camera_pivot):
-        var target := global_position + Vector3.UP * 1.45
+        var follow_position := global_position
+        if network_eliminated and is_instance_valid(spectator_target) and spectator_target.visible:
+            follow_position = spectator_target.global_position
+        var target := follow_position + Vector3.UP * 1.45
         camera_pivot.global_position = camera_pivot.global_position.lerp(target, 1.0 - exp(-camera_follow_speed * delta))
 
 func set_authoritative_equipment(equipment: Dictionary) -> void:
@@ -249,14 +253,22 @@ func apply_authoritative_status(health: int, max_health: int, mp: float, max_mp:
     authoritative_health = clampi(health, 0, authoritative_max_health)
     authoritative_max_mp = maxf(0.0, max_mp)
     authoritative_mp = clampf(mp, 0.0, authoritative_max_mp)
+    var was_eliminated := network_eliminated
     network_eliminated = eliminated
-    visible = not eliminated
+    visible = true
     if is_instance_valid(body_collider):
         body_collider.disabled = eliminated
     if eliminated:
         velocity = Vector3.ZERO
         touch_move = Vector2.ZERO
         network_jump_pending = false
+        if not was_eliminated and is_instance_valid(hero_visual):
+            hero_visual.play_elimination()
+    elif is_instance_valid(hero_visual):
+        hero_visual.visible = true
+
+func set_spectator_target(target: Node3D) -> void:
+    spectator_target = target
 
 func apply_authoritative_transform(server_position: Vector3, server_yaw: float) -> void:
     server_target_position = server_position
