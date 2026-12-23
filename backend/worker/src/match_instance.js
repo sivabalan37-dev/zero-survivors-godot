@@ -116,12 +116,13 @@ export class MatchInstance {
     }
 
     const {
-      grantHash, playerId, playerRef, matchId, ticketId,
+      grantHash, playerId, playerRef, matchId, instanceId, ticketId,
       team, spawn, expiresAt
     } = body || {};
     if (!validText(grantHash, 40, 64) || !/^[A-Za-z0-9_-]+$/.test(grantHash)
       || !validText(playerId, 1, 128) || !validText(playerRef, 3, 32)
       || !/^zs_[A-Za-z0-9]{10,30}$/.test(matchId || "")
+      || !/^zsi_[A-Za-z0-9]{10,30}$/.test(instanceId || "")
       || !validText(ticketId, 8, 64)
       || !team || typeof team !== "object"
       || !validText(team.teamId, 8, 128)
@@ -147,6 +148,7 @@ export class MatchInstance {
       if (!existingMeta) {
         await txn.put("meta", {
           matchId,
+          instanceId,
           mapId: "veyra_island",
           mapVersion: "greybox-220-v1",
           runtimeStatus: "reserved",
@@ -234,7 +236,7 @@ export class MatchInstance {
     server.send(JSON.stringify({
       type: "welcome",
       matchId: reservation.meta.matchId,
-      instanceId: reservation.meta.matchId,
+      instanceId: reservation.meta.instanceId,
       mapId: reservation.meta.mapId,
       mapVersion: reservation.meta.mapVersion,
       player: publicPlayer(reservation.player)
