@@ -1,3 +1,5 @@
+import { isSafeTeamSpawnCenter } from "./world_collision.js";
+
 const MODES = new Set(["solo", "duo", "squad"]);
 const REGIONS = new Set(["asia", "europe", "north-america"]);
 const PLAYERS_PER_MATCH = 50;
@@ -67,6 +69,7 @@ function isSpawnPointAllowed(x, z) {
   if (SPAWN_RIVERS.some(([ax, az, bx, bz, exclusion]) =>
     distanceToSegment(x, z, ax, az, bx, bz) < exclusion
   )) return false;
+  if (!isSafeTeamSpawnCenter(x, z)) return false;
   return true;
 }
 
