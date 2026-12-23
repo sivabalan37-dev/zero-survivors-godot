@@ -16,6 +16,7 @@ const ONLINE_LOOT_SCRIPT := preload("res://scripts/online_loot_pickup.gd")
 const COMBAT_FEEDBACK_SCRIPT := preload("res://scripts/combat_feedback.gd")
 const MINIMAP_SCRIPT := preload("res://scripts/veyra_minimap.gd")
 const AIRDROP_VISUAL_SCRIPT := preload("res://scripts/airdrop_flyover.gd")
+const VEHICLE_VISUAL_SCRIPT := preload("res://scripts/vehicle_visual.gd")
 
 var player: CharacterBody3D
 var status_label: Label
@@ -86,6 +87,11 @@ var combat_fire_button: Button
 var combat_reload_button: Button
 var combat_sequence := 0
 var combat_feedback: Node3D
+var vehicle_visuals: Dictionary = {}
+var vehicle_states: Array = []
+var nearest_vehicle_id := ""
+var vehicle_interact_button: Button
+var vehicle_status_label: Label
 
 func _ready() -> void:
     _build_world()
@@ -199,6 +205,8 @@ func _process(delta: float) -> void:
             storm_warning.visible = false
         if is_instance_valid(minimap) and is_instance_valid(player):
             minimap.call("set_map_state", player.global_position, player.rotation.y, 95.0, false)
+
+    _update_vehicle_interaction_ui()
 
     for remote in remote_players.values():
         if is_instance_valid(remote):
@@ -328,6 +336,8 @@ func _build_backend_client() -> void:
     backend_client.match_results_received.connect(_on_match_results_received)
     backend_client.storm_state_received.connect(_on_storm_state_received)
     backend_client.airdrop_state_updated.connect(_on_airdrop_state_updated)
+    backend_client.vehicle_state_updated.connect(_on_vehicle_state_updated)
+    backend_client.vehicle_action_updated.connect(_on_vehicle_action_updated)
     backend_client.squad_ping_received.connect(_on_squad_ping_received)
     backend_client.match_instance_disconnected.connect(_on_match_instance_disconnected)
     backend_client.character_action_updated.connect(_on_character_action_updated)
@@ -345,12 +355,14 @@ func _on_match_instance_connected(details: Dictionary) -> void:
     local_player_ref = str(local_info.get("playerRef", ""))
     local_team_index = int(local_info.get("teamIndex", -1))
     _on_airdrop_state_updated(details.get("airdrops", []) if details.get("airdrops", []) is Array else [])
+    _on_vehicle_state_updated(details.get("vehicles", []) if details.get("vehicles", []) is Array else [])
     var initial_storm: Dictionary = details.get("storm", {}) if details.get("storm", {}) is Dictionary else {}
     if not initial_storm.is_empty():
         _on_storm_state_received(initial_storm)
     if not local_player_ref.is_empty():
         player.enter_network_match(local_info)
-        jump_button.disabled = false
+        player.set_vehicle_occupancy(str(local_info.get("vehicleId", "")), str(local_info.get("vehicleSeat", "")))
+        jump_button.disabled = player.vehicle_mode_enabled
         combat_fire_button.disabled = false
         combat_reload_button.disabled = false
         character_select.disabled = false
@@ -405,7 +417,14 @@ func _apply_remote_player_entry(entry: Dictionary) -> void:
     if player_ref == local_player_ref:
         local_team_index = int(entry.get("teamIndex", local_team_index))
         player.apply_authoritative_transform(target, server_yaw)
+        player.set_vehicle_occupancy(str(entry.get("vehicleId", "")), str(entry.get("vehicleSeat", "")))
         player.apply_authoritative_status(current_health, max_health, current_mp, max_mp, eliminated)
+        if is_instance_valid(jump_button):
+            jump_button.disabled = eliminated or player.vehicle_mode_enabled
+        if is_instance_valid(combat_fire_button):
+            combat_fire_button.disabled = eliminated or player.vehicle_mode_enabled
+        if is_instance_valid(combat_reload_button):
+            combat_reload_button.disabled = eliminated or player.vehicle_mode_enabled
         health_bar.max_value = max_health
         health_bar.value = current_health
         health_text.text = "HP  %d / %d" % [current_health, max_health]
@@ -454,7 +473,8 @@ func _apply_remote_player_entry(entry: Dictionary) -> void:
     if eliminated and not was_eliminated and is_instance_valid(remote_visual):
         remote_visual.play_elimination()
     remote.set_meta("server_eliminated", eliminated)
-    remote.visible = bool(entry.get("connected", false)) and (not eliminated or (is_instance_valid(remote_visual) and remote_visual.is_elimination_playing())) and not concealed
+    var riding_vehicle := not str(entry.get("vehicleId", "")).is_empty()
+    remote.visible = bool(entry.get("connected", false)) and (not eliminated or (is_instance_valid(remote_visual) and remote_visual.is_elimination_playing())) and not concealed and not riding_vehicle
     if spectator_target_ref == player_ref and (eliminated or not bool(entry.get("connected", false))):
         _cycle_spectator_target()
 
@@ -731,6 +751,89 @@ func _on_loot_state_updated(state: Dictionary) -> void:
             if is_instance_valid(old_pickup):
                 old_pickup.queue_free()
             online_loot_nodes.erase(pickup_id)
+
+func _on_vehicle_state_updated(vehicles: Array) -> void:
+    vehicle_states = vehicles.duplicate(true)
+    var seen := {}
+    for details in vehicle_states:
+        if not details is Dictionary:
+            continue
+        var vehicle_id := str(details.get("vehicleId", ""))
+        if vehicle_id.is_empty():
+            continue
+        seen[vehicle_id] = true
+        var visual: Node3D = vehicle_visuals.get(vehicle_id)
+        if not is_instance_valid(visual):
+            visual = Node3D.new()
+            visual.name = "Vehicle_" + vehicle_id
+            visual.set_script(VEHICLE_VISUAL_SCRIPT)
+            visual.call("configure", details)
+            add_child(visual)
+            vehicle_visuals[vehicle_id] = visual
+        else:
+            visual.call("update_from_server", details)
+    for old_id in vehicle_visuals.keys():
+        if not seen.has(old_id):
+            var old_visual: Node3D = vehicle_visuals[old_id]
+            if is_instance_valid(old_visual):
+                old_visual.queue_free()
+            vehicle_visuals.erase(old_id)
+    _update_vehicle_interaction_ui()
+
+func _update_vehicle_interaction_ui() -> void:
+    if not is_instance_valid(vehicle_interact_button) or not is_instance_valid(player):
+        return
+    var online := player.network_mode_enabled and is_instance_valid(backend_client) and backend_client.is_match_connected()
+    if not online:
+        vehicle_interact_button.visible = false
+        vehicle_status_label.visible = false
+        nearest_vehicle_id = ""
+        return
+    if player.vehicle_mode_enabled:
+        vehicle_interact_button.visible = true
+        vehicle_interact_button.disabled = false
+        vehicle_interact_button.text = "EXIT VEHICLE"
+        vehicle_status_label.visible = true
+        vehicle_status_label.text = "DRIVER • YOU CONTROL THE VEHICLE" if player.vehicle_seat == "driver" else "PASSENGER • SEAT OCCUPIED"
+        return
+
+    nearest_vehicle_id = ""
+    var nearest_distance := 7.0
+    var nearest_type := ""
+    for details in vehicle_states:
+        if not details is Dictionary:
+            continue
+        var position_data: Dictionary = details.get("position", {}) if details.get("position", {}) is Dictionary else {}
+        var vehicle_position := Vector3(
+            float(position_data.get("x", 0.0)),
+            float(position_data.get("y", 1.0)),
+            float(position_data.get("z", 0.0))
+        )
+        var distance := Vector2(player.global_position.x - vehicle_position.x, player.global_position.z - vehicle_position.z).length()
+        if distance < nearest_distance:
+            nearest_distance = distance
+            nearest_vehicle_id = str(details.get("vehicleId", ""))
+            nearest_type = str(details.get("vehicleType", "trail_rover"))
+    vehicle_interact_button.visible = not nearest_vehicle_id.is_empty()
+    vehicle_interact_button.disabled = nearest_vehicle_id.is_empty()
+    vehicle_interact_button.text = "ENTER BUGGY" if nearest_type == "sand_buggy" else "ENTER ROVER"
+    vehicle_status_label.visible = false
+
+func _on_vehicle_interact_pressed() -> void:
+    if not is_instance_valid(backend_client) or not backend_client.is_match_connected():
+        return
+    var sent := backend_client.exit_online_vehicle() if player.vehicle_mode_enabled else backend_client.enter_online_vehicle(nearest_vehicle_id)
+    if sent:
+        pickup_notice.text = "VEHICLE REQUEST SENT…"
+        notice_time = 2.0
+
+func _on_vehicle_action_updated(details: Dictionary) -> void:
+    if bool(details.get("ok", false)):
+        pickup_notice.text = "VEHICLE • %s" % str(details.get("seat", "READY")).replace("_", " ").to_upper()
+        notice_time = 2.5
+    else:
+        pickup_notice.text = "VEHICLE • %s" % str(details.get("code", "ACTION_FAILED")).replace("_", " ")
+        notice_time = 3.0
 
 func _on_airdrop_state_updated(airdrops: Array) -> void:
     active_airdrop_states = airdrops.duplicate(true)
@@ -1174,6 +1277,36 @@ func _build_touch_controls() -> void:
     combat_reload_button.pressed.connect(_reload_arc_tool)
     combat_reload_button.disabled = true
     hud_layer.add_child(combat_reload_button)
+
+    vehicle_status_label = Label.new()
+    vehicle_status_label.anchor_left = 1.0
+    vehicle_status_label.anchor_top = 1.0
+    vehicle_status_label.anchor_right = 1.0
+    vehicle_status_label.anchor_bottom = 1.0
+    vehicle_status_label.offset_left = -220
+    vehicle_status_label.offset_top = -224
+    vehicle_status_label.offset_right = -16
+    vehicle_status_label.offset_bottom = -196
+    vehicle_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    vehicle_status_label.add_theme_font_size_override("font_size", 11)
+    vehicle_status_label.visible = false
+    hud_layer.add_child(vehicle_status_label)
+
+    vehicle_interact_button = Button.new()
+    vehicle_interact_button.name = "VehicleInteractButton"
+    vehicle_interact_button.text = "ENTER VEHICLE"
+    vehicle_interact_button.anchor_left = 1.0
+    vehicle_interact_button.anchor_top = 1.0
+    vehicle_interact_button.anchor_right = 1.0
+    vehicle_interact_button.anchor_bottom = 1.0
+    vehicle_interact_button.offset_left = -158
+    vehicle_interact_button.offset_top = -190
+    vehicle_interact_button.offset_right = -16
+    vehicle_interact_button.offset_bottom = -132
+    vehicle_interact_button.add_theme_font_size_override("font_size", 13)
+    vehicle_interact_button.visible = false
+    vehicle_interact_button.pressed.connect(_on_vehicle_interact_pressed)
+    hud_layer.add_child(vehicle_interact_button)
 
 func _fire_arc_tool() -> void:
     if not is_instance_valid(backend_client) or not player.network_mode_enabled:
