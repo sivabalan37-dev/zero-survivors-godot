@@ -1127,6 +1127,59 @@ test("server vehicle movement stops before overlapping another vehicle", async (
   }
 });
 
+test("positive vehicle steering input turns toward the right side", async () => {
+  const { instance, storage, state } = makeInstance();
+  const originalNow = Date.now;
+  let now = 90_000;
+  Date.now = () => now;
+  try {
+    const vehicles = await instance.getVehicleSnapshot();
+    const vehicle = vehicles[0];
+    let safePoint = null;
+    for (let x = -70; x <= 70 && !safePoint; x += 5) {
+      for (let z = -70; z <= 70; z += 5) {
+        const farFromFleet = vehicles.slice(1).every((other) =>
+          Math.hypot(x - other.position.x, z - other.position.z) > 8
+        );
+        if (farFromFleet && isWorldPositionSafe(x, z, 1.9)
+          && isWorldPositionSafe(x + 0.1, z - 0.2, 1.9)) {
+          safePoint = { x, z };
+          break;
+        }
+      }
+    }
+    assert.ok(safePoint);
+    const stored = await storage.get("vehicle:" + vehicle.vehicleId);
+    await storage.put("vehicle:" + vehicle.vehicleId, {
+      ...stored, position: { x: safePoint.x, y: 1.0, z: safePoint.z }, rotationY: 0
+    });
+    storage.data.set("player:right-steer", {
+      playerId: "right-steer", playerRef: "P-RIGHTSTEER",
+      connectionId: "right-steer-connection",
+      position: { x: safePoint.x, y: 1.2, z: safePoint.z },
+      groundY: 1.2, rotationY: 0, health: 200, mp: 0,
+      eliminated: false, connected: true
+    });
+    const socket = {
+      deserializeAttachment: () => ({ playerId: "right-steer", connectionId: "right-steer-connection" }),
+      send: () => {}
+    };
+    state.sockets.push(socket);
+    await instance.webSocketMessage(socket, JSON.stringify({
+      type: "vehicle_enter", vehicleId: vehicle.vehicleId
+    }));
+    now += 100;
+    await instance.webSocketMessage(socket, JSON.stringify({
+      type: "vehicle_input", seq: 1, steer: 1, throttle: 1
+    }));
+    const moved = await storage.get("vehicle:" + vehicle.vehicleId);
+    assert.ok(moved.rotationY < 0);
+    assert.ok(moved.position.x > safePoint.x);
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
 test("server validates vehicle seats, driver controls, passenger sync and safe exit", async () => {
   const { instance, storage, state } = makeInstance();
   const originalNow = Date.now;
