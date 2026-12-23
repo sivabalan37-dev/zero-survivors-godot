@@ -26,6 +26,9 @@ func _ready() -> void:
         backend.matchmaking_ticket_updated.connect(_on_ticket_updated)
         backend.request_failed.connect(_on_request_failed)
         backend.session_created.connect(_on_session_created)
+    if is_instance_valid(backend) and backend.has_valid_session():
+        status_label.text = "Game server connected. Ready to search."
+        detail_label.text = "Choose Solo, Duo or Squad and your region."
     _refresh_controls()
 
 func _build_ui() -> void:
@@ -159,6 +162,7 @@ func _leave_queue() -> void:
         return
     status_label.text = "Leaving the queue…"
     backend.leave_matchmaking(_selected_mode(), _selected_region())
+    _refresh_controls()
 
 func _poll_status() -> void:
     if not queue_active or not is_instance_valid(backend) or backend.is_busy():
@@ -173,9 +177,7 @@ func _on_ticket_updated(ticket: Dictionary) -> void:
             var position := int(ticket.get("position", 0))
             status_label.text = "SEARCHING FOR PLAYERS"
             detail_label.text = "Queue position: %d • Mode: %s • Region: %s" % [position, mode_select.get_item_text(mode_select.selected), region_select.get_item_text(region_select.selected)]
-            if not poll_timer.is_stopped():
-                pass
-            else:
+            if poll_timer.is_stopped():
                 poll_timer.start()
         "matched":
             queue_active = false
@@ -208,6 +210,9 @@ func _on_session_created(_token: String, _expires_at: int) -> void:
 
 func _refresh_controls() -> void:
     var ready_to_search := is_instance_valid(backend) and backend.is_configured() and backend.has_valid_session()
-    join_button.disabled = not ready_to_search or queue_active or (is_instance_valid(backend) and backend.is_busy())
-    leave_button.disabled = not queue_active or (is_instance_valid(backend) and backend.is_busy())
-    refresh_button.disabled = not queue_active or (is_instance_valid(backend) and backend.is_busy())
+    var request_busy := is_instance_valid(backend) and backend.is_busy()
+    mode_select.disabled = queue_active or request_busy
+    region_select.disabled = queue_active or request_busy
+    join_button.disabled = not ready_to_search or queue_active or request_busy
+    leave_button.disabled = not queue_active or request_busy
+    refresh_button.disabled = not queue_active or request_busy
