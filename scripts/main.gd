@@ -113,7 +113,7 @@ func _process(delta: float) -> void:
             var dx := float(active_squad_ping.get("x", 0.0)) - player.global_position.x
             var dz := float(active_squad_ping.get("z", 0.0)) - player.global_position.z
             var angle := wrapf(rad_to_deg(atan2(dx, dz)) - rad_to_deg(player.rotation.y), -180.0, 180.0)
-            var direction := "N" if absf(angle) < 22.5 else ("E" if angle > 157.5 or angle < -157.5 else ("R" if angle > 0.0 else "L"))
+            var direction := "AHEAD" if absf(angle) < 45.0 else ("RIGHT" if angle < 135.0 and angle > 0.0 else ("BEHIND" if absf(angle) >= 135.0 else "LEFT"))
             ping_compass.text = "SQUAD PING  •  %s  •  %.0f m" % [direction, Vector2(dx,dz).length()]
     if character_notice_time > 0.0:
         character_notice_time -= delta
