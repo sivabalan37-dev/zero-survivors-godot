@@ -6,7 +6,11 @@ import {
   isWorldPositionBlocked,
   isWorldPositionSafe,
   isSafeTeamSpawnCenter,
-  getCollisionBoxCount
+  getCollisionBoxCount,
+  TREE_POSITIONS,
+  TREE_TRUNK_RADIUS,
+  WATER_CHANNELS,
+  BRIDGES
 } from "../src/world_collision.js";
 import { stepPlayerPosition } from "../src/match_instance.js";
 
@@ -38,4 +42,61 @@ test("server movement stops before a building collision and preserves wall slidi
   assert.ok(slide.z > 0);
   assert.equal(isWorldPositionBlocked(slide.x, slide.z), false);
   assert.equal(PLAYER_COLLISION_RADIUS, 0.55);
+});
+
+
+test("the fixed tree layout blocks trunks on both the client map and server model", () => {
+  assert.equal(TREE_POSITIONS.length, 90);
+  const [treeX, treeZ] = TREE_POSITIONS[0];
+  assert.equal(isWorldPositionBlocked(treeX, treeZ), true);
+  assert.equal(isWorldPositionSafe(treeX + 1.1, treeZ), true);
+  assert.equal(TREE_TRUNK_RADIUS, 0.4);
+});
+
+test("water channels are blocked except for the three clear bridge decks", () => {
+  assert.equal(WATER_CHANNELS.length, 3);
+  assert.equal(BRIDGES.length, 3);
+
+  // Representative points on each channel, away from the bridge decks.
+  assert.equal(isWorldPositionBlocked(-19.05, 20), true);
+  assert.equal(isWorldPositionBlocked(65, 15), true);
+  assert.equal(isWorldPositionBlocked(-1, -100), true);
+
+  for (const bridge of BRIDGES) {
+    assert.equal(
+      isWorldPositionSafe(bridge.centerX, bridge.centerZ),
+      true,
+      "A player-sized footprint should fit on every bridge deck"
+    );
+  }
+});
+
+test("server movement stops at a river bank but can cross the channel on its bridge", () => {
+  let bankPosition = { x: -28.5, y: 1.2, z: 20 };
+  for (let step = 0; step < 20; step++) {
+    bankPosition = stepPlayerPosition(bankPosition, { moveX: 1, moveZ: 0 }, 0.1);
+  }
+  assert.equal(isWorldPositionBlocked(bankPosition.x, bankPosition.z), false);
+  assert.ok(bankPosition.x < -22.5, "The player must remain on the near bank");
+
+  const bridge = BRIDGES[0];
+  const start = {
+    x: bridge.centerX - bridge.axisX * 7,
+    y: 1.2,
+    z: bridge.centerZ - bridge.axisZ * 7
+  };
+  const finish = {
+    x: bridge.centerX + bridge.axisX * 7,
+    y: 1.2,
+    z: bridge.centerZ + bridge.axisZ * 7
+  };
+  assert.equal(isWorldPositionSafe(start.x, start.z), true);
+  assert.equal(isWorldPositionSafe(finish.x, finish.z), true);
+
+  let crossing = start;
+  for (let step = 0; step < 30; step++) {
+    crossing = stepPlayerPosition(crossing, { moveX: bridge.axisX, moveZ: bridge.axisZ }, 0.1);
+  }
+  assert.equal(isWorldPositionSafe(crossing.x, crossing.z), true);
+  assert.ok(crossing.x > start.x, "The player should progress across the bridge");
 });
