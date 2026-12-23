@@ -1,7 +1,7 @@
 import { WORLD_LIMIT, PLAYER_COLLISION_RADIUS, isWorldPositionBlocked, isWorldPositionSafe } from "./world_collision.js";
 import { CHARACTER_SKILLS, activateCharacterSkill, absorbShieldDamage } from "./character_skills.js";
 import { addInventoryItem, consumeInventoryItem, createPlayerInventory, equipInventoryItem, getPublicEquipment, publicInventory, splitInventoryForLoot, transferInventoryContents } from "./game_items.js";
-import { ARC_TOOL, normalizeCombatMessage, findArcToolTarget } from "./combat_rules.js";
+import { ARC_TOOL, WEAPONS, normalizeCombatMessage, findArcToolTarget } from "./combat_rules.js";
 
 const MAX_PLAYERS = 50;
 const GRANT_TTL_MAX_MS = 2 * 60 * 1000;
@@ -215,6 +215,8 @@ function publicPlayer(player) {
     skillActive: player.activeSkill && player.activeSkill.expiresAt > Date.now() ? player.activeSkill : null,
     equipment: getPublicEquipment(player.inventory),
     arcAmmo: Number.isSafeInteger(player.arcAmmo) ? player.arcAmmo : ARC_TOOL.magazineSize,
+    weaponAmmo: player.weaponAmmo && typeof player.weaponAmmo === "object" ? { ...player.weaponAmmo } : { arc_tool: ARC_TOOL.magazineSize, pulse_carbine: WEAPONS.pulse_carbine.magazine, nova_repeater: WEAPONS.nova_repeater.magazine },
+    equippedWeapon: player.inventory?.equipped?.tool || "arc_tool",
     arcMagazineSize: ARC_TOOL.magazineSize,
     arcReloadingUntil: Number.isFinite(player.arcReloadingUntil) ? player.arcReloadingUntil : 0
   };
@@ -635,17 +637,22 @@ export class MatchInstance {
         const player = await txn.get(key);
         if (!player || !player.connected || player.connectionId !== attachment.connectionId) return { code: "PLAYER_NOT_ACTIVE" };
         if (player.eliminated) return { code: "PLAYER_ELIMINATED" };
-        if (player.arcReloadingUntil > now) return { code: "RELOAD_IN_PROGRESS", retryAt: player.arcReloadingUntil };
-        if ((player.arcAmmo ?? ARC_TOOL.magazineSize) >= ARC_TOOL.magazineSize) return { code: "MAGAZINE_FULL" };
-        const updated = { ...player, arcReloadingUntil: now + ARC_TOOL.reloadMs };
+        const weaponId = player.inventory?.equipped?.tool || "arc_tool";
+        const weapon = WEAPONS[weaponId];
+        if (!weapon) return { code: "WEAPON_NOT_EQUIPPED" };
+        const ammo = player.weaponAmmo?.[weaponId] ?? weapon.magazine;
+        if (player.weaponReloadingUntil > now) return { code: "RELOAD_IN_PROGRESS", retryAt: player.weaponReloadingUntil };
+        if (ammo >= weapon.magazine) return { code: "MAGAZINE_FULL" };
+        if (weapon.ammo && (player.inventory?.items?.[weapon.ammo] || 0) < 1) return { code: "NO_RESERVE_AMMO" };
+        const updated = { ...player, weaponReloadingUntil: now + weapon.reloadMs };
         await txn.put(key, updated);
-        return { code: "OK", player: updated };
+        return { code: "OK", player: updated, weapon };
       });
       if (result.code !== "OK") {
         ws.send(JSON.stringify({ type: "error", code: result.code, retryAt: result.retryAt || null }));
         return;
       }
-      ws.send(JSON.stringify({ type: "combat_reloading", reloadUntil: result.player.arcReloadingUntil, player: publicPlayer(result.player) }));
+      ws.send(JSON.stringify({ type: "combat_reloading", weaponId: result.weapon.id, reloadUntil: result.player.weaponReloadingUntil, player: publicPlayer(result.player) }));
       await this.broadcastPlayerUpdate(result.player);
       return;
     }
@@ -655,24 +662,43 @@ export class MatchInstance {
       const attacker = await txn.get(attackerKey);
       if (!attacker || !attacker.connected || attacker.connectionId !== attachment.connectionId) return { code: "PLAYER_NOT_ACTIVE" };
       if (attacker.eliminated) return { code: "PLAYER_ELIMINATED" };
-      if (!attacker.inventory?.equipped || attacker.inventory.equipped.tool !== "arc_tool") return { code: "TOOL_NOT_EQUIPPED" };
+      const weaponId = attacker.inventory?.equipped?.tool || "arc_tool";
+      const weapon = WEAPONS[weaponId];
+      if (!weapon || !attacker.inventory?.items?.[weaponId]) return { code: "WEAPON_NOT_EQUIPPED" };
       if (payload.seq <= (attacker.lastCombatSeq || 0)) return { code: "STALE_COMBAT_INPUT" };
-      if (attacker.arcReloadingUntil > now) return { code: "RELOAD_IN_PROGRESS", retryAt: attacker.arcReloadingUntil };
-      if (now - (attacker.lastCombatAt || 0) < ARC_TOOL.fireCooldownMs) return { code: "FIRE_RATE_LIMITED" };
-      const reloadFinished = Number.isFinite(attacker.arcReloadingUntil) && attacker.arcReloadingUntil > 0 && attacker.arcReloadingUntil <= now;
-      const ammo = reloadFinished ? ARC_TOOL.magazineSize : (Number.isSafeInteger(attacker.arcAmmo) ? attacker.arcAmmo : ARC_TOOL.magazineSize);
+      if (attacker.weaponReloadingUntil > now) return { code: "RELOAD_IN_PROGRESS", retryAt: attacker.weaponReloadingUntil };
+      if (now - (attacker.lastCombatAt || 0) < weapon.cooldownMs) return { code: "FIRE_RATE_LIMITED" };
+      const reloadFinished = Number.isFinite(attacker.weaponReloadingUntil) && attacker.weaponReloadingUntil > 0 && attacker.weaponReloadingUntil <= now;
+      const weaponAmmo = { ...(attacker.weaponAmmo || {}) };
+      let ammo = Number.isSafeInteger(weaponAmmo[weaponId]) ? weaponAmmo[weaponId] : weapon.magazine;
+      let inventory = createPlayerInventory(attacker.inventory);
+      if (reloadFinished) {
+        if (weapon.ammo) {
+          const reserve = inventory.items[weapon.ammo] || 0;
+          if (reserve < 1) return { code: "NO_RESERVE_AMMO" };
+          const needed = weapon.magazine - ammo;
+          const loaded = Math.min(needed, reserve);
+          inventory.items[weapon.ammo] = reserve - loaded;
+          if (inventory.items[weapon.ammo] <= 0) delete inventory.items[weapon.ammo];
+          ammo += loaded;
+        } else {
+          ammo = weapon.magazine;
+        }
+      }
       if (ammo <= 0) return { code: "MAGAZINE_EMPTY" };
       const roster = await txn.list({ prefix: "player:", limit: MAX_PLAYERS });
-      const target = findArcToolTarget(attacker, [...roster.values()]);
+      const target = findArcToolTarget(attacker, [...roster.values()], weapon);
+      weaponAmmo[weaponId] = ammo - 1;
       const updated = {
         ...attacker,
-        arcAmmo: ammo - 1,
-        arcReloadingUntil: reloadFinished ? 0 : (attacker.arcReloadingUntil || 0),
+        inventory,
+        weaponAmmo,
+        weaponReloadingUntil: reloadFinished ? 0 : (attacker.weaponReloadingUntil || 0),
         lastCombatAt: now,
         lastCombatSeq: payload.seq
       };
       await txn.put(attackerKey, updated);
-      return { code: "OK", attacker: updated, targetId: target?.playerId || null, targetRef: target?.playerRef || null };
+      return { code: "OK", attacker: updated, targetId: target?.playerId || null, targetRef: target?.playerRef || null, weapon };
     });
 
     if (result.code !== "OK") {
@@ -684,22 +710,24 @@ export class MatchInstance {
     if (result.targetId) {
       const damage = await this.applyServerDamage(
         result.targetId,
-        ARC_TOOL.damage,
+        result.weapon.damage,
         "arc_" + result.attacker.playerId.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 48) + "_" + String(payload.seq),
         "gameplay"
       );
       hit = damage.ok;
       targetHealth = damage.ok ? damage.player.health : null;
     }
+    const ammo = result.attacker.weaponAmmo[result.weapon.id];
     ws.send(JSON.stringify({
       type: "combat_result",
-      action: "arc_tool_pulse",
+      action: result.weapon.id + "_pulse",
+      weaponId: result.weapon.id,
       hit,
       targetRef: hit ? result.targetRef : null,
       targetHealth,
-      damage: hit ? ARC_TOOL.damage : 0,
-      ammo: result.attacker.arcAmmo,
-      magazineSize: ARC_TOOL.magazineSize,
+      damage: hit ? result.weapon.damage : 0,
+      ammo,
+      magazineSize: result.weapon.magazine,
       player: publicPlayer(result.attacker)
     }));
     await this.broadcastPlayerUpdate(result.attacker);
