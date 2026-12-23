@@ -6,7 +6,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "check": "node --check src/index.js && node --check src/matchmaker.js",
+    "check": "node --check src/index.js && node --check src/matchmaker.js && node --check src/match_instance.js",
     "test": "node --test test/*.test.js"
   }
 }
