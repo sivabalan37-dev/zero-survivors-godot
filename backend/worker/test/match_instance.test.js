@@ -4,7 +4,7 @@ import { MatchInstance, normalizeMovementInput, stepPlayerPosition, stepPlayerPh
 import { isWorldPositionBlocked, isWorldPositionSafe, isSafeTeamSpawnCenter } from "../src/world_collision.js";
 import { activateCharacterSkill, absorbShieldDamage } from "../src/character_skills.js";
 import { consumeInventoryItem, publicInventory, splitInventoryForLoot, transferInventoryContents } from "../src/game_items.js";
-import { ARC_TOOL, findArcToolTarget, normalizeCombatMessage } from "../src/combat_rules.js";
+import { ARC_TOOL, WEAPONS, findArcToolTarget, normalizeCombatMessage } from "../src/combat_rules.js";
 
 class MemoryStorage {
   constructor() {
@@ -1387,4 +1387,100 @@ test("completed Arc Tool reload restores the magazine only when the server timer
   const updated = await storage.get("player:" + playerId);
   assert.equal(updated.arcAmmo, ARC_TOOL.magazineSize - 1);
   assert.equal(updated.arcReloadingUntil, 0);
+});
+
+
+test("weapon definitions expose distinct fictional classes with bounded magazines and balance", () => {
+  assert.deepEqual(Object.keys(WEAPONS).sort(), ["arc_tool", "nova_repeater", "pulse_carbine"]);
+  assert.ok(WEAPONS.pulse_carbine.magazine > WEAPONS.nova_repeater.magazine);
+  assert.ok(WEAPONS.nova_repeater.damage > WEAPONS.pulse_carbine.damage);
+  assert.equal(WEAPONS.pulse_carbine.ammo, "pulse_cell");
+  assert.equal(WEAPONS.nova_repeater.ammo, "nova_charge");
+});
+
+test("server equips an owned weapon and rejects a weapon not in inventory", async () => {
+  const { instance, storage, state } = makeInstance();
+  const playerId = "weapon-switcher";
+  storage.data.set("player:" + playerId, {
+    playerId, playerRef: "P-WEAPON01", connectionId: "weapon-connection",
+    connected: true, eliminated: false, health: 200, mp: 0,
+    inventory: {
+      items: { arc_tool: 1, pulse_carbine: 1 },
+      equipped: { tool: "arc_tool", gadget: null }, armorLevel: 0
+    }
+  });
+  const packets = [];
+  const socket = {
+    deserializeAttachment: () => ({ playerId, connectionId: "weapon-connection" }),
+    send: raw => packets.push(JSON.parse(raw))
+  };
+  state.sockets.push(socket);
+  await instance.webSocketMessage(socket, JSON.stringify({ type: "equip_item", itemId: "pulse_carbine" }));
+  let player = await storage.get("player:" + playerId);
+  assert.equal(player.inventory.equipped.tool, "pulse_carbine");
+  assert.equal(packets.some(packet => packet.type === "equipment_updated"), true);
+  await instance.webSocketMessage(socket, JSON.stringify({ type: "equip_item", itemId: "nova_repeater" }));
+  assert.equal(packets.at(-1).code, "ITEM_NOT_OWNED");
+});
+
+test("Pulse Carbine consumes reserve ammo and applies its server-defined damage", async () => {
+  const { instance, storage, state } = makeInstance();
+  const attackerId = "pulse-attacker";
+  const targetId = "pulse-target";
+  storage.data.set("player:" + attackerId, {
+    playerId: attackerId, playerRef: "P-PULSE01", teamId: "team-a",
+    connectionId: "pulse-connection", connected: true, eliminated: false,
+    position: { x: 0, y: 1.2, z: 0 }, rotationY: 0,
+    health: 200, mp: 0, shield: 0, lastCombatAt: 0, lastCombatSeq: 0,
+    inventory: {
+      items: { arc_tool: 1, pulse_carbine: 1, pulse_cell: 10 },
+      equipped: { tool: "pulse_carbine", gadget: null }, armorLevel: 0
+    }
+  });
+  storage.data.set("player:" + targetId, {
+    playerId: targetId, playerRef: "P-PULSETGT", teamId: "team-b",
+    connectionId: "target-connection", connected: true, eliminated: false,
+    position: { x: 0, y: 1.2, z: -8 }, rotationY: Math.PI,
+    health: 200, mp: 0, shield: 0,
+    inventory: { items: { arc_tool: 1 }, equipped: { tool: "arc_tool", gadget: null }, armorLevel: 0 }
+  });
+  const packets = [];
+  const socket = {
+    deserializeAttachment: () => ({ playerId: attackerId, connectionId: "pulse-connection" }),
+    send: raw => packets.push(JSON.parse(raw))
+  };
+  state.sockets.push(socket);
+  await instance.webSocketMessage(socket, JSON.stringify({ type: "combat_fire", seq: 1 }));
+  const attacker = await storage.get("player:" + attackerId);
+  const target = await storage.get("player:" + targetId);
+  assert.equal(attacker.weaponAmmo.pulse_carbine, WEAPONS.pulse_carbine.magazine - 1);
+  assert.equal(attacker.inventory.items.pulse_cell, 10);
+  assert.equal(target.health, 200 - WEAPONS.pulse_carbine.damage);
+  assert.equal(packets.some(packet => packet.type === "combat_result" && packet.weaponId === "pulse_carbine"), true);
+});
+
+test("weapon reload consumes only available reserve ammo after the server timer completes", async () => {
+  const { instance, storage, state } = makeInstance();
+  const playerId = "pulse-reloader";
+  storage.data.set("player:" + playerId, {
+    playerId, playerRef: "P-PULSREL", connectionId: "pulse-reload-connection",
+    connected: true, eliminated: false, position: { x: 0, y: 1.2, z: 0 }, rotationY: 0,
+    weaponAmmo: { pulse_carbine: 2 },
+    weaponReloadingUntil: Date.now() - 10,
+    lastCombatAt: 0, lastCombatSeq: 0,
+    inventory: {
+      items: { arc_tool: 1, pulse_carbine: 1, pulse_cell: 5 },
+      equipped: { tool: "pulse_carbine", gadget: null }, armorLevel: 0
+    }
+  });
+  const socket = {
+    deserializeAttachment: () => ({ playerId, connectionId: "pulse-reload-connection" }),
+    send: () => {}
+  };
+  state.sockets.push(socket);
+  await instance.webSocketMessage(socket, JSON.stringify({ type: "combat_fire", seq: 1 }));
+  const player = await storage.get("player:" + playerId);
+  assert.equal(player.weaponAmmo.pulse_carbine, 1);
+  assert.equal(player.inventory.items.pulse_cell, 0);
+  assert.equal(player.weaponReloadingUntil, 0);
 });
