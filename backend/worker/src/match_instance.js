@@ -198,6 +198,8 @@ function publicPlayer(player) {
     position: player.position,
     rotationY: player.rotationY,
     connected: player.connected,
+    kills: Number.isSafeInteger(player.kills) ? player.kills : 0,
+    damageDealt: Number.isFinite(player.damageDealt) ? Math.max(0, player.damageDealt) : 0,
     health: Number.isFinite(player.health) ? player.health : MAX_HEALTH,
     maxHealth: MAX_HEALTH,
     mp: Number.isFinite(player.mp) ? player.mp : 0,
@@ -375,6 +377,8 @@ export class MatchInstance {
         health: existing?.health ?? MAX_HEALTH,
         mp: existing?.mp ?? 0,
         eliminated: existing?.eliminated ?? false,
+        kills: Number.isSafeInteger(existing?.kills) ? existing.kills : 0,
+        damageDealt: Number.isFinite(existing?.damageDealt) ? existing.damageDealt : 0,
         lootCrate: existing?.lootCrate ?? null,
         inventory: createPlayerInventory(existing?.inventory),
         arcAmmo: Number.isSafeInteger(existing?.arcAmmo) ? existing.arcAmmo : ARC_TOOL.magazineSize,
@@ -730,7 +734,8 @@ export class MatchInstance {
         result.targetId,
         result.weapon.damage,
         "arc_" + result.attacker.playerId.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 48) + "_" + String(payload.seq),
-        "gameplay"
+        "gameplay",
+        result.attacker.playerId
       );
       hit = damage.ok;
       targetHealth = damage.ok ? damage.player.health : null;
@@ -1047,7 +1052,7 @@ export class MatchInstance {
   // not exposed as an HTTP route or accepted as a WebSocket client message.
   // Future server-validated hazards/interactions must call this method after
   // determining a legitimate event; clients never choose damage values.
-  async applyServerDamage(targetPlayerId, amount, eventId, cause = "gameplay") {
+  async applyServerDamage(targetPlayerId, amount, eventId, cause = "gameplay", sourcePlayerId = null) {
     const allowedCauses = new Set(["gameplay", "storm", "fall"]);
     if (!validText(targetPlayerId, 1, 128)
       || !isFiniteNumber(amount) || amount <= 0 || amount > MAX_DAMAGE_PER_EVENT
@@ -1107,17 +1112,32 @@ export class MatchInstance {
       };
 
       await txn.put(playerKey, updated);
+      let attacker = null;
+      if (validText(sourcePlayerId, 1, 128) && sourcePlayerId !== targetPlayerId) {
+        const attackerKey = "player:" + sourcePlayerId;
+        const storedAttacker = await txn.get(attackerKey);
+        if (storedAttacker) {
+          attacker = {
+            ...storedAttacker,
+            kills: (Number.isSafeInteger(storedAttacker.kills) ? storedAttacker.kills : 0) + (eliminated ? 1 : 0),
+            damageDealt: (Number.isFinite(storedAttacker.damageDealt) ? storedAttacker.damageDealt : 0) + amount
+          };
+          await txn.put(attackerKey, attacker);
+        }
+      }
       await txn.put(eventKey, {
         targetPlayerId,
+        sourcePlayerId: validText(sourcePlayerId, 1, 128) ? sourcePlayerId : null,
         amount,
         cause,
         createdAt: now
       });
-      return { code: "OK", player: updated, damageApplied: healthBefore - healthAfter, shieldAbsorbed: shieldResult.absorbed, armorAbsorbed: Math.round(armorAbsorbed * 1000) / 1000 };
+      return { code: "OK", player: updated, attacker, damageApplied: healthBefore - healthAfter, shieldAbsorbed: shieldResult.absorbed, armorAbsorbed: Math.round(armorAbsorbed * 1000) / 1000 };
     });
 
     if (result.code !== "OK") return { ok: false, code: result.code };
     await this.broadcastPlayerUpdate(result.player);
+    if (result.attacker) await this.broadcastPlayerUpdate(result.attacker);
     await this.broadcastCombatEvent({
       type: "damage_state",
       targetRef: result.player.playerRef || "",
@@ -1131,13 +1151,89 @@ export class MatchInstance {
       serverTime: Date.now()
     });
     if (result.player.eliminated) await this.broadcastLootSnapshot();
+    const matchResults = await this.finalizeMatchIfComplete();
     return {
       ok: true,
       damageApplied: result.damageApplied,
+      matchResults,
       shieldAbsorbed: result.shieldAbsorbed,
       armorAbsorbed: result.armorAbsorbed,
       player: publicPlayer(result.player)
     };
+  }
+
+  async finalizeMatchIfComplete() {
+    const completed = await this.storage.transaction(async (txn) => {
+      const meta = await txn.get("meta");
+      if (!meta || meta.matchResults) return meta?.matchResults || null;
+      const roster = await txn.list({ prefix: "player:", limit: MAX_PLAYERS });
+      const players = [...roster.values()];
+      if (players.length < 2) return null;
+
+      const teams = new Map();
+      for (const player of players) {
+        const teamId = player.teamId || player.playerId;
+        if (!teams.has(teamId)) teams.set(teamId, []);
+        teams.get(teamId).push(player);
+      }
+      const rankedTeams = [...teams.entries()].map(([teamId, members]) => {
+        const active = members.some((member) => member.eliminated !== true);
+        const eliminatedTimes = members
+          .filter((member) => member.eliminated === true && Number.isFinite(member.eliminatedAt))
+          .map((member) => member.eliminatedAt);
+        return {
+          teamId,
+          members,
+          active,
+          lastEliminatedAt: eliminatedTimes.length ? Math.max(...eliminatedTimes) : 0
+        };
+      });
+      const activeTeams = rankedTeams.filter((team) => team.active);
+      if (activeTeams.length > 1) return null;
+
+      rankedTeams.sort((a, b) => {
+        if (a.active !== b.active) return a.active ? -1 : 1;
+        if (a.lastEliminatedAt !== b.lastEliminatedAt) return b.lastEliminatedAt - a.lastEliminatedAt;
+        return String(a.teamId).localeCompare(String(b.teamId));
+      });
+      const completedAt = Date.now();
+      const resultPlayers = [];
+      rankedTeams.forEach((team, teamIndex) => {
+        const teamPlacement = teamIndex + 1;
+        for (const member of team.members) {
+          const startAt = Number.isFinite(member.joinedAt) ? member.joinedAt : completedAt;
+          const endAt = Number.isFinite(member.eliminatedAt) ? member.eliminatedAt : completedAt;
+          resultPlayers.push({
+            playerRef: member.playerRef || "",
+            teamIndex: Number.isSafeInteger(member.teamIndex) ? member.teamIndex : 0,
+            teamPlacement,
+            placement: teamPlacement,
+            kills: Number.isSafeInteger(member.kills) ? member.kills : 0,
+            damageDealt: Math.round((Number.isFinite(member.damageDealt) ? member.damageDealt : 0) * 10) / 10,
+            survivalSeconds: Math.max(0, Math.floor((endAt - startAt) / 1000)),
+            eliminated: member.eliminated === true,
+            winner: team.active
+          });
+        }
+      });
+      resultPlayers.sort((a, b) => a.teamPlacement - b.teamPlacement || a.teamIndex - b.teamIndex || a.playerRef.localeCompare(b.playerRef));
+      const result = {
+        matchId: meta.matchId || "",
+        completedAt,
+        playerCount: players.length,
+        teamCount: rankedTeams.length,
+        winnerTeamIndex: activeTeams.length === 1
+          ? (Number.isSafeInteger(activeTeams[0].members[0].teamIndex) ? activeTeams[0].members[0].teamIndex : 0)
+          : 0,
+        players: resultPlayers
+      };
+      await txn.put("meta", { ...meta, runtimeStatus: "results", matchResults: result });
+      return result;
+    });
+    if (completed) {
+      await this.broadcastCombatEvent({ type: "match_results", results: completed });
+    }
+    return completed;
   }
 
   // MP rewards can only be issued by trusted server-side pickup/objective
