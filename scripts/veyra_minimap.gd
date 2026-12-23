@@ -31,6 +31,7 @@ var storm_active := false
 var outside_zone := false
 var teammate_markers: Array = []
 var squad_pings: Array = []
+var airdrop_markers: Array = []
 
 func _ready() -> void:
     custom_minimum_size = Vector2(156,156)
@@ -49,6 +50,10 @@ func set_map_state(world_position: Vector3, yaw: float, radius: float, active: b
 
 func set_teammates(teammates: Array) -> void:
     teammate_markers = teammates.duplicate(true)
+    queue_redraw()
+
+func set_airdrops(drops: Array) -> void:
+    airdrop_markers = drops.duplicate(true)
     queue_redraw()
 
 func add_squad_ping(ping: Dictionary) -> void:
@@ -119,6 +124,16 @@ func _draw() -> void:
         var safe_center_screen := _map_point(safe_center_world, center, scale_value)
         draw_arc(safe_center_screen, storm_px, 0.0, TAU, 72, Color(0.12,0.88,1.0,0.95), 2.0, true)
         draw_circle(safe_center_screen, 2.0, Color(0.12,0.88,1.0,1.0))
+
+    for airdrop in airdrop_markers:
+        if not airdrop is Dictionary:
+            continue
+        var pos: Dictionary = airdrop.get("position", {}) if airdrop.get("position", {}) is Dictionary else {}
+        var marker := _map_point(Vector2(float(pos.get("x", 0.0)), float(pos.get("z", 0.0))), center, scale_value)
+        var pulse := 1.0 + 0.18 * absf(sin(Time.get_ticks_msec() / 210.0))
+        draw_circle(marker, 5.5 * pulse, Color(1.0,0.48,0.08,0.28))
+        draw_colored_polygon(PackedVector2Array([marker + Vector2(0,-5), marker + Vector2(5,0), marker + Vector2(0,5), marker + Vector2(-5,0)]), Color(1.0,0.66,0.18,1.0))
+        draw_string(get_theme_default_font(), marker + Vector2(7,-5), "AIRDROP", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(1.0,0.82,0.52,1.0))
 
     var now_ms := int(Time.get_unix_time_from_system() * 1000.0)
     for ping in squad_pings:
