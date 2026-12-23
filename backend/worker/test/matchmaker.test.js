@@ -1,3 +1,4 @@
+import { isWorldPositionBlocked } from "../src/world_collision.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Matchmaker } from "../src/matchmaker.js";
@@ -70,6 +71,10 @@ test("queues players and assembles a match at exactly 50 players", async () => {
   ), true);
   assert.equal(new Set(match.teams.map((team) => team.teamId)).size, 50);
   assert.equal(tickets.every((ticket) => ticket.teamSize === 1 && ticket.teamPosition === 1), true);
+  for (const ticket of tickets) {
+    const spawn = ticket.spawn.position;
+    assert.equal(isWorldPositionBlocked(spawn.x, spawn.z), false);
+  }
   assert.equal(match.instance.status, "reserved");
   assert.equal(match.instance.runtimeStatus, "not_provisioned");
   assert.equal(match.instance.mapId, "veyra_island");
