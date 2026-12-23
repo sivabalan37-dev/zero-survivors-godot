@@ -179,13 +179,16 @@ func equip_online_item(item_id: String) -> bool:
         "itemId": item_id
     })) == OK
 
-func send_squad_ping(world_position: Vector2) -> bool:
+func send_squad_ping(world_position: Vector2, ping_type: String = "location") -> bool:
     if not is_match_connected():
         return false
     if absf(world_position.x) > 110.0 or absf(world_position.y) > 110.0:
         return false
+    if not ["location", "danger", "loot"].has(ping_type):
+        return false
     return match_socket.send_text(JSON.stringify({
         "type": "squad_ping",
+        "pingType": ping_type,
         "x": world_position.x,
         "z": world_position.y
     })) == OK
