@@ -21,14 +21,15 @@ The first island blockout is a 220 × 220 Godot-world-unit play space, represent
 
 ## Traversal and landmarks
 - Connected greybox roads between major locations.
-- Three water channels and three simple bridge crossings.
-- Low-poly tree cover distributed across the island.
+- Three water channels with three aligned bridge crossings; water blocks movement outside the bridge decks.
+- Ninety deterministic low-poly trees with trunk collision bodies; canopies are visual-only.
 - Five visual Reboot Beacon placeholders between named places.
 - Building blockouts use static collision bodies.
 
 ## Current limitations
 - Flat blockout, not sculpted 3D terrain.
-- Rivers are visual strips; water physics and swimming are not implemented.
+- River strips are blocking movement zones with static collision barriers; the bridge decks are the only planned walkable crossings. Swimming, water-depth physics and boats are not implemented.
+- Tree trunks collide; canopies do not.
 - Building shells are collision-blocked; enterable interiors and doors are future work.
 - Reboot Beacons are visual placeholders only; no interaction or revive logic exists.
 - No Godot runtime or Android profiling has been completed yet.
