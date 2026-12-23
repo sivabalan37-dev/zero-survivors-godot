@@ -414,6 +414,7 @@ export class MatchInstance {
     }
 
     const loot = await this.getLootSnapshot();
+    const crates = await this.getLootCrateSnapshot();
     server.send(JSON.stringify({
       type: "welcome",
       matchId: reservation.meta.matchId,
@@ -422,7 +423,8 @@ export class MatchInstance {
       mapVersion: reservation.meta.mapVersion,
       player: publicPlayer(reservation.player),
       inventory: publicInventory(reservation.player.inventory),
-      loot
+      loot,
+      crates
     }));
     await this.broadcastSnapshot(reservation.meta.matchId);
     return new Response(null, { status: 101, webSocket: client });
@@ -458,6 +460,10 @@ export class MatchInstance {
     }
     if (payload?.type === "loot_claim") {
       await this.handleLootClaim(ws, attachment, payload);
+      return;
+    }
+    if (payload?.type === "crate_claim") {
+      await this.handleCrateClaim(ws, attachment, payload);
       return;
     }
     if (payload?.type === "equip_item") {
@@ -584,10 +590,23 @@ export class MatchInstance {
       }));
   }
 
+  async getLootCrateSnapshot() {
+    const stored = await this.storage.list({ prefix: "loot-crate:", limit: MAX_PLAYERS });
+    return [...stored.values()]
+      .filter((crate) => crate && crate.itemCount > 0 && crate.contents && Object.keys(crate.contents).length > 0)
+      .map((crate) => ({
+        crateId: crate.crateId,
+        position: crate.position,
+        itemCount: crate.itemCount,
+        createdAt: crate.createdAt
+      }));
+  }
+
   async broadcastLootSnapshot() {
     const packet = JSON.stringify({
       type: "loot_state",
       drops: await this.getLootSnapshot(),
+      crates: await this.getLootCrateSnapshot(),
       serverTime: Date.now()
     });
     for (const socket of this.state.getWebSockets()) {
@@ -644,6 +663,80 @@ export class MatchInstance {
       dropId,
       itemId: result.drop.itemId,
       amount: result.drop.amount,
+      inventory: publicInventory(result.player.inventory),
+      player: publicPlayer(result.player)
+    }));
+    await this.broadcastPlayerUpdate(result.player);
+    await this.broadcastLootSnapshot();
+  }
+
+  async handleCrateClaim(ws, attachment, payload) {
+    const crateId = payload.crateId;
+    if (typeof crateId !== "string" || !/^crate_[A-Za-z0-9_-]{12,96}$/.test(crateId)) {
+      ws.send(JSON.stringify({ type: "error", code: "INVALID_CRATE_ID" }));
+      return;
+    }
+    const result = await this.storage.transaction(async (txn) => {
+      const playerKey = "player:" + attachment.playerId;
+      const player = await txn.get(playerKey);
+      if (!player || !player.connected || player.connectionId !== attachment.connectionId) {
+        return { code: "PLAYER_NOT_ACTIVE" };
+      }
+      if (player.eliminated === true) return { code: "PLAYER_ELIMINATED" };
+      const crateKey = "loot-crate:" + crateId;
+      const crate = await txn.get(crateKey);
+      if (!crate || !crate.contents || crate.itemCount < 1) return { code: "CRATE_EMPTY_OR_GONE" };
+      const distance = Math.hypot(
+        player.position.x - crate.position.x,
+        player.position.z - crate.position.z
+      );
+      if (!Number.isFinite(distance) || distance > LOOT_PICKUP_RADIUS) return { code: "CRATE_TOO_FAR" };
+      const transfer = transferInventoryContents(player.inventory, crate.contents);
+      if (transfer.acceptedCount <= 0) return { code: "INVENTORY_FULL" };
+      const updated = { ...player, inventory: transfer.inventory };
+      await txn.put(playerKey, updated);
+      const remainingCount = Object.values(transfer.remaining).reduce((sum, count) => sum + count, 0);
+      if (remainingCount > 0) {
+        await txn.put(crateKey, {
+          ...crate,
+          contents: transfer.remaining,
+          itemCount: remainingCount,
+          lastClaimedAt: Date.now()
+        });
+      } else {
+        await txn.delete(crateKey);
+      }
+
+      const ownerKey = "player:" + crate.ownerPlayerId;
+      const owner = await txn.get(ownerKey);
+      if (owner?.lootCrate?.crateId === crateId) {
+        const ownerUpdated = {
+          ...owner,
+          lootCrate: remainingCount > 0 ? {
+            crateId,
+            position: crate.position,
+            itemCount: remainingCount,
+            createdAt: crate.createdAt
+          } : null
+        };
+        await txn.put(ownerKey, ownerUpdated);
+      }
+      return {
+        code: "OK",
+        player: updated,
+        transferred: transfer.transferred,
+        remainingCount
+      };
+    });
+    if (result.code !== "OK") {
+      ws.send(JSON.stringify({ type: "error", code: result.code }));
+      return;
+    }
+    ws.send(JSON.stringify({
+      type: "crate_claimed",
+      crateId,
+      transferred: result.transferred,
+      remainingCount: result.remainingCount,
       inventory: publicInventory(result.player.inventory),
       player: publicPlayer(result.player)
     }));
@@ -857,6 +950,7 @@ export class MatchInstance {
 
     if (result.code !== "OK") return { ok: false, code: result.code };
     await this.broadcastPlayerUpdate(result.player);
+    if (result.player.eliminated) await this.broadcastLootSnapshot();
     return {
       ok: true,
       damageApplied: result.damageApplied,
