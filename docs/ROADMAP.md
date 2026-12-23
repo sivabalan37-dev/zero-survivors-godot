@@ -46,7 +46,7 @@
 - [ ] Balance skills, add scan radar UI and validate full skill flow with multiple live clients
 - [x] Server-owned 12-stack item inventory and private inventory snapshots (backend source/tests)
 - [x] Deterministic island loot spawns, collision-safe placement and atomic proximity-validated claims
-- [x] Three server-timed airdrops at 2:00, 5:00 and 7:30 with collision-safe fixed landing points, rare equipment rewards, visible 3D landing beacons and minimap markers (source/backend test pending)
+- [x] Three server-timed airdrops at 2:00, 5:00 and 7:30 with collision-safe fixed landing points, rare equipment rewards, visible 3D landing beacons and minimap markers (backend CI passed)
 - [x] Server-clock aircraft flyover, 6-second release point, 12-second parachute descent, late-join snapshots and synchronized low-poly Godot visuals (backend 106/106 tests passed; Godot headless import/startup passed; Android device validation pending)
 - [x] Procedural positional aircraft engine/wind loops, twin propeller motion, low-count smoke trails, client interpolation, canopy opening and parachute sway (Godot CI validation pending; tune on low-end Android)
 - [x] Server-side equip validation for the Arc Tool and Barrier Pod gadget slot
@@ -62,6 +62,10 @@
 - [x] Three original server-defined weapon classes with distinct game-balance profiles
 - [x] Server-owned weapon switching, magazine state and reserve-ammo reload transfer
 - [x] Weapon and ammunition loot pickups plus mobile inventory switching controls (source only)
+- [x] Eight fixed, collision-safe Trail Rover and Sand Buggy spawns with two seats each
+- [x] Server-authoritative enter/exit, driver-only steering/throttle, bounded vehicle speed, map/vehicle collision, occupant synchronization and disconnect/elimination seat cleanup (backend tests passed)
+- [x] Original low-poly off-road vehicle models, driver/passenger labels and mobile enter/exit controls (Godot headless validation pending)
+- [ ] Android vehicle handling/performance test, multiplayer passenger view validation, engine audio, suspension and wheel animation
 - [x] Weapon-specific attack poses and recoil, local pulse tracer, server-confirmed hit feedback and procedural placeholder sounds (source)
 - [x] Server-broadcast shot/reload events with remote tracers, reload poses and target hit reactions (source; CI/runtime validation pending)
 - [ ] Physical projectile replication, camera recoil/spread and full combat balancing
