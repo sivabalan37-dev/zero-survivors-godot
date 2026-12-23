@@ -116,7 +116,8 @@ export function stepPlayerPhysics(position, input, elapsedSeconds, verticalState
   let grounded = verticalState.grounded !== false;
   const wasJumping = verticalState.previousJump === true;
   if (input.jump && !wasJumping && grounded) {
-    const jumpMultiplier = isFiniteNumber(movementModifiers.jumpMultiplier) ? Math.max(0.75, Math.min(2.0, movementModifiers.jumpMultiplier)) : 1;\n    verticalVelocity = JUMP_SPEED * jumpMultiplier;
+    const jumpMultiplier = isFiniteNumber(movementModifiers.jumpMultiplier) ? Math.max(0.75, Math.min(2.0, movementModifiers.jumpMultiplier)) : 1;
+    verticalVelocity = JUMP_SPEED * jumpMultiplier;
     grounded = false;
   }
   if (!grounded) {
