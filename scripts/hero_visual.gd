@@ -40,6 +40,7 @@ var trim_material: StandardMaterial3D
 var dark_material: StandardMaterial3D
 var weapon_recoil := 0.0
 var active_weapon_id := "arc_tool"
+var elimination_active := false
 
 func _ready() -> void:
     base_y = position.y
@@ -109,12 +110,19 @@ func animate(delta: float, horizontal_speed: float, vertical_speed: float = 0.0,
         action_pose_time = maxf(0.0, action_pose_time - delta)
         if action_pose_time <= 0.0:
             active_action = ""
+            if elimination_active:
+                visible = false
     var moving := horizontal_speed > 0.15
     animation_state = "jump" if vertical_speed > 0.8 else ("fall" if vertical_speed < -0.8 else ("walk" if moving else "idle"))
     if not action_state.is_empty():
         animation_state = action_state
     elif action_pose_time > 0.0:
         animation_state = active_action
+    if elimination_active and action_pose_time > 0.0:
+        var collapse := clampf(action_pose_time / 0.65, 0.0, 1.0)
+        scale = Vector3.ONE * (0.35 + collapse * 0.65)
+    else:
+        scale = Vector3.ONE
     position.y = base_y + (sin(walk_time * 2.0) * 0.035 if moving else sin(Time.get_ticks_msec() * 0.002) * 0.012)
     for index in animated_limbs.size():
         var phase := walk_time if index % 2 == 0 else walk_time + PI
@@ -157,6 +165,38 @@ func play_reload_action(weapon_id: String, duration: float = 1.0) -> void:
 
 func play_hit_reaction() -> void:
     play_action("hit", 0.28)
+
+func play_shield_break() -> void:
+    var ring := MeshInstance3D.new()
+    ring.name = "ShieldBreakFlash"
+    var mesh := TorusMesh.new()
+    mesh.inner_radius = 0.62
+    mesh.outer_radius = 0.76
+    ring.mesh = mesh
+    ring.position = Vector3(0.0, 0.92, 0.0)
+    ring.rotation.x = PI * 0.5
+    var material := StandardMaterial3D.new()
+    material.albedo_color = Color("#72eaff", 0.92)
+    material.emission_enabled = true
+    material.emission = Color("#72eaff")
+    material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    ring.material_override = material
+    add_child(ring)
+    var tween := create_tween()
+    tween.set_parallel(true)
+    tween.tween_property(ring, "scale", Vector3.ONE * 1.8, 0.28)
+    tween.tween_property(material, "albedo_color:a", 0.0, 0.28)
+    tween.chain().tween_callback(ring.queue_free)
+
+func play_elimination() -> void:
+    if elimination_active:
+        return
+    elimination_active = true
+    visible = true
+    play_action("eliminate", 0.65)
+
+func is_elimination_playing() -> bool:
+    return elimination_active and action_pose_time > 0.0
 
 func get_muzzle_position() -> Vector3:
     if is_instance_valid(weapon_root):
