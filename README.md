@@ -1,6 +1,6 @@
 # ZERO SURVIVORS — Godot prototype
 
-Original mobile battle-royale project. Phase 2 adds a virtual joystick, smoother third-person camera follow and a responsive training HUD. This remains a prototype, not a finished multiplayer game.
+Original mobile battle-royale project. Phase 3 adds the first Veyra Island map greybox with twelve original named locations, connected roads, water channels, cover and five visual Reboot Beacon placeholders. This remains a prototype, not a finished multiplayer game.
 
 ## Engine
 - Godot 4.x / GDScript
@@ -18,21 +18,20 @@ Original mobile battle-royale project. Phase 2 adds a virtual joystick, smoother
 - Desktop camera: hold the right mouse button and move.
 
 ## Included
-- Procedurally assembled training island blockout
-- Third-person placeholder player with collision and gravity
-- Left-side virtual joystick with deadzone and touch tracking
-- Smoothed camera follow and clamped camera pitch
-- Responsive anchored HUD and jump control
-- Simulation countdown and contracting Null Storm visual
-- Compatibility renderer configuration
+- Veyra Island 12-location greybox
+- Roads, water channels, bridge crossings and scattered low-poly cover
+- Five visual Reboot Beacon placeholders
+- Collision on the ground, bridge decks and building blockouts
+- Third-person placeholder player, virtual joystick and smoothed camera
+- Anchored HUD, simulation timer and contracting Null Storm visual
 
 ## Not implemented yet
-Online matchmaking, authoritative multiplayer, combat systems, inventory, vehicles, character abilities, production map art, audio, anti-cheat, Firebase native sign-in, Cloudflare session services, and Android export signing.
+Enterable buildings and doors, real terrain sculpting, loot, inventory, vehicles, combat systems, bots, online matchmaking, authoritative multiplayer, native Firebase sign-in, Cloudflare session services, anti-cheat, production art/audio and Android export signing.
 
 ## Planned phases
-1. Movement sandbox — implemented, awaiting device verification.
-2. Mobile joystick, camera polish and HUD — implemented in source, awaiting Godot/device verification.
-3. Veyra Island greybox with 12 original locations and traversal.
+1. Movement sandbox — source implemented; awaiting device verification.
+2. Mobile controls, camera and HUD — source implemented; awaiting device verification.
+3. Veyra Island greybox — source implemented; awaiting Godot import and device verification.
 4. Inventory, pickups and equipment prototype.
 5. Null Storm rules, match flow and bot foundations.
 6. Account/profile integration and backend session services.
