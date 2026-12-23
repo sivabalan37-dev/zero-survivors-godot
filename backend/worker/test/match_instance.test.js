@@ -2134,3 +2134,64 @@ test("weapon reload consumes only available reserve ammo after the server timer 
   assert.equal(player.inventory.items.pulse_cell, undefined);
   assert.equal(player.weaponReloadingUntil, 0);
 });
+
+
+test("Energy Wall deployment is server-authoritative, consumes an equipped item and syncs its state", async () => {
+  const { instance, storage, state } = makeInstance();
+  const playerId = "wall-owner";
+  storage.data.set("player:" + playerId, {
+    playerId, playerRef: "P-WALLOWNER", connectionId: "wall-connection",
+    connected: true, eliminated: false, vehicleId: "",
+    position: { x: 20, y: 1.2, z: 20 }, rotationY: 0,
+    inventory: {
+      items: { arc_tool: 1, barrier_pod: 1 },
+      equipped: { tool: "arc_tool", gadget: "barrier_pod" },
+      armorLevel: 0
+    }
+  });
+  const packets = [];
+  const socket = {
+    deserializeAttachment: () => ({ playerId, connectionId: "wall-connection" }),
+    send: (raw) => packets.push(JSON.parse(raw))
+  };
+  state.sockets.push(socket);
+
+  await instance.handleEnergyWallDeploy(socket, { playerId, connectionId: "wall-connection" });
+
+  const player = await storage.get("player:" + playerId);
+  assert.equal(player.inventory.items.barrier_pod, undefined);
+  assert.ok(player.lastEnergyWallAt > 0);
+  const walls = await instance.getEnergyWallSnapshot();
+  assert.equal(walls.length, 1);
+  assert.equal(walls[0].ownerId, playerId);
+  assert.equal(walls[0].position.y, 1.4);
+  assert.equal(packets.some((packet) => packet.type === "energy_wall_deployed"), true);
+  assert.equal(packets.some((packet) => packet.type === "energy_wall_state" && packet.walls.length === 1), true);
+
+  await instance.handleEnergyWallDeploy(socket, { playerId, connectionId: "wall-connection" });
+  assert.equal(packets.at(-1).code, "ENERGY_WALL_COOLDOWN");
+});
+
+test("Energy Wall deployment rejects players without the equipped gadget", async () => {
+  const { instance, storage } = makeInstance();
+  const playerId = "wall-not-equipped";
+  storage.data.set("player:" + playerId, {
+    playerId, connectionId: "wall-no-equip-connection",
+    connected: true, eliminated: false, vehicleId: "",
+    position: { x: 20, y: 1.2, z: 20 }, rotationY: 0,
+    inventory: {
+      items: { arc_tool: 1, barrier_pod: 1 },
+      equipped: { tool: "arc_tool", gadget: null },
+      armorLevel: 0
+    }
+  });
+  const packets = [];
+  const socket = {
+    deserializeAttachment: () => ({ playerId, connectionId: "wall-no-equip-connection" }),
+    send: (raw) => packets.push(JSON.parse(raw))
+  };
+  await instance.handleEnergyWallDeploy(socket, { playerId, connectionId: "wall-no-equip-connection" });
+  assert.equal(packets.at(-1).code, "ENERGY_WALL_NOT_EQUIPPED");
+  assert.equal((await storage.get("player:" + playerId)).inventory.items.barrier_pod, 1);
+  assert.equal((await instance.getEnergyWallSnapshot()).length, 0);
+});
