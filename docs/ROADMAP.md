@@ -21,6 +21,9 @@
 - [x] Server-owned 200 HP health state, idempotent trusted damage events, elimination and crate placeholder (source/backend tests only)
 - [x] Server-broadcast damage-state events for HP, shield absorption and elimination (source/backend tests)
 - [x] Server-calculated team placements, winner, kills and damage statistics with idempotent result broadcast (source/backend tests)
+- [x] Server-owned six-phase 10-minute Null Storm, five-second outside-zone damage ticks and timeout result finalization (source/backend tests only)
+- [x] Godot HUD receives authoritative storm phase, radius and remaining match time (source; headless/device validation pending)
+- [ ] Moving safe-zone center, storm warning visuals/audio and minimap indicator
 - [x] Godot winner announcement and scrollable match leaderboard UI (source; Godot validation pending)
 - [x] Shield-break flash, non-graphic elimination animation and survivor spectator camera source (Godot CI/device validation pending)
 - [x] 200 MP reserve, trusted server-side MP awards and gradual MP-to-HP conversion (source/backend tests only)
