@@ -35,6 +35,8 @@ var elapsed := 0.0
 var match_length := 600.0
 var storm_radius := 95.0
 var storm_visual: MeshInstance3D
+var server_storm_state: Dictionary = {}
+var server_storm_received_at_ms := 0
 var hud_layer: CanvasLayer
 var inventory_label: Label
 var inventory_panel: PanelContainer
@@ -107,8 +109,22 @@ func _process(delta: float) -> void:
         if notice_time <= 0.0 and is_instance_valid(pickup_notice):
             pickup_notice.text = ""
     if online_match:
-        timer_label.text = "LIVE • SERVER TIMER PENDING"
-        storm_label.text = "NULL STORM • SERVER SYNC PENDING"
+        if not server_storm_state.is_empty():
+            var server_now_ms := int(Time.get_unix_time_from_system() * 1000.0)
+            var received_server_ms := int(server_storm_state.get("serverTime", server_now_ms))
+            var elapsed_since_update := maxi(0, server_now_ms - received_server_ms)
+            var remaining_ms := maxi(0, int(server_storm_state.get("remainingMs", 600000)) - elapsed_since_update)
+            timer_label.text = "MATCH  %02d:%02d" % [remaining_ms / 60000, (remaining_ms / 1000) % 60]
+            storm_label.text = "NULL STORM • %s • %.0f m" % [
+                str(server_storm_state.get("phaseName", "SIGNAL")),
+                float(server_storm_state.get("radius", 95.0))
+            ]
+            if is_instance_valid(storm_visual):
+                var server_radius := float(server_storm_state.get("radius", 95.0))
+                storm_visual.scale = Vector3(server_radius / 95.0, 1.0, server_radius / 95.0)
+        else:
+            timer_label.text = "LIVE • WAITING FOR SERVER CLOCK"
+            storm_label.text = "NULL STORM • WAITING FOR SERVER"
     else:
         var remaining := match_rules.get_time_remaining() if is_instance_valid(match_rules) else 600.0
         timer_label.text = "MATCH  %02d:%02d" % [int(remaining) / 60, int(remaining) % 60]
@@ -197,6 +213,7 @@ func _build_backend_client() -> void:
     backend_client.match_instance_connected.connect(_on_match_instance_connected)
     backend_client.match_instance_state_updated.connect(_on_match_instance_state_updated)
     backend_client.match_results_received.connect(_on_match_results_received)
+    backend_client.storm_state_received.connect(_on_storm_state_received)
     backend_client.match_instance_disconnected.connect(_on_match_instance_disconnected)
     backend_client.character_action_updated.connect(_on_character_action_updated)
     backend_client.match_scan_results.connect(_on_match_scan_results)
@@ -211,6 +228,9 @@ func _build_backend_client() -> void:
 func _on_match_instance_connected(details: Dictionary) -> void:
     var local_info: Dictionary = details.get("player", {}) if details.get("player", {}) is Dictionary else {}
     local_player_ref = str(local_info.get("playerRef", ""))
+    var initial_storm: Dictionary = details.get("storm", {}) if details.get("storm", {}) is Dictionary else {}
+    if not initial_storm.is_empty():
+        _on_storm_state_received(initial_storm)
     if not local_player_ref.is_empty():
         player.enter_network_match(local_info)
         jump_button.disabled = false
@@ -971,6 +991,17 @@ func _build_results_panel() -> void:
     close_button.text = "CLOSE RESULTS"
     close_button.pressed.connect(func(): results_panel.visible = false)
     layout.add_child(close_button)
+
+func _on_storm_state_received(storm: Dictionary) -> void:
+    server_storm_state = storm.duplicate(true)
+    if not server_storm_state.has("serverTime"):
+        server_storm_state["serverTime"] = int(Time.get_unix_time_from_system() * 1000.0)
+    server_storm_received_at_ms = Time.get_ticks_msec()
+    var phase_name := str(server_storm_state.get("phaseName", "SIGNAL"))
+    var radius := float(server_storm_state.get("radius", 95.0))
+    if is_instance_valid(pickup_notice):
+        pickup_notice.text = "NULL STORM • %s • SAFE ZONE %.0f m" % [phase_name, radius]
+        notice_time = 3.0
 
 func _on_match_results_received(results: Dictionary) -> void:
     if not is_instance_valid(results_panel):
