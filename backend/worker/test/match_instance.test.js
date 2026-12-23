@@ -1385,7 +1385,7 @@ test("completed Arc Tool reload restores the magazine only when the server timer
   state.sockets.push(socket);
   await instance.webSocketMessage(socket, JSON.stringify({ type: "combat_fire", seq: 1 }));
   const updated = await storage.get("player:" + playerId);
-  assert.equal(updated.arcAmmo, ARC_TOOL.magazineSize - 1);
+  assert.equal(updated.arcAmmo, ARC_TOOL.magazine - 1);
   assert.equal(updated.arcReloadingUntil, 0);
 });
 
