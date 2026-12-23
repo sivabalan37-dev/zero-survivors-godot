@@ -31,6 +31,7 @@
 - [ ] Configure Cloudflare session-signing secret and Godot API URL
 - [ ] Backend integration tests against deployed Firebase and Cloudflare resources
 - [x] Matchmaking queue source for Solo, Duo and Squad (individual tickets; 50-player grouping target)
+- [x] Expire abandoned matchmaking tickets after 30 minutes and test queue cleanup
 - [x] Godot API client methods for queue join, status and leave
 - [x] Mobile matchmaking overlay source with mode/region selection, queue status, cancel and polling (Godot/device validation pending)
 - [x] Wrangler deployment manifest for SQLite Matchmaker export, MATCHMAKERS binding, existing D1 and external MatchRoom binding
