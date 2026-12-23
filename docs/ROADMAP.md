@@ -44,7 +44,10 @@
 - [x] Server-authoritative Arc Tool pulse hit validation using server positions, facing and fixed game-only damage
 - [x] Server-owned Arc Tool magazine, fire-rate validation and timed reload request
 - [x] Godot mobile pulse/reload controls and combat result HUD feedback (source; Android testing pending)
-- [ ] Physical projectile replication, weapon variants, recoil/spread and full combat balancing
+- [x] Three original server-defined weapon classes with distinct game-balance profiles
+- [x] Server-owned weapon switching, magazine state and reserve-ammo reload transfer
+- [x] Weapon and ammunition loot pickups plus mobile inventory switching controls (source only)
+- [ ] Physical projectile replication, weapon-specific animations, recoil/spread and full combat balancing
 - [ ] Armor durability/degradation, player-initiated item dropping and loot respawn/expiry rules
 - [ ] Inventory drag-and-drop, more equipment slots and full item-use UI
 - [ ] Match state machine and bot navigation
