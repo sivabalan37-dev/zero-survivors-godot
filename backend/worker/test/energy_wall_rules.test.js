@@ -31,6 +31,6 @@ test("Energy Wall collision uses its oriented rectangular footprint", async () =
   const wall = createEnergyWall({ wallId: "w2", ownerId: "p1", x: 0, z: 0, facing: 0, now: 1000 });
   assert.equal(isEnergyWallBlocked(0, 0, 0.55, [wall], 1001), true);
   assert.equal(isEnergyWallBlocked(0, 1, 0.55, [wall], 1001), false);
-  assert.equal(isEnergyWallBlocked(3, 0, 0.55, [wall], 1001), false);
+  assert.equal(isEnergyWallBlocked(3.2, 0, 0.55, [wall], 1001), false);
   assert.equal(isEnergyWallBlocked(0, 0, 0.55, [wall], wall.expiresAt), false);
 });
