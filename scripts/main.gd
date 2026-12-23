@@ -200,7 +200,7 @@ func _on_match_instance_connected(details: Dictionary) -> void:
         for training_node in get_tree().get_nodes_in_group("local_training_only"):
             training_node.queue_free()
         _on_server_inventory_updated(details.get("inventory", {}))
-        _on_loot_state_updated({"drops": details.get("loot", [])})
+        _on_loot_state_updated({"drops": details.get("loot", []), "crates": details.get("crates", [])})
         _set_status("NETWORK TEST • SERVER INVENTORY ACTIVE")
 
 func _on_match_instance_state_updated(packet: Dictionary) -> void:
