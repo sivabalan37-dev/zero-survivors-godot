@@ -65,7 +65,10 @@
 - [x] Eight fixed, collision-safe Trail Rover and Sand Buggy spawns with two seats each
 - [x] Server-authoritative enter/exit, driver-only steering/throttle, bounded vehicle speed, map/vehicle collision, occupant synchronization and disconnect/elimination seat cleanup (backend 111/111 tests passed)
 - [x] Original low-poly off-road vehicle models, driver/passenger labels and mobile enter/exit controls (Godot 4 headless import/startup passed)
-- [ ] Android vehicle handling/performance test, multiplayer passenger view validation, engine audio, suspension and wheel animation
+- [x] Procedural positional vehicle engine audio, speed-pitched engine loop, rotating/steering wheels and speed-based suspension/bounce animation (Godot CI validation passed; tune on Android)
+- [x] Server-owned vehicle health, collision-derived impact damage, disabled/destroyed state and 125-HP repair using a proximity-validated repair kit (backend 114/114 tests passed)
+- [x] Vehicle health HUD, collision alerts and nearby repair-kit action button (Godot CI validation pending)
+- [ ] Android vehicle handling/audio/performance test and live multiplayer damage/repair verification
 - [x] Weapon-specific attack poses and recoil, local pulse tracer, server-confirmed hit feedback and procedural placeholder sounds (source)
 - [x] Server-broadcast shot/reload events with remote tracers, reload poses and target hit reactions (source; CI/runtime validation pending)
 - [ ] Physical projectile replication, camera recoil/spread and full combat balancing
