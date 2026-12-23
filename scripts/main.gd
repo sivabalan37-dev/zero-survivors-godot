@@ -272,7 +272,6 @@ func _apply_remote_player_entry(entry: Dictionary) -> void:
     var skill_active: Dictionary = entry.get("skillActive", {}) if entry.get("skillActive", {}) is Dictionary else {}
     var concealed := str(skill_active.get("type", "")) == "stealth" and int(skill_active.get("expiresAt", 0)) > int(Time.get_unix_time_from_system() * 1000.0)
     remote.visible = bool(entry.get("connected", false)) and not eliminated and not concealed
-    if eliminated:
 
 func _create_remote_player(player_ref: String, team_index: int, at: Vector3) -> Node3D:
     var remote := Node3D.new()
