@@ -30,6 +30,7 @@ func _ready() -> void:
         backend.matchmaking_ticket_updated.connect(_on_ticket_updated)
         backend.request_failed.connect(_on_request_failed)
         backend.session_created.connect(_on_session_created)
+        backend.match_instance_connecting.connect(_on_match_instance_connecting)
         backend.match_instance_connected.connect(_on_match_instance_connected)
         backend.match_instance_state_updated.connect(_on_match_instance_state_updated)
         backend.match_instance_disconnected.connect(_on_match_instance_disconnected)
@@ -241,6 +242,11 @@ func _on_request_failed(action: String, message: String) -> void:
     detail_label.text = message
     _refresh_controls()
 
+func _on_match_instance_connecting() -> void:
+    status_label.text = "CONNECTING TO MATCH INSTANCE"
+    detail_label.text = "Secure one-time connection grant accepted. Opening the live room."
+    _refresh_controls()
+
 func _on_match_instance_connected(details: Dictionary) -> void:
     status_label.text = "CONNECTED TO MATCH INSTANCE"
     var player: Dictionary = details.get("player", {}) if details.get("player", {}) is Dictionary else {}
@@ -271,9 +277,10 @@ func _refresh_controls() -> void:
     var request_busy := is_instance_valid(backend) and backend.is_busy()
     var has_match := not last_match_id.is_empty()
     var connected := is_instance_valid(backend) and backend.is_match_connected()
+    var connecting := is_instance_valid(backend) and backend.is_match_connecting()
     mode_select.disabled = queue_active or request_busy or has_match
     region_select.disabled = queue_active or request_busy or has_match
     join_button.disabled = not ready_to_search or queue_active or request_busy or has_match
     leave_button.disabled = not queue_active or request_busy
     refresh_button.disabled = not queue_active or request_busy
-    connect_button.disabled = not has_match or request_busy or connected
+    connect_button.disabled = not has_match or request_busy or connected or connecting
