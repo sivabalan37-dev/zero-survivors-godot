@@ -120,6 +120,7 @@ func _ready() -> void:
     _build_roads()
     _build_locations()
     _build_cover()
+    _build_grass_detail()
     _build_reboot_beacons()
 
 func _material(color: Color, roughness := 0.9) -> StandardMaterial3D:
@@ -403,6 +404,70 @@ func _build_cover() -> void:
         crown.material_override = _material(Color(0.12,0.3,0.18))
         tree.add_child(crown)
         add_child(tree)
+
+func _build_grass_detail() -> void:
+    # One MultiMesh draw call for lightweight ground detail; grass is decorative
+    # and deliberately has no collision or gameplay effect.
+    var grass_mesh := BoxMesh.new()
+    grass_mesh.size = Vector3(0.10, 0.34, 0.045)
+    var grass_material := _material(Color(0.31, 0.48, 0.25))
+    grass_mesh.material = grass_material
+
+    var multimesh := MultiMesh.new()
+    multimesh.transform_format = MultiMesh.TRANSFORM_3D
+    multimesh.mesh = grass_mesh
+    multimesh.instance_count = 420
+
+    var rng := RandomNumberGenerator.new()
+    rng.seed = 2049
+    var placed := 0
+    var attempts := 0
+    while placed < multimesh.instance_count and attempts < 3000:
+        attempts += 1
+        var x := rng.randf_range(-101.0, 101.0)
+        var z := rng.randf_range(-101.0, 101.0)
+        var point := Vector2(x, z)
+        var blocked := false
+        for poi in POIS:
+            if point.distance_to(poi.pos) < 15.0:
+                blocked = true
+                break
+        if blocked:
+            continue
+        for tree_position in TREE_POSITIONS:
+            if point.distance_to(tree_position) < 3.0:
+                blocked = true
+                break
+        if blocked:
+            continue
+        for link in ROAD_LINKS:
+            var a: Vector2 = POIS[link[0]].pos
+            var b: Vector2 = POIS[link[1]].pos
+            if _distance_to_segment(point, a, b) < 3.2:
+                blocked = true
+                break
+        if blocked:
+            continue
+        var rotation := rng.randf_range(0.0, TAU)
+        var scale := rng.randf_range(0.65, 1.35)
+        var basis := Basis(Vector3.UP, rotation).scaled(Vector3(scale, scale, scale))
+        multimesh.set_instance_transform(placed, Transform3D(basis, Vector3(x, 0.17 * scale, z)))
+        placed += 1
+
+    multimesh.instance_count = placed
+    var grass := MultiMeshInstance3D.new()
+    grass.name = "LowCostGrassDetail"
+    grass.multimesh = multimesh
+    grass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    add_child(grass)
+
+func _distance_to_segment(point: Vector2, start: Vector2, finish: Vector2) -> float:
+    var segment := finish - start
+    var length_squared := segment.length_squared()
+    if length_squared <= 0.0001:
+        return point.distance_to(start)
+    var t := clampf((point - start).dot(segment) / length_squared, 0.0, 1.0)
+    return point.distance_to(start + segment * t)
 
 func _build_reboot_beacons() -> void:
     for i in range(BEACONS.size()):
