@@ -17,6 +17,8 @@ var jump_button: Button
 var storm_label: Label
 var health_bar: ProgressBar
 var health_text: Label
+var mp_bar: ProgressBar
+var mp_text: Label
 var elapsed := 0.0
 var match_length := 600.0
 var storm_radius := 95.0
@@ -186,17 +188,22 @@ func _apply_remote_player_entry(entry: Dictionary) -> void:
         float(position_data.get("z", 0.0))
     )
     var server_yaw := float(entry.get("rotationY", 0.0))
-    var current_health := int(entry.get("health", 100))
-    var max_health := maxi(1, int(entry.get("maxHealth", 100)))
+    var current_health := int(entry.get("health", 200))
+    var max_health := maxi(1, int(entry.get("maxHealth", 200)))
+    var current_mp := float(entry.get("mp", 0.0))
+    var max_mp := maxf(0.0, float(entry.get("maxMp", 200.0)))
     var eliminated := bool(entry.get("eliminated", false))
     var crate_data: Dictionary = entry.get("lootCrate", {}) if entry.get("lootCrate", {}) is Dictionary else {}
 
     if player_ref == local_player_ref:
         player.apply_authoritative_transform(target, server_yaw)
-        player.apply_authoritative_status(current_health, max_health, eliminated)
+        player.apply_authoritative_status(current_health, max_health, current_mp, max_mp, eliminated)
         health_bar.max_value = max_health
         health_bar.value = current_health
-        health_text.text = "HEALTH  %d / %d" % [current_health, max_health]
+        health_text.text = "HP  %d / %d" % [current_health, max_health]
+        mp_bar.max_value = max_mp
+        mp_bar.value = current_mp
+        mp_text.text = "MP  %.1f / %.0f" % [current_mp, max_mp]
         if eliminated:
             status_label.text = "ELIMINATED • SPECTATING"
             _ensure_elimination_crate(player_ref, target, crate_data)
@@ -409,6 +416,20 @@ func _build_hud() -> void:
     health_bar.custom_minimum_size = Vector2(250, 12)
     column.add_child(health_bar)
     panel.offset_bottom = 132
+
+    mp_text = Label.new()
+    mp_text.text = "MP  0 / 200"
+    mp_text.add_theme_font_size_override("font_size", 13)
+    column.add_child(mp_text)
+
+    mp_bar = ProgressBar.new()
+    mp_bar.min_value = 0
+    mp_bar.max_value = 200
+    mp_bar.value = 0
+    mp_bar.show_percentage = false
+    mp_bar.custom_minimum_size = Vector2(250, 12)
+    column.add_child(mp_bar)
+    panel.offset_bottom = 182
 
     var hint := Label.new()
     hint.text = "RIGHT SIDE: DRAG TO LOOK"
