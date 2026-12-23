@@ -69,6 +69,11 @@ const AIRDROP_SCHEDULE = [
   { id: "loot_91", atMs: 300_000, seedIndex: 11, itemId: "pulse_carbine", amount: 1 },
   { id: "loot_92", atMs: 450_000, seedIndex: 19, itemId: "barrier_pod", amount: 2 }
 ];
+const AIRDROP_AIRCRAFT_DURATION_MS = 12_000;
+const AIRDROP_RELEASE_AFTER_MS = 6_000;
+const AIRDROP_LANDING_AFTER_MS = 18_000;
+const AIRDROP_ALTITUDE = 32;
+const AIRDROP_FLIGHT_HALF_LENGTH = 42;
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -436,7 +441,9 @@ export class MatchInstance {
 
     await this.storage.setAlarm(Date.now() + STORM_TICK_MS);
     const liveMeta = await this.storage.get("meta");
-    const storm = getStormState(liveMeta?.startedAt || Date.now());
+    const initialTime = Date.now();
+    const storm = { ...getStormState(liveMeta?.startedAt || initialTime, initialTime), serverTime: initialTime };
+    const airdrops = this.getAirdropStates(liveMeta, initialTime);
     const loot = await this.getLootSnapshot();
     const crates = await this.getLootCrateSnapshot();
     server.send(JSON.stringify({
@@ -447,6 +454,7 @@ export class MatchInstance {
       mapVersion: reservation.meta.mapVersion,
       player: publicPlayer(reservation.player),
       storm,
+      airdrops,
       inventory: publicInventory(reservation.player.inventory),
       loot,
       crates
@@ -625,12 +633,59 @@ export class MatchInstance {
       }));
   }
 
+  getAirdropStates(meta, now = Date.now()) {
+    if (!meta?.startedAt) return [];
+    const elapsed = Math.max(0, now - meta.startedAt);
+    const states = [];
+    for (const schedule of AIRDROP_SCHEDULE) {
+      const eventElapsed = elapsed - schedule.atMs;
+      if (eventElapsed < 0 || eventElapsed >= AIRDROP_LANDING_AFTER_MS) continue;
+      const seed = LOOT_SEEDS[schedule.seedIndex % LOOT_SEEDS.length];
+      if (!seed) continue;
+      const landing = seed.position;
+      const flightProgress = Math.max(0, Math.min(1, eventElapsed / AIRDROP_AIRCRAFT_DURATION_MS));
+      const aircraftActive = eventElapsed < AIRDROP_AIRCRAFT_DURATION_MS;
+      const parachuteActive = eventElapsed >= AIRDROP_RELEASE_AFTER_MS;
+      const parachuteProgress = Math.max(0, Math.min(1,
+        (eventElapsed - AIRDROP_RELEASE_AFTER_MS) /
+        (AIRDROP_LANDING_AFTER_MS - AIRDROP_RELEASE_AFTER_MS)
+      ));
+      states.push({
+        airdropId: schedule.id,
+        dropId: schedule.id,
+        itemId: schedule.itemId,
+        amount: schedule.amount,
+        eventStartedAt: meta.startedAt + schedule.atMs,
+        releaseAt: meta.startedAt + schedule.atMs + AIRDROP_RELEASE_AFTER_MS,
+        landedAt: meta.startedAt + schedule.atMs + AIRDROP_LANDING_AFTER_MS,
+        aircraftActive,
+        aircraftPosition: {
+          x: landing.x - AIRDROP_FLIGHT_HALF_LENGTH + AIRDROP_FLIGHT_HALF_LENGTH * 2 * flightProgress,
+          y: AIRDROP_ALTITUDE,
+          z: landing.z
+        },
+        aircraftRotationY: -Math.PI / 2,
+        parachuteActive,
+        parachuteProgress,
+        parachutePosition: {
+          x: landing.x,
+          y: AIRDROP_ALTITUDE - (AIRDROP_ALTITUDE - 1.15) * parachuteProgress,
+          z: landing.z
+        },
+        landingPosition: { x: landing.x, y: 0.25, z: landing.z },
+        serverTime: now
+      });
+    }
+    return states;
+  }
+
   async spawnScheduledAirdrops(meta, now) {
     if (!meta?.startedAt) return false;
     const elapsed = Math.max(0, now - meta.startedAt);
     let changed = false;
     for (const schedule of AIRDROP_SCHEDULE) {
-      if (elapsed < schedule.atMs || await this.storage.get("loot:drop:" + schedule.id)) continue;
+      if (elapsed < schedule.atMs + AIRDROP_LANDING_AFTER_MS
+        || await this.storage.get("loot:drop:" + schedule.id)) continue;
       const seed = LOOT_SEEDS[schedule.seedIndex % LOOT_SEEDS.length];
       if (!seed) continue;
       const point = seed.position;
@@ -1417,6 +1472,7 @@ export class MatchInstance {
     await this.broadcastCombatEvent({
       type: "storm_state",
       ...storm,
+      airdrops: this.getAirdropStates(meta, now),
       serverTime: now,
       damagePerTick: STORM_DAMAGE_PER_TICK,
       tickIntervalMs: STORM_TICK_MS
