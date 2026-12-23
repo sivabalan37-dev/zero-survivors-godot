@@ -260,7 +260,7 @@ func apply_authoritative_status(health: int, max_health: int, mp: float, max_mp:
     network_eliminated = eliminated
     visible = true
     if is_instance_valid(body_collider):
-        body_collider.disabled = eliminated
+        body_collider.disabled = eliminated or vehicle_mode_enabled
     if eliminated:
         velocity = Vector3.ZERO
         touch_move = Vector2.ZERO
@@ -293,7 +293,7 @@ func _network_physics(delta: float) -> void:
         input_dir = touch_move
     if vehicle_mode_enabled:
         network_send_elapsed += delta
-        if network_send_elapsed >= 0.05:
+        if network_send_elapsed >= 0.1:
             network_send_elapsed = 0.0
             if vehicle_seat == "driver":
                 multiplayer_backend.send_vehicle_input(input_dir.x, -input_dir.y)
