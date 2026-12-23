@@ -32,8 +32,13 @@
 - [x] Server-authoritative speed, dash, jump, team aura, scan result and stealth-state effects (source/backend tests; multiplayer runtime pending)
 - [x] Connect Godot character selection and skill button to online server messages and responses (Godot source only)
 - [ ] Balance skills, add scan radar UI and validate full skill flow with multiple live clients
-- [ ] Armor absorption, server-authoritative inventory contents, real damage sources and item-use actions
-- [ ] Loot tables, item dropping and backpack capacity
+- [x] Server-owned 12-stack item inventory and private inventory snapshots (backend source/tests)
+- [x] Deterministic island loot spawns, collision-safe placement and atomic proximity-validated claims
+- [x] Server-side equip validation for the Arc Tool and Barrier Pod gadget slot
+- [x] Server-validated Field Kit HP restoration and Energy Cell MP restoration
+- [x] Armor plate collection raises server-owned armor level; HUD displays armor tier
+- [ ] Armor level damage mitigation, player-dropped items, elimination-crate contents and loot respawn rules
+- [ ] Inventory drag-and-drop, more equipment slots and full item-use UI
 - [ ] Match state machine and bot navigation
 - [x] Firebase email/password REST client and profile panel source
 - [ ] Firebase Console setup, secure Firestore rules and Android verification
