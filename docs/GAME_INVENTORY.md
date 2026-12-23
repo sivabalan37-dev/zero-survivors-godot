@@ -28,14 +28,24 @@ Inventory supports 12 distinct item stacks. The client cannot choose quantities,
 
 - Arc Tool is equipped as the starter tool.
 - Barrier Pod can be equipped only after it is in the player's server inventory.
-- The equipped gadget is included in public player state so remote clients can render it.
+- The equipped gadget and armor level are included in public player state so remote clients can render equipment without receiving private item stacks.
 - Field Kit and Energy Cell are consumed only after the server confirms there is room to restore HP or MP.
 - Detailed item stacks are sent only to the owning client; other players receive the equipped-slot summary, not the private inventory.
 
+## Armor and elimination caches
+
+- Damage is processed by the server in this order: shield absorption, armor reduction, then HP loss.
+- Each carried Armor Plate contributes 10% damage reduction after shields, with a 30% maximum at three plates. This is a game-balance value, not a real-world protection model.
+- When a player is eliminated, all transferable inventory stacks move into a server-owned elimination cache. The starter Arc Tool remains with the eliminated player as a cosmetic starter item.
+- Cache contents are stored privately. Other clients receive only the cache ID, position and remaining item count.
+- A living, connected survivor can claim a nearby cache within 4.5 world units. The server transfers only the amounts that fit the survivor's item stack limits and 12-stack inventory capacity.
+- If only part of the cache fits, the remainder stays in the cache for another survivor. Empty caches are deleted.
+- The cache transfer and inventory update happen inside one storage transaction, preventing duplicate claims.
+
 ## Scope limits
 
-This phase does not add realistic weapon mechanics or firing behavior. The Arc Tool is a fictional cosmetic prop. The armor level is stored and displayed but does not yet change damage calculations. Player-dropped items, elimination-crate contents, loot respawn timers, inventory drag-and-drop, and additional equipment slots remain future work.
+This phase does not add realistic weapon mechanics or firing behavior. The Arc Tool is a fictional cosmetic prop. Armor mitigates server damage but does not add an armor durability or degradation system. Cache expiration, player-initiated item dropping, more equipment slots, inventory drag-and-drop, and a full combat loop remain future work.
 
 ## Validation
 
-Backend tests cover item limits, ownership checks, safe loot seeding, proximity, duplicate and concurrent claims, server-side consumable use, and client-forgery rejection. Godot headless import/startup checks parse and start the project but do not replace Android device testing. The Cloudflare backend source is not yet deployed to the live service, so live multiplayer inventory behavior has not been verified.
+Backend tests cover item limits, ownership checks, safe loot seeding, proximity, duplicate and concurrent claims, server-side consumable use, armor mitigation, elimination inventory extraction, partial cache claims, and client-forgery rejection. Godot headless import/startup checks parse and start the project but do not replace Android device testing. The Cloudflare backend source is not yet deployed to the live service, so live multiplayer inventory behavior has not been verified.
