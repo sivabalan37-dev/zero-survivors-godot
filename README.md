@@ -66,3 +66,8 @@ The procedural heroes now include a cosmetic Arc Tool, basic idle/walk/jump/fall
 ## Server inventory and island loot
 
 The match server now owns a 12-stack inventory, deterministic Veyra supply drops, one-time proximity claims, gadget equipment, and bounded Field Kit / Energy Cell use. The client receives private item stacks while remote players only receive public equipment state. See [Game Inventory](docs/GAME_INVENTORY.md). This backend source is tested but not yet deployed to live Cloudflare multiplayer.
+
+
+## Combat prototype
+
+Server-authoritative fictional Arc Tool pulse combat with server-side target selection, fixed game damage, magazine tracking and timed reload. See `docs/COMBAT_SYSTEM.md`.
