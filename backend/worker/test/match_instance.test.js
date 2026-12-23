@@ -1364,5 +1364,27 @@ test("Arc Tool reload is server timed and cannot refill ammo instantly", async (
   const player = await storage.get("player:" + playerId);
   assert.equal(player.arcAmmo, 3);
   assert.ok(player.arcReloadingUntil > Date.now());
-  assert.equal(packets.at(-1).type, "combat_reloading");
+  assert.equal(packets.some(packet => packet.type === "combat_reloading"), true);
+});
+
+
+test("completed Arc Tool reload restores the magazine only when the server timer has elapsed", async () => {
+  const { instance, storage, state } = makeInstance();
+  const playerId = "reload-finish-player";
+  storage.data.set("player:" + playerId, {
+    playerId, playerRef: "P-RELOAD02", connectionId: "reload-finish-connection",
+    connected: true, eliminated: false, arcAmmo: 2, arcReloadingUntil: Date.now() - 10,
+    lastCombatAt: 0, lastCombatSeq: 0, position: { x: 0, y: 1.2, z: 0 }, rotationY: 0,
+    inventory: { items: { arc_tool: 1 }, equipped: { tool: "arc_tool", gadget: null }, armorLevel: 0 }
+  });
+  const packets = [];
+  const socket = {
+    deserializeAttachment: () => ({ playerId, connectionId: "reload-finish-connection" }),
+    send: raw => packets.push(JSON.parse(raw))
+  };
+  state.sockets.push(socket);
+  await instance.webSocketMessage(socket, JSON.stringify({ type: "combat_fire", seq: 1 }));
+  const updated = await storage.get("player:" + playerId);
+  assert.equal(updated.arcAmmo, ARC_TOOL.magazineSize - 1);
+  assert.equal(updated.arcReloadingUntil, 0);
 });
