@@ -26,7 +26,7 @@ The Godot player controller switches to network mode after the welcome packet. I
 
 ## Current limits
 
-The session is not persisted across app restarts and there is no automatic session refresh. This prototype currently has horizontal movement only: jump is disabled in network mode, terrain/obstacle collision is not checked, and there is no reconciliation or lag compensation. The MatchInstance binding has not been deployed. WebSocket runtime integration, Godot editor import, Android device testing and 50-player load/cost testing remain pending.
+The session is not persisted across app restarts and there is no automatic session refresh. Network movement is horizontal only and jump is disabled. The server now checks approximate static greybox building/landmark footprints in X/Z, but trees, water, slopes and vertical collisions are not modeled; Godot/Android collision parity remains unverified. There is no reconciliation or lag compensation. The MatchInstance binding has not been deployed. WebSocket runtime integration, Godot editor import, Android device testing and 50-player load/cost testing remain pending.
 
 
 ## Phase 14 handoff fields
