@@ -220,7 +220,7 @@ func _on_ticket_updated(ticket: Dictionary) -> void:
             var spawn_x := float(position.get("x", 0.0))
             var spawn_z := float(position.get("z", 0.0))
             if not instance.is_empty() and not spawn.is_empty():
-                detail_label.text = "Map: VEYRA ISLAND • Team: %d • Spawn: %.1f, %.1f • Connect when runtime is deployed." % [team_index, spawn_x, spawn_z]
+                detail_label.text = "Map: VEYRA ISLAND • Team: %d • Spawn: %.1f, %.1f • Connect to test movement." % [team_index, spawn_x, spawn_z]
             else:
                 detail_label.text = "Group ID: %s. Spawn handoff is unavailable on this server version." % last_match_id
         "cancelled":
@@ -250,7 +250,7 @@ func _on_match_instance_connecting() -> void:
 func _on_match_instance_connected(details: Dictionary) -> void:
     status_label.text = "CONNECTED TO MATCH INSTANCE"
     var player: Dictionary = details.get("player", {}) if details.get("player", {}) is Dictionary else {}
-    detail_label.text = "Map: VEYRA ISLAND • Player: %s • Waiting for live server state." % str(player.get("playerRef", "Survivor"))
+    detail_label.text = "Player: %s • Network movement test connected." % str(player.get("playerRef", "Survivor"))
     _refresh_controls()
 
 func _on_match_instance_state_updated(state: Dictionary) -> void:
