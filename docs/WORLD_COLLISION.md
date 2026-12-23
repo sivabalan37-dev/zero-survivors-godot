@@ -39,3 +39,8 @@ The map currently has no enterable building interiors or movable doors. When tho
 ## Validation status
 
 Automated tests cover building/rock footprints, tree trunks, blocked water channels, all three bridge openings, blocked spawn rejection, spawn clearance, wall sliding and island-edge clamping. The GitHub backend checks validate JavaScript syntax and behavior. They do not prove collision parity in Godot, because the project has not yet passed an editor import/runtime test or Android device test.
+
+
+## Decorative terrain detail
+
+The Godot island adds 420 deterministic low-poly grass instances through one MultiMesh draw call. Placement avoids landmark radii, tree trunks and road corridors. Grass has no collider and does not alter the shared server collision model, spawn safety or gameplay movement. This keeps visual ground detail inexpensive and collision parity unchanged.
