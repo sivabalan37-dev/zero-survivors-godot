@@ -3,7 +3,7 @@
 ## Phase 19–20 prototype
 
 - New match-instance players start with 200 health and a maximum of 200 HP.
-- Players have a 200 MP reserve (Momentum Points), initially empty.
+- Players have a 200 MP reserve, initially empty.
 - MP gradually restores missing HP at 0.5 HP per second, consuming the same amount of MP. Conversion stops at 200 HP or 0 MP.
 - MP awards are capped at 200 and are accepted only through trusted server-side events with unique IDs. No client WebSocket command can award or set MP.
 - Health is stored with the player's server-side match record and included in player snapshots.
