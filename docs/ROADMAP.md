@@ -49,7 +49,9 @@
 - [x] Three original server-defined weapon classes with distinct game-balance profiles
 - [x] Server-owned weapon switching, magazine state and reserve-ammo reload transfer
 - [x] Weapon and ammunition loot pickups plus mobile inventory switching controls (source only)
-- [x] Weapon-specific attack poses and recoil, local pulse tracer, server-confirmed hit feedback and procedural placeholder sounds (source)\n- [x] Server-broadcast shot/reload events with remote tracers, reload poses and target hit reactions (source; CI/runtime validation pending)\n- [ ] Physical projectile replication, camera recoil/spread and full combat balancing
+- [x] Weapon-specific attack poses and recoil, local pulse tracer, server-confirmed hit feedback and procedural placeholder sounds (source)
+- [x] Server-broadcast shot/reload events with remote tracers, reload poses and target hit reactions (source; CI/runtime validation pending)
+- [ ] Physical projectile replication, camera recoil/spread and full combat balancing
 - [ ] Armor durability/degradation, player-initiated item dropping and loot respawn/expiry rules
 - [ ] Inventory drag-and-drop, more equipment slots and full item-use UI
 - [ ] Match state machine and bot navigation
