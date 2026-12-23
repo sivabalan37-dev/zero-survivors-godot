@@ -28,7 +28,10 @@ test("signs and verifies a short-lived session for a Firebase UID", async () => 
 
 test("rejects a modified session token", async () => {
   const token = await signSessionToken("firebase-user-123", secret, now);
-  const altered = token.slice(0, -1) + (token.endsWith("a") ? "b" : "a");
+  const parts = token.split(".");
+  const signature = parts[2];
+  parts[2] = (signature[0] === "A" ? "B" : "A") + signature.slice(1);
+  const altered = parts.join(".");
   assert.equal(await verifySessionToken(altered, secret, now + 1), null);
 });
 
