@@ -76,9 +76,10 @@ func _build_rivers() -> void:
     _add_strip("EastChannel",Vector3(110,0.05,-30),Vector3(45,0.05,35),5.0,Color(0.08,0.36,0.48))
     _add_strip("SouthInlet",Vector3(-8,0.05,-110),Vector3(20,0.05,-70),4.0,Color(0.08,0.36,0.48))
 
-    _add_bridge(Vector3(-22,0.3,-12),Vector3(0,0,1),18.0)
-    _add_bridge(Vector3(60,0.3,12),Vector3(0,0,1),16.0)
-    _add_bridge(Vector3(5,0.3,-78),Vector3(1,0,0),18.0)
+    # Bridge decks are placed perpendicular to each water channel.
+    _add_bridge(Vector3(-23,0.3,-12),Vector3(0.9926,0,-0.1218),18.0)
+    _add_bridge(Vector3(90,0.3,-10),Vector3(0.70710678,0,0.70710678),16.0)
+    _add_bridge(Vector3(6,0.3,-91),Vector3(0.8192,0,-0.5735),18.0)
 
 func _add_strip(label: String, start: Vector3, finish: Vector3, width: float, color: Color) -> void:
     var delta := finish - start
@@ -97,7 +98,7 @@ func _add_bridge(at: Vector3, direction: Vector3, length: float) -> void:
     body.position = at
     var deck := MeshInstance3D.new()
     var mesh := BoxMesh.new()
-    mesh.size = Vector3(8.0,0.5,length)
+    mesh.size = Vector3(10.0,0.5,length)
     deck.mesh = mesh
     deck.material_override = _material(Color(0.43,0.42,0.36))
     body.add_child(deck)
@@ -219,14 +220,105 @@ func _add_location_label(root: Node3D, label_text: String, color: Color) -> void
     label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
     root.add_child(label)
 
+const TREE_POSITIONS := [
+    Vector2(80.95, 34.41),
+    Vector2(-52.32, 19.43),
+    Vector2(-16.14, -36.4),
+    Vector2(93.19, 15.07),
+    Vector2(-42.59, 27.57),
+    Vector2(-1.98, -44.12),
+    Vector2(-8.28, -90.59),
+    Vector2(-87.02, 21.71),
+    Vector2(1.81, 50.56),
+    Vector2(-83.6, -20.34),
+    Vector2(-71.08, 28.2),
+    Vector2(-34.09, -9.64),
+    Vector2(49.33, 81.66),
+    Vector2(0.62, 56.54),
+    Vector2(48.31, -86.82),
+    Vector2(-4.11, 58.67),
+    Vector2(-15.55, -26.86),
+    Vector2(-23.23, -63.04),
+    Vector2(6.21, -27.42),
+    Vector2(53.18, -78.91),
+    Vector2(-73.7, 39.71),
+    Vector2(56.44, -35.57),
+    Vector2(36.96, 22.9),
+    Vector2(14.29, 75.11),
+    Vector2(-31.87, 14.09),
+    Vector2(-34.05, 84.37),
+    Vector2(-20.13, 50.14),
+    Vector2(47.98, -20.19),
+    Vector2(68.02, 29.9),
+    Vector2(27.83, -68.82),
+    Vector2(38.95, -9.89),
+    Vector2(-18.78, -102.91),
+    Vector2(-38.63, 54.72),
+    Vector2(48.44, 77.28),
+    Vector2(49.92, -67.8),
+    Vector2(12.42, -28.83),
+    Vector2(62.93, -42.72),
+    Vector2(75.01, -69.88),
+    Vector2(-25.2, 16.64),
+    Vector2(-76.53, -30.21),
+    Vector2(83.37, -29.39),
+    Vector2(-39.22, -61.29),
+    Vector2(-37.41, -75.88),
+    Vector2(32.31, 11.28),
+    Vector2(-18.12, -58.41),
+    Vector2(72.39, -56.51),
+    Vector2(-33.46, 18.4),
+    Vector2(51.95, 7.29),
+    Vector2(43.9, -69.68),
+    Vector2(69.65, -48.58),
+    Vector2(95.42, -35.35),
+    Vector2(29.18, 82.53),
+    Vector2(26.26, -77.88),
+    Vector2(-1.46, 62.28),
+    Vector2(-8.16, 40.11),
+    Vector2(32.33, -33.78),
+    Vector2(-47.26, 55.4),
+    Vector2(50.41, -47.63),
+    Vector2(-43.44, 45.34),
+    Vector2(22.84, 4.5),
+    Vector2(31.86, 67.27),
+    Vector2(-4.95, 45.02),
+    Vector2(-20.89, 67.37),
+    Vector2(-32.12, 53.39),
+    Vector2(46.04, 14.29),
+    Vector2(-2.23, 14.74),
+    Vector2(0.29, -25.79),
+    Vector2(-72.04, 11.63),
+    Vector2(70.91, 73.98),
+    Vector2(-40.92, -52.26),
+    Vector2(-89.35, 32.56),
+    Vector2(9.01, 26.94),
+    Vector2(-40.65, 5.56),
+    Vector2(-52.7, -73.12),
+    Vector2(53.52, -57.94),
+    Vector2(39.97, 94.65),
+    Vector2(87.79, -45),
+    Vector2(56.59, -11.49),
+    Vector2(61.54, 11.24),
+    Vector2(-81.41, 42.78),
+    Vector2(87.33, -32.37),
+    Vector2(4.84, 73.03),
+    Vector2(-79.15, -2.22),
+    Vector2(-44.57, -32.57),
+    Vector2(15.7, -36.48),
+    Vector2(-78.31, 69.49),
+    Vector2(-0.08, 19.99),
+    Vector2(-15.28, -99.85),
+    Vector2(9.06, 69.61),
+    Vector2(93.32, -19.62)
+]
+
 func _build_cover() -> void:
-    for i in range(90):
-        var x := randf_range(-104,104)
-        var z := randf_range(-104,104)
-        if Vector2(x,z).length() > 108:
-            continue
+    for i in range(TREE_POSITIONS.size()):
         var tree := Node3D.new()
-        tree.position = Vector3(x,0,z)
+        tree.name = "Tree_%02d" % (i + 1)
+        tree.position = Vector3(TREE_POSITIONS[i].x,0,TREE_POSITIONS[i].y)
+
         var trunk := MeshInstance3D.new()
         var trunk_mesh := CylinderMesh.new()
         trunk_mesh.top_radius = 0.25
@@ -236,6 +328,18 @@ func _build_cover() -> void:
         trunk.position.y = 1.1
         trunk.material_override = _material(Color(0.25,0.17,0.1))
         tree.add_child(trunk)
+
+        var trunk_body := StaticBody3D.new()
+        trunk_body.name = "TreeTrunkCollider"
+        var trunk_collision := CollisionShape3D.new()
+        var trunk_shape := CylinderShape3D.new()
+        trunk_shape.radius = 0.4
+        trunk_shape.height = 2.2
+        trunk_collision.shape = trunk_shape
+        trunk_collision.position.y = 1.1
+        trunk_body.add_child(trunk_collision)
+        tree.add_child(trunk_body)
+
         var crown := MeshInstance3D.new()
         var crown_mesh := SphereMesh.new()
         crown_mesh.radius = randf_range(1.6,2.8)
