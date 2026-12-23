@@ -18,6 +18,7 @@ const MINIMAP_SCRIPT := preload("res://scripts/veyra_minimap.gd")
 const AIRDROP_VISUAL_SCRIPT := preload("res://scripts/airdrop_flyover.gd")
 const VEHICLE_VISUAL_SCRIPT := preload("res://scripts/vehicle_visual.gd")
 const SETTINGS_MENU_SCRIPT := preload("res://scripts/settings_menu.gd")
+const HUD_EDITOR_SCRIPT := preload("res://scripts/hud_layout_editor.gd")
 
 var player: CharacterBody3D
 var status_label: Label
@@ -102,6 +103,8 @@ var day_night_environment: WorldEnvironment
 var day_night_sun: DirectionalLight3D
 var settings_menu: Control
 var settings_button: Button
+var virtual_joystick: Control
+var hud_layout_editor: Node
 
 func _ready() -> void:
     _build_world()
@@ -115,6 +118,7 @@ func _ready() -> void:
     _build_settings_ui()
     _build_character_ui()
     _build_touch_controls()
+    _build_hud_layout_editor()
     _build_pickups()
     _build_bots()
     _build_inventory_ui()
@@ -1402,7 +1406,8 @@ func _on_match_scan_results(details: Dictionary) -> void:
     character_notice_time = 4.0
 
 func _build_touch_controls() -> void:
-    var joystick = JOYSTICK_SCRIPT.new()
+    virtual_joystick = JOYSTICK_SCRIPT.new()
+    var joystick = virtual_joystick
     joystick.name = "VirtualJoystick"
     joystick.anchor_left = 0.0
     joystick.anchor_top = 1.0
@@ -1537,6 +1542,26 @@ func _build_touch_controls() -> void:
     vehicle_repair_button.visible = false
     vehicle_repair_button.pressed.connect(_on_vehicle_repair_pressed)
     hud_layer.add_child(vehicle_repair_button)
+
+func _build_hud_layout_editor() -> void:
+    hud_layout_editor = HUD_EDITOR_SCRIPT.new()
+    hud_layout_editor.name = "HudLayoutEditor"
+    add_child(hud_layout_editor)
+    var movable_controls: Array[Control] = [
+        virtual_joystick,
+        jump_button,
+        combat_fire_button,
+        combat_reload_button,
+        character_skill_button,
+        minimap,
+        ping_category_button,
+        settings_button,
+        vehicle_interact_button,
+        vehicle_lights_button,
+        vehicle_horn_button,
+        vehicle_repair_button
+    ]
+    hud_layout_editor.call("setup", hud_layer, movable_controls)
 
 func _fire_arc_tool() -> void:
     if not is_instance_valid(backend_client) or not player.network_mode_enabled:
