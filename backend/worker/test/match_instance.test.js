@@ -349,6 +349,44 @@ test("serializes concurrent duplicate input sequences in one storage transaction
   }
 });
 
+test("squad pings are bounded, rate-limited and delivered only to living teammates", async () => {
+  const { instance, storage, state } = makeInstance();
+  const originalNow = Date.now;
+  Date.now = () => 50_000;
+  try {
+    storage.data.set("player:sender", {
+      playerId: "sender", playerRef: "P-SENDER001", teamId: "team-01", teamIndex: 1,
+      connectionId: "sender-connection", connected: true, eliminated: false, lastSquadPingAt: 0
+    });
+    storage.data.set("player:friend", {
+      playerId: "friend", teamId: "team-01", teamIndex: 1, connected: true, eliminated: false
+    });
+    storage.data.set("player:enemy", {
+      playerId: "enemy", teamId: "team-02", teamIndex: 2, connected: true, eliminated: false
+    });
+    const senderMessages = [];
+    const friendMessages = [];
+    const enemyMessages = [];
+    const sender = { deserializeAttachment: () => ({ playerId: "sender", connectionId: "sender-connection" }), send: (raw) => senderMessages.push(JSON.parse(raw)) };
+    const friend = { deserializeAttachment: () => ({ playerId: "friend" }), send: (raw) => friendMessages.push(JSON.parse(raw)) };
+    const enemy = { deserializeAttachment: () => ({ playerId: "enemy" }), send: (raw) => enemyMessages.push(JSON.parse(raw)) };
+    state.sockets.push(sender, friend, enemy);
+
+    await instance.webSocketMessage(sender, JSON.stringify({ type: "squad_ping", x: 24.5, z: -18 }));
+    assert.equal(senderMessages.some((packet) => packet.type === "squad_ping"), true);
+    assert.equal(friendMessages.some((packet) => packet.type === "squad_ping"), true);
+    assert.equal(enemyMessages.some((packet) => packet.type === "squad_ping"), false);
+
+    await instance.webSocketMessage(sender, JSON.stringify({ type: "squad_ping", x: 12, z: 12 }));
+    assert.equal(senderMessages.some((packet) => packet.code === "PING_RATE_LIMITED"), true);
+
+    await instance.webSocketMessage(sender, JSON.stringify({ type: "squad_ping", x: 111, z: 0 }));
+    assert.equal(senderMessages.some((packet) => packet.code === "INVALID_PING_POSITION"), true);
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
 test("does not apply movement input after it becomes stale", async () => {
   const { instance, storage, state } = makeInstance();
   const originalNow = Date.now;
