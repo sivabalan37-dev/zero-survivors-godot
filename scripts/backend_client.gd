@@ -3,6 +3,9 @@ extends Node
 signal session_created(session_token: String, expires_at: int)
 signal username_claimed(username: String)
 signal matchmaking_ticket_updated(ticket: Dictionary)
+signal match_instance_connected(details: Dictionary)
+signal match_instance_state_updated(state: Dictionary)
+signal match_instance_disconnected(code: int, reason: String)
 signal request_failed(action: String, message: String)
 
 var base_url := ""
@@ -11,6 +14,11 @@ var session_expires_at := 0
 var http: HTTPRequest
 var pending_action := ""
 var request_active := false
+var match_socket: WebSocketPeer
+var socket_connect_started_at := 0
+var socket_was_open := false
+var match_input_sequence := 0
+var match_instance_info: Dictionary = {}
 
 func _ready() -> void:
     base_url = str(ProjectSettings.get_setting("zero_survivors/api_base_url", "")).strip_edges().trim_suffix("/")
@@ -68,6 +76,93 @@ func leave_matchmaking(mode: String, region: String = "asia") -> void:
         return
     _send_request("matchmaking", "/v1/matchmaking/leave", {"mode": mode, "region": region}, session_token)
 
+func request_match_connection(match_id: String, mode: String, region: String = "asia") -> void:
+    if not _validate_queue_options(mode, region) or not match_id.begins_with("zs_") or match_id.length() > 48:
+        request_failed.emit("match_connect", "The match assignment is invalid.")
+        return
+    if not has_valid_session():
+        request_failed.emit("match_connect", "Your game session expired. Sign in again.")
+        return
+    if not is_configured():
+        request_failed.emit("match_connect", "The HTTPS game server URL is not configured.")
+        return
+    _send_request("match_connect", "/v1/matches/%s/connect" % match_id, {
+        "mode": mode,
+        "region": region
+    }, session_token)
+
+func is_match_connected() -> bool:
+    return is_instance_valid(match_socket) and match_socket.get_ready_state() == WebSocketPeer.STATE_OPEN
+
+func send_movement_input(move: Vector2, yaw: float = 0.0) -> bool:
+    if not is_match_connected():
+        return false
+    match_input_sequence += 1
+    var payload := {
+        "type": "input",
+        "seq": match_input_sequence,
+        "moveX": clampf(move.x, -1.0, 1.0),
+        "moveZ": clampf(move.y, -1.0, 1.0),
+        "yaw": yaw
+    }
+    return match_socket.send_text(JSON.stringify(payload)) == OK
+
+func close_match_instance() -> void:
+    if is_instance_valid(match_socket):
+        match_socket.close(1000, "Leaving match")
+    match_socket = null
+    socket_was_open = false
+    match_input_sequence = 0
+
+func _open_match_socket(connect_url: String) -> void:
+    if not connect_url.begins_with("wss://"):
+        request_failed.emit("match_connect", "The server returned an insecure match connection URL.")
+        return
+    close_match_instance()
+    match_socket = WebSocketPeer.new()
+    var error := match_socket.connect_to_url(connect_url)
+    if error != OK:
+        match_socket = null
+        request_failed.emit("match_connect", "Could not open the match connection.")
+        return
+    socket_connect_started_at = Time.get_ticks_msec()
+    socket_was_open = false
+
+func _process(_delta: float) -> void:
+    if not is_instance_valid(match_socket):
+        return
+    match_socket.poll()
+    var socket_state := match_socket.get_ready_state()
+    if socket_state == WebSocketPeer.STATE_OPEN:
+        socket_was_open = true
+        while match_socket.get_available_packet_count() > 0:
+            var packet := match_socket.get_packet()
+            _handle_match_socket_message(packet.get_string_from_utf8())
+    elif socket_state == WebSocketPeer.STATE_CLOSED:
+        if socket_was_open:
+            var close_code := match_socket.get_close_code()
+            var close_reason := match_socket.get_close_reason()
+            match_socket = null
+            socket_was_open = false
+            match_instance_disconnected.emit(close_code, close_reason)
+        elif Time.get_ticks_msec() - socket_connect_started_at > 10000:
+            match_socket = null
+            request_failed.emit("match_connect", "The match server connection timed out.")
+
+func _handle_match_socket_message(raw: String) -> void:
+    var parsed = JSON.parse_string(raw)
+    if not parsed is Dictionary:
+        request_failed.emit("match_connect", "The match server sent an unreadable packet.")
+        return
+    match str(parsed.get("type", "")):
+        "welcome":
+            match_instance_info = parsed
+            match_instance_connected.emit(parsed)
+        "state":
+            match_instance_state_updated.emit(parsed)
+        "error":
+            request_failed.emit("match_connect", "The match server rejected a message: %s" % str(parsed.get("code", "UNKNOWN")))
+
 func _validate_queue_options(mode: String, region: String) -> bool:
     return mode in ["solo", "duo", "squad"] and region in ["asia", "europe", "north-america"]
 
@@ -122,5 +217,11 @@ func _on_request_completed(_result: int, response_code: int, _headers: PackedStr
         "matchmaking":
             var ticket = parsed.get("ticket", {})
             matchmaking_ticket_updated.emit(ticket if ticket is Dictionary else {})
+        "match_connect":
+            var connect_url := str(parsed.get("connectUrl", ""))
+            if connect_url.is_empty():
+                request_failed.emit(action, "The server did not return a match connection URL.")
+            else:
+                _open_match_socket(connect_url)
         _:
             request_failed.emit(action, "Unknown server response.")
