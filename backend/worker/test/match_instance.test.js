@@ -649,3 +649,69 @@ test("MP is never accepted as a client-selected movement value", () => {
     seq: 4, moveX: 0, moveZ: 0, yaw: 0, jump: false
   });
 });
+
+
+test("server movement applies MP conversion to stored player vitals", async () => {
+  const { instance, storage, state } = makeInstance();
+  const originalNow = Date.now;
+  Date.now = () => 1_000;
+  try {
+    storage.data.set("meta", { matchId: "zs_0123456789abcdefabcd" });
+    storage.data.set("player:mp-regeneration", {
+      playerId: "mp-regeneration",
+      playerRef: "P-MPREGEN",
+      connectionId: "connection-mp",
+      position: { x: -96, y: 1.2, z: -96 },
+      rotationY: 0,
+      health: 150,
+      mp: 20,
+      eliminated: false,
+      connected: true,
+      lastInputSeq: 0,
+      lastMessageAt: 0,
+      lastInputAt: 980,
+      lastSimulatedAt: 900,
+      lastInputSeq: 0,
+      input: { moveX: 0, moveZ: 0, yaw: 0, jump: false }
+    });
+    const messages = [];
+    const socket = {
+      deserializeAttachment: () => ({ playerId: "mp-regeneration", connectionId: "connection-mp" }),
+      send: (raw) => messages.push(JSON.parse(raw))
+    };
+    state.sockets.push(socket);
+
+    await instance.webSocketMessage(socket, JSON.stringify({
+      type: "input", seq: 1, moveX: 0, moveZ: 0, yaw: 0, jump: false
+    }));
+
+    const player = await storage.get("player:mp-regeneration");
+    assert.equal(player.health, 150.05);
+    assert.equal(player.mp, 19.95);
+    assert.equal(messages.some((packet) => packet.player?.maxHealth === 200 && packet.player?.maxMp === 200), true);
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
+test("the 200 HP pool requires two bounded 100 point damage events to eliminate", async () => {
+  const { instance, storage } = makeInstance();
+  storage.data.set("player:full-health", {
+    playerId: "full-health",
+    playerRef: "P-FULLHP",
+    position: { x: 4, y: 1.2, z: 4 },
+    health: 200,
+    mp: 0,
+    eliminated: false
+  });
+
+  const first = await instance.applyServerDamage("full-health", 100, "damage_full_hp_001", "gameplay");
+  assert.equal(first.player.health, 100);
+  assert.equal(first.player.maxHealth, 200);
+  assert.equal(first.player.eliminated, false);
+
+  const second = await instance.applyServerDamage("full-health", 100, "damage_full_hp_002", "gameplay");
+  assert.equal(second.player.health, 0);
+  assert.equal(second.player.eliminated, true);
+  assert.equal((await storage.get("player:full-health")).health, 0);
+});
