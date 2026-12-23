@@ -18,6 +18,10 @@ The server publishes vehicle snapshots and synchronized occupant positions. The 
 
 Each vehicle has a procedural positional engine loop that starts while at least one seat is occupied and stops when the vehicle is empty or destroyed. Audio pitch and volume respond to server-reported speed. Wheel rigs rotate from vehicle speed, front wheels visibly steer from the server-reported steering input, and the body uses a subtle speed-dependent suspension/bounce animation. These are lightweight visual/audio effects, not physical spring or tire simulation.
 
+## Mobile performance notes
+
+Vehicle wheel, suspension and engine-pitch presentation updates are capped at 30 Hz rather than running every rendered frame. Seat and health labels are hidden beyond 48 world units and their distance check runs four times per second. The nearby vehicle interaction HUD refreshes at approximately 6.7 Hz; server vehicle snapshots still update the actual vehicle state and visual transforms. These are presentation optimizations only and do not reduce server validation frequency.
+
 ## Lights and horn
 
 The driver can toggle server-owned headlights. Headlight state is included in vehicle snapshots, and Godot renders two low-cost SpotLight3D beams with shadows disabled. Brake lamps illuminate when a moving vehicle is coasting/braking, and reverse lamps illuminate while reverse throttle is active. The horn is available to either occupant; the MatchInstance checks seat occupancy and applies a 1.2-second per-player cooldown before broadcasting the horn event. The client plays a short positional procedural horn tone.
