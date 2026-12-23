@@ -48,9 +48,12 @@
 - [ ] Deploy MatchInstance Durable Object and verify WebSocket runtime
 - [x] Server-side X/Z collision against greybox buildings, landmark solids and quarry/fort rocks (source only)
 - [x] Match spawn candidates checked against the shared server collision map
+- [x] Deterministic 90-tree layout with matching Godot trunk colliders and server obstacles (source only)
+- [x] Server blocks all three water channels except the aligned bridge deck footprints
+- [x] Godot water collision barriers leave openings at all three bridge decks (source only)
 - [ ] Godot/Android collision parity and terrain validation for spawn anchors and movement
 - [ ] Load/cost/security testing at target concurrency
-- [ ] Jump/vertical movement, slopes, tree/water collision and authoritative inventory validation
+- [ ] Jump/vertical movement, slopes, canopy collision and authoritative inventory validation
 - [ ] Android profiling on target devices
 - [ ] QA and release packaging
 
