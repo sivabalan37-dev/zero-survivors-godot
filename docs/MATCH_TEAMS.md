@@ -30,6 +30,15 @@ The match ID and team index make the team ID stable for that match. Membership i
 
 - Party invites, pre-made Duo/Squad parties or party leader handling.
 - A final competitive policy for the two-player partial Squad. A future release may instead wait for a multiple of four, or use real server-controlled bots once bot simulation exists.
-- Match server allocation, map loading, spawn assignment, gameplay replication or reconnect handling.
+- A provisioned match runtime, map loading, gameplay replication or reconnect handling.
 
 This phase only stores matchmaking group and team metadata. A ticket with status `matched` does not mean a playable game has begun.
+
+
+## Match instance and spawn handoff (Phase 14)
+
+A match record now includes a logical instance reservation with an instance ID, region, `veyra_island` map ID/version, spawn-plan version and `runtimeStatus: "not_provisioned"`.
+
+The Matchmaker generates candidate positions on a 12-unit grid within the 220×220 greybox, excluding landmark areas and the three water-channel lines. Candidates are deterministically shuffled from the instance ID. Each team gets one spawn zone; each team member receives a nearby distinct transform. The ticket includes the full player-specific handoff, and the matchmaking overlay shows the assigned team and X/Z spawn coordinates.
+
+These are provisional greybox coordinates, not collision-tested production spawn points. Random tree placement and future map changes can invalidate them. Godot import/runtime and Android validation are still required. A logical reservation does not allocate compute or start a playable server.
