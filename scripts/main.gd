@@ -262,11 +262,14 @@ func _apply_remote_player_entry(entry: Dictionary) -> void:
     remote.set_meta("target_position", target)
     remote.rotation.y = server_yaw
     var character_id := str(entry.get("characterId", "kael_vanguard"))
+    var remote_visual: ZeroSurvivorsHeroVisual = remote.get_meta("hero_visual")
     if str(remote.get_meta("hero_id", "")) != character_id:
-        var remote_visual: ZeroSurvivorsHeroVisual = remote.get_meta("hero_visual")
         if is_instance_valid(remote_visual):
             remote_visual.build(character_id)
         remote.set_meta("hero_id", character_id)
+    if is_instance_valid(remote_visual):
+        var equipment: Dictionary = entry.get("equipment", {}) if entry.get("equipment", {}) is Dictionary else {}
+        remote_visual.set_equipment(equipment)
     var skill_active: Dictionary = entry.get("skillActive", {}) if entry.get("skillActive", {}) is Dictionary else {}
     var concealed := str(skill_active.get("type", "")) == "stealth" and int(skill_active.get("expiresAt", 0)) > int(Time.get_unix_time_from_system() * 1000.0)
     remote.visible = bool(entry.get("connected", false)) and not eliminated and not concealed
@@ -437,6 +440,13 @@ func _refresh_inventory(_snapshot: Dictionary) -> void:
 
 func _on_server_inventory_updated(inventory: Dictionary) -> void:
     server_inventory = inventory.duplicate(true)
+    var equipped: Dictionary = server_inventory.get("equipped", {}) if server_inventory.get("equipped", {}) is Dictionary else {}
+    if is_instance_valid(player):
+        player.set_authoritative_equipment({
+            "tool": str(equipped.get("tool", "arc_tool")),
+            "gadget": str(equipped.get("gadget", "")),
+            "armorLevel": int(server_inventory.get("armorLevel", 0))
+        })
     _refresh_server_inventory_display()
 
 func _refresh_server_inventory_display() -> void:
