@@ -1,6 +1,6 @@
 # ZERO SURVIVORS — Godot prototype
 
-Original mobile battle-royale project. Phase 5 adds a six-stage Null Storm schedule, match timer/state tracking and roaming bot movement prototypes, building on the Phase 4 inventory and pickup systems to the Veyra Island greybox. This remains an offline prototype, not a finished multiplayer game.
+Original mobile battle-royale project. Phase 5 adds a six-stage Null Storm schedule, match timer/state tracking and roaming bot movement prototypes, building on the Phase 4 inventory and pickup systems for the Veyra Island greybox. This remains an offline prototype, not a finished multiplayer game.
 
 ## Engine
 - Godot 4.x / GDScript
@@ -26,7 +26,7 @@ Original mobile battle-royale project. Phase 5 adds a six-stage Null Storm sched
 - Six-stage, 10-minute Null Storm and match-results transition
 - Four non-combat roaming bot movement prototypes
 - Proximity pickups, collection notifications and BAG inventory panel
-- Anchored HUD, simulation timer and contracting Null Storm visual
+- Anchored HUD, match timer and Null Storm phase/radius display
 
 ## Not implemented yet
 Health restoration, armor damage absorption, weapon firing, ammo consumption, item dropping, random loot tables, enterable buildings, vehicles, bot decision-making and navigation, online matchmaking, server-authoritative inventory, native Firebase sign-in, Cloudflare session services, anti-cheat, production art/audio and Android export signing.
