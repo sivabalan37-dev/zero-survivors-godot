@@ -168,6 +168,7 @@ func _poll_status() -> void:
     if not queue_active or not is_instance_valid(backend) or backend.is_busy():
         return
     backend.get_matchmaking_status(_selected_mode(), _selected_region())
+    _refresh_controls()
 
 func _on_ticket_updated(ticket: Dictionary) -> void:
     var state := str(ticket.get("status", ""))
