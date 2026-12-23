@@ -1,0 +1,107 @@
+extends Node3D
+class_name ZeroSurvivorsHeroVisual
+
+# Lightweight original low-poly hero rig built from primitives at runtime.
+# No external assets or copyrighted character likenesses are used.
+const PALETTES := {
+    "kael_vanguard": [Color("#d8e3e8"), Color("#e0a52e"), Color("#263744")],
+    "mira_tide": [Color("#67c9d5"), Color("#eaf7f5"), Color("#17647b")],
+    "ren_sol": [Color("#f1bb42"), Color("#fff0bd"), Color("#9b4b26")],
+    "aya_kestrel": [Color("#bb7bdb"), Color("#f0d8ff"), Color("#39264f")],
+    "taro_ember": [Color("#d75a39"), Color("#ffcb69"), Color("#522b27")],
+    "sena_void": [Color("#555b85"), Color("#9fa7d5"), Color("#171b35")],
+    "dax_storm": [Color("#377fbd"), Color("#9de5ff"), Color("#172d49")],
+    "niko_arc": [Color("#41b6a2"), Color("#b9fff0"), Color("#1c514e")],
+    "elara_wisp": [Color("#a98ce0"), Color("#f4e9ff"), Color("#45356e")],
+    "orion_crest": [Color("#b8a36b"), Color("#f3df9a"), Color("#3d3a32")],
+    "lyra_frost": [Color("#a9d9f4"), Color("#f3fbff"), Color("#416b91")],
+    "kairo_nova": [Color("#ed7a48"), Color("#ffe0a0"), Color("#713c34")],
+    "vesper_quill": [Color("#658a9b"), Color("#c5e7ed"), Color("#253d4d")],
+    "bram_iron": [Color("#747f89"), Color("#d5dbe0"), Color("#313b46")],
+    "zuri_flash": [Color("#d9bf4e"), Color("#fff4a8"), Color("#655020")],
+    "noa_harmony": [Color("#df8aa8"), Color("#ffe4ed"), Color("#663c56")],
+    "silas_echo": [Color("#4c9a8a"), Color("#bce7d8"), Color("#24443e")],
+    "rhea_comet": [Color("#dc725c"), Color("#ffe0b2"), Color("#63364b")]
+}
+
+var body_parts: Array[MeshInstance3D] = []
+var animated_limbs: Array[Node3D] = []
+var walk_time := 0.0
+var base_y := 0.0
+var accent_material: StandardMaterial3D
+var trim_material: StandardMaterial3D
+var dark_material: StandardMaterial3D
+
+func _ready() -> void:
+    base_y = position.y
+
+func build(character_id: String) -> void:
+    for child in get_children():
+        child.queue_free()
+    body_parts.clear()
+    animated_limbs.clear()
+    var palette: Array = PALETTES.get(character_id, PALETTES["kael_vanguard"])
+    var primary := _material(palette[0])
+    accent_material = _material(palette[1], true)
+    dark_material = _material(palette[2])
+    trim_material = _material(Color("#d7e5e8"), true)
+
+    _part("Head", SphereMesh.new(), Vector3(0, 1.57, 0), Vector3(0.48, 0.52, 0.46), accent_material)
+    _part("Face visor", BoxMesh.new(), Vector3(0, 1.60, -0.205), Vector3(0.34, 0.12, 0.045), trim_material)
+    _part("Chest plate", BoxMesh.new(), Vector3(0, 1.02, -0.29), Vector3(0.53, 0.48, 0.13), accent_material)
+    _part("Chest core", SphereMesh.new(), Vector3(0, 1.05, -0.37), Vector3(0.13, 0.13, 0.07), trim_material)
+    _part("Backpack", BoxMesh.new(), Vector3(0, 1.12, 0.32), Vector3(0.42, 0.56, 0.24), dark_material)
+    _part("Left shoulder", SphereMesh.new(), Vector3(-0.43, 1.30, 0), Vector3(0.33, 0.28, 0.34), primary)
+    _part("Right shoulder", SphereMesh.new(), Vector3(0.43, 1.30, 0), Vector3(0.33, 0.28, 0.34), primary)
+    _make_limb("Left arm", Vector3(-0.48, 1.00, 0), 0.13, 0.67, primary)
+    _make_limb("Right arm", Vector3(0.48, 1.00, 0), 0.13, 0.67, primary)
+    _make_limb("Left leg", Vector3(-0.19, 0.43, 0), 0.17, 0.78, dark_material)
+    _make_limb("Right leg", Vector3(0.19, 0.43, 0), 0.17, 0.78, dark_material)
+    _part("Left boot", BoxMesh.new(), Vector3(-0.19, 0.10, -0.07), Vector3(0.34, 0.20, 0.48), accent_material)
+    _part("Right boot", BoxMesh.new(), Vector3(0.19, 0.10, -0.07), Vector3(0.34, 0.20, 0.48), accent_material)
+
+func animate(delta: float, horizontal_speed: float) -> void:
+    walk_time += delta * clampf(horizontal_speed, 0.0, 8.0) * 1.5
+    var moving := horizontal_speed > 0.15
+    position.y = base_y + (sin(walk_time * 2.0) * 0.035 if moving else 0.0)
+    for index in animated_limbs.size():
+        var phase := walk_time if index % 2 == 0 else walk_time + PI
+        animated_limbs[index].rotation.x = sin(phase) * (0.48 if moving else 0.025)
+
+func _make_limb(label: String, at: Vector3, radius: float, height: float, material: Material) -> void:
+    var pivot := Node3D.new()
+    pivot.name = label + " pivot"
+    pivot.position = at
+    add_child(pivot)
+    var mesh_instance := MeshInstance3D.new()
+    var capsule := CapsuleMesh.new()
+    capsule.radius = radius
+    capsule.height = height
+    mesh_instance.mesh = capsule
+    mesh_instance.material_override = material
+    mesh_instance.position.y = -height * 0.22
+    pivot.add_child(mesh_instance)
+    animated_limbs.append(pivot)
+    body_parts.append(mesh_instance)
+
+func _part(label: String, mesh: PrimitiveMesh, at: Vector3, dimensions: Vector3, material: Material) -> void:
+    var instance := MeshInstance3D.new()
+    instance.name = label
+    mesh.size = dimensions if mesh is BoxMesh else mesh.size
+    if mesh is SphereMesh:
+        mesh.radius = 0.5
+        mesh.height = 1.0
+    instance.mesh = mesh
+    instance.scale = dimensions if mesh is SphereMesh else Vector3.ONE
+    instance.position = at
+    instance.material_override = material
+    add_child(instance)
+    body_parts.append(instance)
+
+func _material(color: Color, glow: bool = false) -> StandardMaterial3D:
+    var material := StandardMaterial3D.new()
+    material.albedo_color = color
+    if glow:
+        material.emission_enabled = true
+        material.emission = color * 0.22
+    return material
