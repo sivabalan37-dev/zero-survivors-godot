@@ -6,6 +6,7 @@ const VEYRA_MAP_SCRIPT := preload("res://scripts/veyra_island.gd")
 const PICKUP_SCRIPT := preload("res://scripts/item_pickup.gd")
 const MATCH_RULES_SCRIPT := preload("res://scripts/match_rules.gd")
 const BOT_SCRIPT := preload("res://scripts/bot_agent.gd")
+const ACCOUNT_PANEL_SCRIPT := preload("res://scripts/account_panel.gd")
 
 var player: CharacterBody3D
 var status_label: Label
@@ -22,6 +23,7 @@ var pickup_notice: Label
 var notice_time := 0.0
 var match_rules
 var bot_count := 4
+var account_panel: Control
 
 func _ready() -> void:
     _build_world()
@@ -32,6 +34,7 @@ func _ready() -> void:
     _build_pickups()
     _build_bots()
     _build_inventory_ui()
+    _build_account_panel()
     player.inventory.inventory_changed.connect(_refresh_inventory)
     player.inventory.item_collected.connect(_show_pickup_notice)
     _refresh_inventory(player.inventory.get_snapshot())
@@ -107,6 +110,24 @@ func _spawn_pickup(item_id: String, amount: int, at: Vector3) -> void:
     pickup.amount = amount
     pickup.position = at
     add_child(pickup)
+
+func _build_account_panel() -> void:
+    account_panel = ACCOUNT_PANEL_SCRIPT.new()
+    account_panel.name = "AccountPanel"
+    account_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+    hud_layer.add_child(account_panel)
+    var account_toggle := Button.new()
+    account_toggle.text = "ACCOUNT"
+    account_toggle.anchor_left = 1.0
+    account_toggle.anchor_right = 1.0
+    account_toggle.anchor_top = 0.0
+    account_toggle.anchor_bottom = 0.0
+    account_toggle.offset_left = -190
+    account_toggle.offset_right = -105
+    account_toggle.offset_top = 18
+    account_toggle.offset_bottom = 68
+    account_toggle.pressed.connect(func(): account_panel.visible = not account_panel.visible)
+    hud_layer.add_child(account_toggle)
 
 func _build_inventory_ui() -> void:
     inventory_panel = PanelContainer.new()
