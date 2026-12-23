@@ -4,6 +4,18 @@ export const GAME_ITEMS = Object.freeze({
   arc_tool: Object.freeze({
     id: "arc_tool", name: "Arc Tool", category: "equipment", slot: "tool", maxStack: 1
   }),
+  pulse_carbine: Object.freeze({
+    id: "pulse_carbine", name: "Pulse Carbine", category: "equipment", slot: "tool", maxStack: 1
+  }),
+  nova_repeater: Object.freeze({
+    id: "nova_repeater", name: "Nova Repeater", category: "equipment", slot: "tool", maxStack: 1
+  }),
+  pulse_cell: Object.freeze({
+    id: "pulse_cell", name: "Pulse Cell", category: "ammo", slot: null, maxStack: 120
+  }),
+  nova_charge: Object.freeze({
+    id: "nova_charge", name: "Nova Charge", category: "ammo", slot: null, maxStack: 90
+  }),
   barrier_pod: Object.freeze({
     id: "barrier_pod", name: "Barrier Pod", category: "equipment", slot: "gadget", maxStack: 1
   }),
@@ -30,7 +42,7 @@ export function createPlayerInventory(existing = null) {
   if (!Number.isSafeInteger(items.arc_tool) || items.arc_tool < 1) items.arc_tool = 1;
   const equippedSource = source.equipped && typeof source.equipped === "object" ? source.equipped : {};
   const equipped = {
-    tool: equippedSource.tool === "arc_tool" && items.arc_tool > 0 ? "arc_tool" : "arc_tool",
+    tool: typeof equippedSource.tool === "string" && GAME_ITEMS[equippedSource.tool]?.slot === "tool" && items[equippedSource.tool] > 0 ? equippedSource.tool : "arc_tool",
     gadget: typeof equippedSource.gadget === "string"
       && GAME_ITEMS[equippedSource.gadget]?.slot === "gadget"
       && Number.isSafeInteger(items[equippedSource.gadget])
