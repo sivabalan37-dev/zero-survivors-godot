@@ -45,6 +45,8 @@ var active_squad_ping: Dictionary = {}
 var player_outside_storm := false
 var server_storm_state: Dictionary = {}
 var server_storm_received_at_ms := 0
+var storm_warning_audio: AudioStreamPlayer
+var last_storm_warning_sound_ms := 0
 var hud_layer: CanvasLayer
 var inventory_label: Label
 var inventory_panel: PanelContainer
@@ -143,6 +145,8 @@ func _process(delta: float) -> void:
             if is_instance_valid(storm_visual):
                 var server_radius := float(server_storm_state.get("radius", 95.0))
                 storm_visual.scale = Vector3(server_radius / 95.0, 1.0, server_radius / 95.0)
+                var server_center: Dictionary = server_storm_state.get("center", {"x":0.0,"z":0.0})
+                storm_visual.position = Vector3(float(server_center.get("x",0.0)), 0.28, float(server_center.get("z",0.0)))
         else:
             timer_label.text = "LIVE • WAITING FOR SERVER CLOCK"
             storm_label.text = "NULL STORM • WAITING FOR SERVER"
@@ -157,15 +161,18 @@ func _process(delta: float) -> void:
 
     var active_storm := false
     var current_storm_radius := 95.0
+    var current_storm_center := Vector2.ZERO
     if online_match and not server_storm_state.is_empty():
         active_storm = true
         current_storm_radius = float(server_storm_state.get("radius", 95.0))
+        var center_data: Dictionary = server_storm_state.get("center", {"x":0.0,"z":0.0})
+        current_storm_center = Vector2(float(center_data.get("x",0.0)), float(center_data.get("z",0.0)))
     elif not online_match and is_instance_valid(match_rules):
         active_storm = true
         current_storm_radius = match_rules.storm_radius
     if active_storm and is_instance_valid(player):
         var player_xz := Vector2(player.global_position.x, player.global_position.z)
-        var outside_now := player_xz.length() > current_storm_radius
+        var outside_now := player_xz.distance_to(current_storm_center) > current_storm_radius
         if is_instance_valid(storm_warning):
             storm_warning.visible = outside_now
             if outside_now:
@@ -173,9 +180,10 @@ func _process(delta: float) -> void:
         if outside_now and not player_outside_storm:
             pickup_notice.text = "WARNING • NULL STORM DAMAGE ACTIVE"
             notice_time = 3.5
+            _play_storm_warning_sound()
         player_outside_storm = outside_now
         if is_instance_valid(minimap):
-            minimap.call("set_map_state", player.global_position, player.rotation.y, current_storm_radius, true)
+            minimap.call("set_map_state", player.global_position, player.rotation.y, current_storm_radius, true, current_storm_center)
             minimap.call("set_teammates", teammate_positions.values())
         if is_instance_valid(storm_visual):
             storm_visual.scale = Vector3(current_storm_radius / 95.0, 1.0, current_storm_radius / 95.0)
@@ -203,6 +211,34 @@ func _build_match_rules() -> void:
     add_child(match_rules)
     match_rules.phase_changed.connect(_on_storm_phase_changed)
     match_rules.match_state_changed.connect(_on_match_state_changed)
+
+func _make_storm_warning_tone() -> AudioStreamWAV:
+    var sample_rate := 22050
+    var duration := 0.42
+    var samples := PackedByteArray()
+    var count := int(sample_rate * duration)
+    samples.resize(count * 2)
+    for i in range(count):
+        var t := float(i) / float(sample_rate)
+        var envelope := 1.0 - (float(i) / float(count))
+        var frequency := 880.0 if t < 0.18 else 660.0
+        var value := int(sin(TAU * frequency * t) * envelope * 10500.0)
+        samples[i * 2] = value & 0xff
+        samples[i * 2 + 1] = (value >> 8) & 0xff
+    var stream := AudioStreamWAV.new()
+    stream.format = AudioStreamWAV.FORMAT_16_BITS
+    stream.mix_rate = sample_rate
+    stream.stereo = false
+    stream.data = samples
+    return stream
+
+func _play_storm_warning_sound() -> void:
+    var now_ms := Time.get_ticks_msec()
+    if now_ms - last_storm_warning_sound_ms < 2500:
+        return
+    last_storm_warning_sound_ms = now_ms
+    if is_instance_valid(storm_warning_audio):
+        storm_warning_audio.play()
 
 func _on_storm_phase_changed(_index: int, phase_name: String, radius: float) -> void:
     if is_instance_valid(pickup_notice):
@@ -854,6 +890,12 @@ func _build_hud() -> void:
     ping_compass.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     ping_compass.z_index = 9
     hud_layer.add_child(ping_compass)
+
+    storm_warning_audio = AudioStreamPlayer.new()
+    storm_warning_audio.name = "StormWarningAudio"
+    storm_warning_audio.volume_db = -12.0
+    storm_warning_audio.stream = _make_storm_warning_tone()
+    add_child(storm_warning_audio)
 
     storm_warning = Label.new()
     storm_warning.name = "StormWarning"
