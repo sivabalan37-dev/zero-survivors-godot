@@ -158,6 +158,33 @@ test("prevents one match instance from accepting grants for a different match", 
   assert.equal(result.code, "INSTANCE_CONFLICT");
 });
 
+test("enforces the 50-player instance capacity but permits a reconnect for an existing player", async () => {
+  const { instance, storage } = makeInstance();
+  for (let index = 0; index < 50; index++) {
+    storage.data.set("player:existing-" + index, {
+      playerId: "existing-" + index,
+      connected: false,
+      position: { x: 0, y: 1.2, z: 0 }
+    });
+  }
+
+  const overflow = authorization({
+    playerId: "new-player-51",
+    grantHash: "c".repeat(43)
+  });
+  const overflowResponse = await send(instance, "/authorize", "POST", overflow);
+  const overflowBody = await overflowResponse.json();
+  assert.equal(overflowResponse.status, 409);
+  assert.equal(overflowBody.code, "INSTANCE_FULL");
+
+  const reconnect = authorization({
+    playerId: "existing-0",
+    grantHash: "d".repeat(43)
+  });
+  const reconnectResponse = await send(instance, "/authorize", "POST", reconnect);
+  assert.equal(reconnectResponse.status, 200);
+});
+
 test("does not accept a WebSocket without a single-use connection grant", async () => {
   const { instance, state } = makeInstance();
   const response = await send(
