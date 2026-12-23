@@ -128,9 +128,15 @@ func animate(delta: float, horizontal_speed: float, vertical_speed: float = 0.0,
         animated_limbs[index].rotation.x = swing
     weapon_recoil = move_toward(weapon_recoil, 0.0, delta * 5.5)
     if is_instance_valid(right_arm_pivot):
-        var aim_pose := -0.58 if animation_state in ["idle", "skill", "attack"] else animated_limbs[1].rotation.x
+        var aim_pose := -0.58 if animation_state in ["idle", "skill", "attack", "reload"] else animated_limbs[1].rotation.x
+        if animation_state == "reload":
+            aim_pose = -0.12 + sin(Time.get_ticks_msec() * 0.018) * 0.18
         right_arm_pivot.rotation.x = aim_pose
         right_arm_pivot.rotation.z = -0.12
+    if animation_state == "hit":
+        rotation.z = sin(Time.get_ticks_msec() * 0.035) * 0.08
+    else:
+        rotation.z = move_toward(rotation.z, 0.0, delta * 0.8)
     if is_instance_valid(weapon_root):
         weapon_root.position = Vector3(0.10, -0.24 + weapon_recoil * 0.025, -0.22 + weapon_recoil * 0.12)
         weapon_root.rotation.x = -weapon_recoil * (0.55 if active_weapon_id == "nova_repeater" else 0.28)
@@ -144,6 +150,13 @@ func play_weapon_action(weapon_id: String) -> void:
     active_weapon_id = weapon_id if weapon_id in ["arc_tool", "pulse_carbine", "nova_repeater"] else "arc_tool"
     weapon_recoil = 1.0 if active_weapon_id == "nova_repeater" else (0.72 if active_weapon_id == "pulse_carbine" else 0.48)
     play_action("attack", 0.22 if active_weapon_id == "pulse_carbine" else 0.32)
+
+func play_reload_action(weapon_id: String, duration: float = 1.0) -> void:
+    active_weapon_id = weapon_id
+    play_action("reload", clampf(duration, 0.35, 3.0))
+
+func play_hit_reaction() -> void:
+    play_action("hit", 0.28)
 
 func get_muzzle_position() -> Vector3:
     if is_instance_valid(weapon_root):
