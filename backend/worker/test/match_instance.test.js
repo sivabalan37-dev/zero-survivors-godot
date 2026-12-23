@@ -477,6 +477,50 @@ test("server damage is bounded, idempotent and updates health without client aut
   assert.equal(packets.some((packet) => packet.type === "player_update"), true);
 });
 
+test("server finalizes a match with authoritative team placements and kill statistics", async () => {
+  const { instance, storage, state } = makeInstance();
+  const packets = [];
+  state.sockets.push({ send: (raw) => packets.push(JSON.parse(raw)) });
+  await storage.put("meta", { matchId: "zs_0123456789abcdefabcd", runtimeStatus: "active" });
+  await storage.put("player:winner", {
+    playerId: "winner", playerRef: "P-WINNER01", teamId: "team-winner", teamIndex: 1,
+    position: { x: 0, y: 1.2, z: 0 }, health: 150, eliminated: false, connected: true,
+    joinedAt: Date.now() - 120000, kills: 0, damageDealt: 0
+  });
+  await storage.put("player:loser", {
+    playerId: "loser", playerRef: "P-LOSER001", teamId: "team-loser", teamIndex: 2,
+    position: { x: 0, y: 1.2, z: -8 }, health: 25, eliminated: false, connected: true,
+    joinedAt: Date.now() - 90000, kills: 0, damageDealt: 0
+  });
+
+  const damage = await instance.applyServerDamage("loser", 30, "result_kill_event_01", "gameplay", "winner");
+  assert.equal(damage.ok, true);
+  assert.equal(damage.player.eliminated, true);
+  const winner = await storage.get("player:winner");
+  assert.equal(winner.kills, 1);
+  assert.equal(winner.damageDealt, 30);
+  const meta = await storage.get("meta");
+  assert.equal(meta.runtimeStatus, "results");
+  assert.equal(meta.matchResults.players[0].playerRef, "P-WINNER01");
+  assert.equal(meta.matchResults.players[0].placement, 1);
+  assert.equal(meta.matchResults.players[0].winner, true);
+  assert.equal(meta.matchResults.players[0].kills, 1);
+  assert.equal(meta.matchResults.players[1].playerRef, "P-LOSER001");
+  assert.equal(meta.matchResults.players[1].placement, 2);
+  assert.equal(meta.matchResults.players[1].eliminated, true);
+  assert.ok(packets.some((packet) => packet.type === "match_results" && packet.results.playerCount === 2));
+  assert.deepEqual(await instance.finalizeMatchIfComplete(), meta.matchResults);
+});
+
+test("match does not finalize while more than one team still has a survivor", async () => {
+  const { instance, storage } = makeInstance();
+  await storage.put("meta", { matchId: "zs_0123456789abcdefabcd", runtimeStatus: "active" });
+  await storage.put("player:one", { playerId: "one", teamId: "team-one", eliminated: false });
+  await storage.put("player:two", { playerId: "two", teamId: "team-two", eliminated: false });
+  assert.equal(await instance.finalizeMatchIfComplete(), null);
+  assert.equal((await storage.get("meta")).runtimeStatus, "active");
+});
+
 test("server damage eliminates at zero health and transfers carried items into one loot cache", async () => {
   const { instance, storage, state } = makeInstance();
   const packets = [];
