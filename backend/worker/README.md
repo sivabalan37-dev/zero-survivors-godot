@@ -108,3 +108,12 @@ The MatchInstance imports the shared `world_collision.js` model. It applies a 0.
 The Matchmaker uses the same blocker model to reject unsafe team spawn centers, and MatchInstance rejects a connection grant whose spawn is inside a blocker. The quarry/fort rocks also gained matching Godot static collision bodies.
 
 **Limits:** this is simplified 2D X/Z collision for the current greybox, not full 3D physics. Trees and water remain decorative/non-colliding, and jumping, slopes, vertical collision, movable obstacles and building interiors are not implemented. Godot and Android collision parity still needs manual validation. See [WORLD_COLLISION.md](../../docs/WORLD_COLLISION.md).
+
+
+## Phase 17 — tree obstacles, water boundaries and bridge crossings
+
+The map now uses a fixed layout of 90 trees rather than runtime-random X/Z coordinates. Each tree trunk has a Godot static cylinder collider; the canopy remains visual-only. The backend shares the same tree centers and adds the player footprint when checking trunk collisions.
+
+All three water channels are blocked on the server. Three oriented bridge decks provide the only allowed crossings. Their centers are (-23, -12), (90, -10) and (6, -91), with 10-unit deck width. Godot creates static collision barriers along each channel but leaves a 10-unit gap aligned beneath its matching bridge deck. The bridge deck itself has a matching static collision body.
+
+**Limits:** this is still a flat greybox and horizontal X/Z ruleset. It does not implement swimming, water depth, boats, jump-over-water behavior, slopes or authoritative vertical physics. Automated source tests do not replace Godot editor import and Android device testing. See [WORLD_COLLISION.md](../../docs/WORLD_COLLISION.md).
