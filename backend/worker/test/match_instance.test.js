@@ -1236,3 +1236,48 @@ test("a fully collected crate is removed and cannot be claimed twice", async () 
   await instance.webSocketMessage(socket, JSON.stringify({ type: "crate_claim", crateId }));
   assert.equal(packets.at(-1).code, "CRATE_EMPTY_OR_GONE");
 });
+
+
+test("players with no transferable inventory still leave a visible empty elimination cache", async () => {
+  const { instance, storage } = makeInstance();
+  storage.data.set("player:empty-fallen", {
+    playerId: "empty-fallen", playerRef: "P-EMPTYFALL",
+    position: { x: 30, y: 1.2, z: 30 }, health: 10, mp: 0,
+    eliminated: false, inventory: { items: { arc_tool: 1 } }
+  });
+  const result = await instance.applyServerDamage("empty-fallen", 20, "death_event_empty_01", "gameplay");
+  assert.equal(result.player.eliminated, true);
+  assert.equal(result.player.lootCrate.itemCount, 0);
+  assert.equal(Object.hasOwn(result.player.lootCrate, "contents"), false);
+  const stored = await storage.get("loot-crate:" + result.player.lootCrate.crateId);
+  assert.deepEqual(stored.contents, {});
+  const snapshot = await instance.getLootCrateSnapshot();
+  assert.equal(snapshot.some((entry) => entry.crateId === stored.crateId && entry.itemCount === 0), true);
+});
+
+test("full item stacks leave cache contents untouched instead of overwriting inventory", async () => {
+  const { instance, storage, state } = makeInstance();
+  const crateId = "crate_death_event_0005";
+  storage.data.set("loot-crate:" + crateId, {
+    crateId, ownerPlayerId: "fallen", position: { x: 24, y: 1.2, z: 24 },
+    contents: { barrier_pod: 1 }, itemCount: 1, createdAt: 1
+  });
+  storage.data.set("player:full-survivor", {
+    playerId: "full-survivor", playerRef: "P-FULLSURV", connectionId: "full-survivor-connection",
+    position: { x: 24, y: 1.2, z: 24 }, health: 200, mp: 0, eliminated: false, connected: true,
+    inventory: {
+      items: { arc_tool: 1, barrier_pod: 1 },
+      equipped: { tool: "arc_tool", gadget: "barrier_pod" }
+    }
+  });
+  const packets = [];
+  const socket = {
+    deserializeAttachment: () => ({ playerId: "full-survivor", connectionId: "full-survivor-connection" }),
+    send: (raw) => packets.push(JSON.parse(raw))
+  };
+  state.sockets.push(socket);
+  await instance.webSocketMessage(socket, JSON.stringify({ type: "crate_claim", crateId }));
+  assert.equal(packets.at(-1).code, "INVENTORY_FULL");
+  assert.equal((await storage.get("loot-crate:" + crateId)).itemCount, 1);
+  assert.equal((await storage.get("player:full-survivor")).inventory.items.barrier_pod, 1);
+});
