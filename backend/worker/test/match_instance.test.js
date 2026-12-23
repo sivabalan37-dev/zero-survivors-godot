@@ -372,8 +372,8 @@ test("squad pings are bounded, rate-limited and delivered only to living teammat
     const enemy = { deserializeAttachment: () => ({ playerId: "enemy" }), send: (raw) => enemyMessages.push(JSON.parse(raw)) };
     state.sockets.push(sender, friend, enemy);
 
-    await instance.webSocketMessage(sender, JSON.stringify({ type: "squad_ping", x: 24.5, z: -18 }));
-    assert.equal(senderMessages.some((packet) => packet.type === "squad_ping"), true);
+    await instance.webSocketMessage(sender, JSON.stringify({ type: "squad_ping", pingType: "danger", x: 24.5, z: -18 }));
+    assert.equal(senderMessages.some((packet) => packet.type === "squad_ping" && packet.ping.pingType === "danger"), true);
     assert.equal(friendMessages.some((packet) => packet.type === "squad_ping"), true);
     assert.equal(enemyMessages.some((packet) => packet.type === "squad_ping"), false);
 
@@ -382,6 +382,9 @@ test("squad pings are bounded, rate-limited and delivered only to living teammat
 
     await instance.webSocketMessage(sender, JSON.stringify({ type: "squad_ping", x: 111, z: 0 }));
     assert.equal(senderMessages.some((packet) => packet.code === "INVALID_PING_POSITION"), true);
+
+    await instance.webSocketMessage(sender, JSON.stringify({ type: "squad_ping", pingType: "admin", x: 1, z: 1 }));
+    assert.equal(senderMessages.some((packet) => packet.code === "INVALID_PING_TYPE"), true);
   } finally {
     Date.now = originalNow;
   }
