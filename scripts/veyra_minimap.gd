@@ -27,6 +27,7 @@ var player_yaw := 0.0
 var safe_radius := 95.0
 var storm_active := false
 var outside_zone := false
+var teammate_markers: Array = []
 
 func _ready() -> void:
     custom_minimum_size = Vector2(156,156)
@@ -39,6 +40,10 @@ func set_map_state(world_position: Vector3, yaw: float, radius: float, active: b
     safe_radius = clampf(radius, 0.0, MAP_HALF)
     storm_active = active
     outside_zone = Vector2(world_position.x, world_position.z).length() > safe_radius
+    queue_redraw()
+
+func set_teammates(teammates: Array) -> void:
+    teammate_markers = teammates.duplicate(true)
     queue_redraw()
 
 func _map_point(world: Vector2, center: Vector2, scale_value: float) -> Vector2:
@@ -73,6 +78,17 @@ func _draw() -> void:
         draw_arc(center, storm_px, 0.0, TAU, 72, Color(0.12,0.88,1.0,0.95), 2.0, true)
         draw_circle(center, 2.0, Color(0.12,0.88,1.0,1.0))
 
+    var teammate_count := 0
+    for teammate in teammate_markers:
+        if not teammate is Dictionary:
+            continue
+        var teammate_position: Vector3 = teammate.get("position", Vector3.ZERO)
+        var teammate_point := _map_point(Vector2(teammate_position.x, teammate_position.z), center, scale_value)
+        draw_circle(teammate_point, 4.0, Color(0.18,0.92,0.72,1.0))
+        draw_arc(teammate_point, 5.8, 0.0, TAU, 20, Color(0.02,0.10,0.10,1.0), 1.2, true)
+        draw_string(get_theme_default_font(), teammate_point + Vector2(6,-4), "S", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.72,1.0,0.91,1.0))
+        teammate_count += 1
+
     var player_point := _map_point(Vector2(player_world.x,player_world.z),center,scale_value)
     var heading := Vector2(sin(player_yaw),cos(player_yaw))
     draw_line(player_point, player_point + heading * 8.0, Color(1.0,1.0,1.0,1.0), 2.0, true)
@@ -82,4 +98,6 @@ func _draw() -> void:
     if outside_zone:
         draw_rect(Rect2(Vector2(2,2),size-Vector2(4,4)),Color(1.0,0.24,0.12,0.9),false,3.0)
     draw_string(get_theme_default_font(),Vector2(7,13),"VEYRA",HORIZONTAL_ALIGNMENT_LEFT,-1,9,Color(0.88,0.96,0.98,0.95))
+    if teammate_count > 0:
+        draw_string(get_theme_default_font(),Vector2(size.x-78,13),"TEAM +%d" % teammate_count,HORIZONTAL_ALIGNMENT_LEFT,-1,9,Color(0.32,1.0,0.78,1.0))
     draw_string(get_theme_default_font(),Vector2(7,size.y-6),"N",HORIZONTAL_ALIGNMENT_LEFT,-1,9,Color(0.88,0.96,0.98,0.9))
