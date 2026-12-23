@@ -9,6 +9,7 @@ var elapsed := 0.0
 var match_length := 600.0
 var storm_radius := 95.0
 var storm_visual: MeshInstance3D
+var hud_layer: CanvasLayer
 
 func _ready() -> void:
     _build_world()
@@ -89,12 +90,12 @@ func _build_player() -> void:
     add_child(player)
 
 func _build_hud() -> void:
-    var layer := CanvasLayer.new()
-    add_child(layer)
+    hud_layer = CanvasLayer.new()
+    add_child(hud_layer)
     var panel := PanelContainer.new()
     panel.position = Vector2(18, 16)
     panel.custom_minimum_size = Vector2(330, 76)
-    layer.add_child(panel)
+    hud_layer.add_child(panel)
     var column := VBoxContainer.new()
     panel.add_child(column)
     status_label = Label.new()
@@ -109,10 +110,10 @@ func _build_hud() -> void:
     hint.text = "MOVE: WASD / ARROWS  •  LOOK: DRAG SCREEN"
     hint.position = Vector2(18, 104)
     hint.add_theme_font_size_override("font_size", 15)
-    layer.add_child(hint)
+    hud_layer.add_child(hint)
 
 func _build_touch_controls() -> void:
-    var layer := get_child(1) as CanvasLayer
+    var layer := hud_layer
     var directions := [
         ["UP", Vector2(92, -76), "move_forward"],
         ["DOWN", Vector2(92, 76), "move_back"],
