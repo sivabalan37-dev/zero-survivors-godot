@@ -215,7 +215,13 @@ async function requireSession(request, env) {
 
 async function claimUsername(env, uid, value) {
   if (!env.DB) throw new ApiError("DATABASE_UNAVAILABLE", "Username service is not configured.", 503);
-  const { username, normalized } = normalizeUsername(value);
+  let usernameData;
+  try {
+    usernameData = normalizeUsername(value);
+  } catch (error) {
+    throw new ApiError("INVALID_USERNAME", error instanceof Error ? error.message : "Enter a valid username.", 400);
+  }
+  const { username, normalized } = usernameData;
   const now = Math.floor(Date.now() / 1000);
 
   // A single INSERT is the atomic uniqueness gate. The primary key and UNIQUE user_id
