@@ -240,7 +240,6 @@ func _apply_remote_player_entry(entry: Dictionary) -> void:
     var current_mp := float(entry.get("mp", 0.0))
     var max_mp := maxf(1.0, float(entry.get("maxMp", 200.0)))
     var eliminated := bool(entry.get("eliminated", false))
-    var crate_data: Dictionary = entry.get("lootCrate", {}) if entry.get("lootCrate", {}) is Dictionary else {}
 
     if player_ref == local_player_ref:
         player.apply_authoritative_transform(target, server_yaw)
