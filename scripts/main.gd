@@ -4,6 +4,8 @@ const PLAYER_SCRIPT := preload("res://scripts/player_controller.gd")
 const JOYSTICK_SCRIPT := preload("res://scripts/virtual_joystick.gd")
 const VEYRA_MAP_SCRIPT := preload("res://scripts/veyra_island.gd")
 const PICKUP_SCRIPT := preload("res://scripts/item_pickup.gd")
+const MATCH_RULES_SCRIPT := preload("res://scripts/match_rules.gd")
+const BOT_SCRIPT := preload("res://scripts/bot_agent.gd")
 
 var player: CharacterBody3D
 var status_label: Label
@@ -18,35 +20,69 @@ var inventory_label: Label
 var inventory_panel: PanelContainer
 var pickup_notice: Label
 var notice_time := 0.0
+var match_rules: Node
+var bot_count := 4
 
 func _ready() -> void:
     _build_world()
+    _build_match_rules()
     _build_player()
     _build_hud()
     _build_touch_controls()
     _build_pickups()
+    _build_bots()
     _build_inventory_ui()
     player.inventory.inventory_changed.connect(_refresh_inventory)
     player.inventory.item_collected.connect(_show_pickup_notice)
     _refresh_inventory(player.inventory.get_snapshot())
-    _set_status("VEYRA ISLAND • PHASE 4")
+    _set_status("VEYRA ISLAND • PHASE 5")
 
 func _process(delta: float) -> void:
-    elapsed += delta
+    if is_instance_valid(match_rules):
+        match_rules.advance(delta)
     if notice_time > 0.0:
         notice_time -= delta
         if notice_time <= 0.0 and is_instance_valid(pickup_notice):
             pickup_notice.text = ""
-    var remaining := maxf(0.0, match_length - elapsed)
-    timer_label.text = "SIMULATION  %02d:%02d" % [int(remaining) / 60, int(remaining) % 60]
-    if elapsed > 30.0:
-        storm_radius = maxf(18.0, storm_radius - delta * 0.45)
+    var remaining := match_rules.get_time_remaining() if is_instance_valid(match_rules) else 600.0
+    timer_label.text = "MATCH  %02d:%02d" % [int(remaining) / 60, int(remaining) % 60]
+    if is_instance_valid(match_rules):
+        storm_label.text = "%s  •  %.0f m" % [match_rules.get_phase_name(), match_rules.storm_radius]
         if is_instance_valid(storm_visual):
-            var scale_factor := storm_radius / 95.0
+            var scale_factor := match_rules.storm_radius / 95.0
             storm_visual.scale = Vector3(scale_factor, 1.0, scale_factor)
-        storm_label.text = "NULL STORM  •  CONTRACTING"
-    else:
-        storm_label.text = "NULL STORM  •  STABLE"
+
+func _build_match_rules() -> void:
+    match_rules = MATCH_RULES_SCRIPT.new()
+    match_rules.name = "MatchRules"
+    add_child(match_rules)
+    match_rules.phase_changed.connect(_on_storm_phase_changed)
+    match_rules.match_state_changed.connect(_on_match_state_changed)
+
+func _on_storm_phase_changed(_index: int, phase_name: String, radius: float) -> void:
+    if is_instance_valid(pickup_notice):
+        pickup_notice.text = "%s  •  SAFE ZONE %.0f m" % [phase_name, radius]
+        notice_time = 4.0
+
+func _on_match_state_changed(state: String) -> void:
+    if state == "RESULTS":
+        _set_status("MATCH COMPLETE • RESULTS")
+        if is_instance_valid(pickup_notice):
+            pickup_notice.text = "SIMULATION COMPLETE"
+            notice_time = 8.0
+
+func _build_bots() -> void:
+    var spawn_points := [
+        Vector3(18, 1.0, 8),
+        Vector3(-22, 1.0, 12),
+        Vector3(32, 1.0, -18),
+        Vector3(-38, 1.0, -28)
+    ]
+    for i in range(bot_count):
+        var bot = BOT_SCRIPT.new()
+        bot.name = "RoamingBot_%02d" % (i + 1)
+        bot.position = spawn_points[i]
+        add_child(bot)
 
 func _build_world() -> void:
     var island = VEYRA_MAP_SCRIPT.new()
