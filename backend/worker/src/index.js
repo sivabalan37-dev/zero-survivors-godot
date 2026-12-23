@@ -1,5 +1,6 @@
 import { Matchmaker } from "./matchmaker.js";
-export { Matchmaker };
+import { MatchInstance } from "./match_instance.js";
+export { Matchmaker, MatchInstance };
 
 const SESSION_ISSUER = "https://zero-survivors-api";
 const SESSION_AUDIENCE = "zero-survivors-client";
@@ -273,7 +274,8 @@ export default {
           authentication: env.FIREBASE_API_KEY && env.SESSION_SIGNING_SECRET ? "configured" : "setup_required",
           database: env.DB ? "bound" : "missing",
           matchRooms: env.MATCH_ROOMS ? "bound" : "missing",
-          onlineGameplay: "not_enabled"
+          matchInstances: env.MATCH_INSTANCES ? "bound" : "missing",
+          onlineGameplay: env.MATCH_INSTANCES ? "prototype_source_configured" : "not_enabled"
         });
       }
 
@@ -359,6 +361,106 @@ export default {
         try { matchBody = await matchResponse.json(); }
         catch { throw new ApiError("MATCHMAKING_UNAVAILABLE", "Matchmaking returned an invalid response.", 503); }
         return jsonResponse(request, matchBody, matchResponse.status);
+      }
+
+      const matchConnect = /^\/v1\/matches\/(zs_[A-Za-z0-9]{10,30})\/connect$/.exec(url.pathname);
+      if (matchConnect && request.method === "POST") {
+        const session = await requireSession(request, env);
+        if (!env.MATCHMAKERS || !env.MATCH_INSTANCES) {
+          throw new ApiError("MATCH_RUNTIME_NOT_CONFIGURED", "The match runtime is not configured on this server yet.", 503);
+        }
+
+        const body = await readJson(request);
+        const mode = body?.mode;
+        const region = body?.region;
+        if (!["solo", "duo", "squad"].includes(mode) || !["asia", "europe", "north-america"].includes(region)) {
+          throw new ApiError("INVALID_MATCH_OPTIONS", "A valid mode and region are required.", 400);
+        }
+
+        const matcherId = env.MATCHMAKERS.idFromName(region + ":" + mode);
+        const matcher = env.MATCHMAKERS.get(matcherId);
+        const statusResponse = await matcher.fetch(
+          "https://matchmaker/status?playerId=" + encodeURIComponent(session.sub),
+          { method: "GET" }
+        );
+        let statusBody;
+        try { statusBody = await statusResponse.json(); }
+        catch { throw new ApiError("MATCHMAKING_UNAVAILABLE", "Matchmaking returned an invalid response.", 503); }
+        const ticket = statusBody?.ticket;
+        if (!statusResponse.ok || !ticket || ticket.status !== "matched"
+          || ticket.matchId !== matchConnect[1] || ticket.playerId !== session.sub
+          || !ticket.instance?.instanceId || !ticket.team || !ticket.spawn) {
+          throw new ApiError("MATCH_ASSIGNMENT_NOT_FOUND", "No matching player assignment was found for this account.", 409);
+        }
+
+        const instanceId = ticket.instance.instanceId;
+        if (!/^zsi_[A-Za-z0-9]{10,30}$/.test(instanceId)) {
+          throw new ApiError("MATCH_ASSIGNMENT_INVALID", "The match instance assignment is invalid.", 503);
+        }
+        const grant = encodeBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+        const grantDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(grant));
+        const grantHash = encodeBase64Url(grantDigest);
+        const expiresAt = Date.now() + 2 * 60 * 1000;
+        const playerRef = "P-" + String(ticket.ticketId || "").replace(/-/g, "").slice(0, 8).toUpperCase();
+        if (playerRef.length < 5) {
+          throw new ApiError("MATCH_ASSIGNMENT_INVALID", "The match ticket is invalid.", 503);
+        }
+
+        const instance = env.MATCH_INSTANCES.get(env.MATCH_INSTANCES.idFromName(instanceId));
+        const authorizationResponse = await instance.fetch("https://match-instance/authorize", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            grantHash,
+            playerId: session.sub,
+            playerRef,
+            matchId: ticket.matchId,
+            instanceId,
+            ticketId: ticket.ticketId,
+            team: {
+              teamId: ticket.teamId,
+              teamIndex: ticket.teamIndex,
+              teamPosition: ticket.teamPosition,
+              teamSize: ticket.teamSize,
+              teamCapacity: ticket.teamCapacity
+            },
+            spawn: ticket.spawn,
+            expiresAt
+          })
+        });
+        let authorizationBody;
+        try { authorizationBody = await authorizationResponse.json(); }
+        catch { throw new ApiError("MATCH_INSTANCE_UNAVAILABLE", "The match instance could not authorize this connection.", 503); }
+        if (!authorizationResponse.ok || authorizationBody?.ok !== true) {
+          throw new ApiError("MATCH_INSTANCE_UNAVAILABLE", "The match instance could not authorize this connection.", authorizationResponse.status >= 400 && authorizationResponse.status < 500 ? 409 : 503);
+        }
+
+        const connectUrl = new URL("/v1/instances/" + encodeURIComponent(instanceId) + "/connect", url.origin);
+        connectUrl.protocol = "wss:";
+        connectUrl.searchParams.set("grant", grant);
+        return jsonResponse(request, {
+          ok: true,
+          matchId: ticket.matchId,
+          instanceId,
+          connectUrl: connectUrl.toString(),
+          grantExpiresAt: expiresAt,
+          playerRef,
+          teamIndex: ticket.teamIndex,
+          spawn: ticket.spawn,
+          runtimeStatus: "reserved_until_first_connection"
+        }, 201);
+      }
+
+      const instanceConnect = /^\/v1\/instances\/(zsi_[A-Za-z0-9]{10,30})\/connect$/.exec(url.pathname);
+      if (instanceConnect) {
+        if (request.method !== "GET" || (request.headers.get("upgrade") || "").toLowerCase() !== "websocket") {
+          throw new ApiError("WEBSOCKET_REQUIRED", "Use a WebSocket connection for this match instance.", 426);
+        }
+        if (!env.MATCH_INSTANCES) {
+          throw new ApiError("MATCH_RUNTIME_NOT_CONFIGURED", "The match runtime is not configured on this server yet.", 503);
+        }
+        const instance = env.MATCH_INSTANCES.get(env.MATCH_INSTANCES.idFromName(instanceConnect[1]));
+        return instance.fetch(request);
       }
 
       const roomMatch = /^\/v1\/rooms\/([A-Za-z0-9_-]{3,48})$/.exec(url.pathname);
