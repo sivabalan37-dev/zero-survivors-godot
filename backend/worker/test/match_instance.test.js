@@ -6,7 +6,11 @@ class MemoryStorage {
   constructor() {
     this.data = new Map();
     this.tail = Promise.resolve();
+    this.alarmTime = null;
   }
+  async getAlarm() { return this.alarmTime; }
+  async setAlarm(time) { this.alarmTime = time; }
+  async deleteAlarm() { this.alarmTime = null; }
   async get(key) { return this.data.get(key); }
   async put(key, value) { this.data.set(key, structuredClone(value)); }
   async delete(key) { return this.data.delete(key); }
@@ -37,8 +41,9 @@ function makeInstance() {
   const state = {
     storage,
     accepted: [],
-    getWebSockets: () => [],
-    acceptWebSocket(socket) { this.accepted.push(socket); }
+    sockets: [],
+    getWebSockets() { return this.sockets; },
+    acceptWebSocket(socket) { this.accepted.push(socket); this.sockets.push(socket); }
   };
   return { instance: new MatchInstance(state, {}), storage, state };
 }
@@ -160,7 +165,7 @@ test("validates movement input and ignores client-supplied position values", () 
 });
 
 test("applies server-calculated movement and ignores client-supplied coordinates", async () => {
-  const { instance, storage } = makeInstance();
+  const { instance, storage, state } = makeInstance();
   const now = Date.now();
   storage.data.set("meta", { matchId: "zs_0123456789abcdefabcd" });
   storage.data.set("player:firebase-user-001", {
@@ -177,7 +182,10 @@ test("applies server-calculated movement and ignores client-supplied coordinates
     playerId: "firebase-user-001",
     connectionId: "connection-current",
     lastInputSeq: 0,
-    lastMessageAt: now - 100
+    lastMessageAt: 0,
+    lastInputAt: 0,
+    lastSimulatedAt: now - 200,
+    input: { moveX: 0, moveZ: 0, yaw: 0 }
   };
   let savedAttachment = null;
   const socket = {
@@ -185,6 +193,7 @@ test("applies server-calculated movement and ignores client-supplied coordinates
     serializeAttachment: (value) => { savedAttachment = structuredClone(value); },
     send: () => {}
   };
+  state.sockets.push(socket);
 
   await instance.webSocketMessage(socket, JSON.stringify({
     type: "input",
@@ -195,12 +204,16 @@ test("applies server-calculated movement and ignores client-supplied coordinates
     position: { x: 999999, y: 999999, z: 999999 }
   }));
 
+  const beforeTick = await storage.get("player:firebase-user-001");
+  assert.equal(beforeTick.position.x, 1);
+  assert.equal(savedAttachment.lastInputSeq, 1);
+  await instance.alarm();
+
   const player = await storage.get("player:firebase-user-001");
-  assert.ok(Math.abs(player.position.x - 1.55) < 1e-9);
+  assert.ok(Math.abs(player.position.x - 1.275) < 1e-9);
   assert.equal(player.position.y, 1.2);
   assert.equal(player.position.z, 2);
   assert.equal(player.rotationY, 0.5);
-  assert.equal(savedAttachment.lastInputSeq, 1);
 });
 
 test("stale socket close cannot mark a newer reconnect as offline", async () => {
