@@ -12,6 +12,7 @@ const MATCHMAKING_PANEL_SCRIPT := preload("res://scripts/matchmaking_panel.gd")
 const CHARACTER_ROSTER_SCRIPT := preload("res://scripts/character_roster.gd")
 const HERO_PORTRAIT_SCRIPT := preload("res://scripts/hero_portrait.gd")
 const HERO_VISUAL_SCRIPT := preload("res://scripts/hero_visual.gd")
+const ONLINE_LOOT_SCRIPT := preload("res://scripts/online_loot_pickup.gd")
 
 var player: CharacterBody3D
 var status_label: Label
@@ -46,6 +47,9 @@ var character_skill_status: Label
 var character_notice_time := 0.0
 var character_roster: Array = []
 var hero_portrait: ZeroSurvivorsHeroPortrait
+var online_loot_nodes: Dictionary = {}
+var server_inventory: Dictionary = {}
+var equip_gadget_button: Button
 
 func _ready() -> void:
     _build_world()
@@ -174,6 +178,9 @@ func _build_backend_client() -> void:
     backend_client.match_instance_disconnected.connect(_on_match_instance_disconnected)
     backend_client.character_action_updated.connect(_on_character_action_updated)
     backend_client.match_scan_results.connect(_on_match_scan_results)
+    backend_client.loot_state_updated.connect(_on_loot_state_updated)
+    backend_client.inventory_updated.connect(_on_server_inventory_updated)
+    backend_client.loot_claim_updated.connect(_on_loot_claim_updated)
 
 func _on_match_instance_connected(details: Dictionary) -> void:
     var local_info: Dictionary = details.get("player", {}) if details.get("player", {}) is Dictionary else {}
@@ -188,7 +195,9 @@ func _on_match_instance_connected(details: Dictionary) -> void:
         character_skill_status.text = "ONLINE • Server validating hero selection."
         for training_node in get_tree().get_nodes_in_group("local_training_only"):
             training_node.queue_free()
-        _set_status("NETWORK TEST • SERVER SKILLS ENABLED")
+        _on_server_inventory_updated(details.get("inventory", {}))
+        _on_loot_state_updated({"drops": details.get("loot", [])})
+        _set_status("NETWORK TEST • SERVER INVENTORY ACTIVE")
 
 func _on_match_instance_state_updated(packet: Dictionary) -> void:
     if str(packet.get("type", "")) == "player_update":
@@ -354,7 +363,7 @@ func _build_inventory_ui() -> void:
     inventory_panel.offset_left = -250
     inventory_panel.offset_right = -18
     inventory_panel.offset_top = 94
-    inventory_panel.offset_bottom = 280
+    inventory_panel.offset_bottom = 350
     inventory_panel.visible = false
     hud_layer.add_child(inventory_panel)
 
@@ -367,6 +376,12 @@ func _build_inventory_ui() -> void:
     inventory_label = Label.new()
     inventory_label.text = "Inventory empty"
     box.add_child(inventory_label)
+
+    equip_gadget_button = Button.new()
+    equip_gadget_button.text = "EQUIP BARRIER POD"
+    equip_gadget_button.disabled = true
+    equip_gadget_button.pressed.connect(_equip_server_gadget)
+    box.add_child(equip_gadget_button)
 
     var toggle := Button.new()
     toggle.text = "BAG"
@@ -400,8 +415,96 @@ func _toggle_inventory() -> void:
 func _refresh_inventory(_snapshot: Dictionary) -> void:
     if not is_instance_valid(inventory_label):
         return
-    inventory_label.text = "\
-".join(player.inventory.get_display_lines())
+    if is_instance_valid(player) and player.network_mode_enabled:
+        _refresh_server_inventory_display()
+        return
+    inventory_label.text = String.chr(10).join(player.inventory.get_display_lines())
+
+func _on_server_inventory_updated(inventory: Dictionary) -> void:
+    server_inventory = inventory.duplicate(true)
+    _refresh_server_inventory_display()
+
+func _refresh_server_inventory_display() -> void:
+    if not is_instance_valid(inventory_label):
+        return
+    var items: Dictionary = server_inventory.get("items", {}) if server_inventory.get("items", {}) is Dictionary else {}
+    var equipped: Dictionary = server_inventory.get("equipped", {}) if server_inventory.get("equipped", {}) is Dictionary else {}
+    var lines: Array[String] = []
+    for item_id in items.keys():
+        lines.append("%s  x%d" % [_server_item_name(str(item_id)), int(items[item_id])])
+    if lines.is_empty():
+        lines.append("Inventory empty")
+    lines.append("TOOL: %s" % _server_item_name(str(equipped.get("tool", "arc_tool"))))
+    lines.append("GADGET: %s" % _server_item_name(str(equipped.get("gadget", "none"))))
+    lines.append("ARMOR LEVEL: %d / 3" % int(server_inventory.get("armorLevel", 0)))
+    inventory_label.text = String.chr(10).join(lines)
+    if is_instance_valid(equip_gadget_button):
+        equip_gadget_button.disabled = not (is_instance_valid(player) and player.network_mode_enabled
+            and int(items.get("barrier_pod", 0)) > 0
+            and str(equipped.get("gadget", "")) != "barrier_pod")
+
+func _server_item_name(item_id: String) -> String:
+    match item_id:
+        "arc_tool": return "Arc Tool"
+        "barrier_pod": return "Barrier Pod"
+        "field_kit": return "Field Kit"
+        "armor_plate": return "Armor Plate"
+        "energy_cell": return "Energy Cell"
+        "none", "": return "NONE"
+        _: return item_id.replace("_", " ").capitalize()
+
+func _equip_server_gadget() -> void:
+    if is_instance_valid(backend_client) and backend_client.equip_online_item("barrier_pod"):
+        pickup_notice.text = "EQUIPPING BARRIER POD…"
+        notice_time = 2.5
+
+func _on_loot_state_updated(state: Dictionary) -> void:
+    var drops: Array = state.get("drops", []) if state.get("drops", []) is Array else []
+    var seen := {}
+    for drop in drops:
+        if not drop is Dictionary:
+            continue
+        var drop_id := str(drop.get("dropId", ""))
+        if drop_id.is_empty():
+            continue
+        seen[drop_id] = true
+        var pickup: Node3D = online_loot_nodes.get(drop_id)
+        if not is_instance_valid(pickup):
+            pickup = ONLINE_LOOT_SCRIPT.new()
+            pickup.name = "ServerLoot_" + drop_id
+            pickup.configure(drop)
+            pickup.claim_requested.connect(_on_online_loot_claim_requested)
+            pickup.add_to_group("server_loot_only")
+            add_child(pickup)
+            online_loot_nodes[drop_id] = pickup
+    for drop_id in online_loot_nodes.keys():
+        if not seen.has(drop_id):
+            var old_pickup: Node3D = online_loot_nodes[drop_id]
+            if is_instance_valid(old_pickup):
+                old_pickup.queue_free()
+            online_loot_nodes.erase(drop_id)
+
+func _on_online_loot_claim_requested(drop_id: String) -> void:
+    if not is_instance_valid(backend_client) or not backend_client.claim_online_loot(drop_id):
+        var pickup: Node3D = online_loot_nodes.get(drop_id)
+        if is_instance_valid(pickup):
+            pickup.set_pending(false)
+        pickup_notice.text = "LOOT REQUEST UNAVAILABLE"
+        notice_time = 2.5
+
+func _on_loot_claim_updated(details: Dictionary) -> void:
+    var drop_id := str(details.get("dropId", ""))
+    if bool(details.get("ok", false)):
+        pickup_notice.text = "COLLECTED  %s  x%d" % [
+            _server_item_name(str(details.get("itemId", ""))),
+            int(details.get("amount", 0))
+        ]
+    else:
+        var pickup: Node3D = online_loot_nodes.get(drop_id)
+        if is_instance_valid(pickup):
+            pickup.set_pending(false)
+        pickup_notice.text = "LOOT NOT COLLECTED • %s" % str(details.get("code", "TRY_AGAIN"))
+    notice_time = 3.0
 
 func _show_pickup_notice(display_name: String, amount: int) -> void:
     pickup_notice.text = "COLLECTED  %s  x%d" % [display_name, amount]
