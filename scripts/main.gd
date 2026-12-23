@@ -20,7 +20,7 @@ var inventory_label: Label
 var inventory_panel: PanelContainer
 var pickup_notice: Label
 var notice_time := 0.0
-var match_rules: Node
+var match_rules
 var bot_count := 4
 
 func _ready() -> void:
