@@ -60,7 +60,60 @@ test("queues players and assembles a match at exactly 50 players", async () => {
   assert.equal(new Set(tickets.map((ticket) => ticket.matchId)).size, 1);
   const matches = await storage.list({ prefix: "match:" });
   assert.equal(matches.size, 1);
-  assert.equal([...matches.values()][0].playerCount, 50);
+  const match = [...matches.values()][0];
+  assert.equal(match.playerCount, 50);
+  assert.equal(match.teams.length, 50);
+  assert.equal(match.teams.every((team) => team.teamSize === 1 && !team.isPartial), true);
+  assert.equal(new Set(match.teams.map((team) => team.teamId)).size, 50);
+  assert.equal(tickets.every((ticket) => ticket.teamSize === 1 && ticket.teamPosition === 1), true);
+});
+
+test("assigns 50 Duo players into 25 complete teams", async () => {
+  const { matchmaker, storage } = makeMatchmaker();
+  await Promise.all(Array.from({ length: 50 }, (_, i) =>
+    send(matchmaker, "/queue", "POST", { playerId: "duo-player-" + i, mode: "duo", region: "asia" })
+  ));
+  const statuses = await Promise.all(Array.from({ length: 50 }, (_, i) =>
+    send(matchmaker, "/status?playerId=duo-player-" + i, "GET")
+  ));
+  const tickets = await Promise.all(statuses.map(async (response) => (await response.json()).ticket));
+  const matches = await storage.list({ prefix: "match:" });
+  const match = [...matches.values()][0];
+
+  assert.equal(match.teams.length, 25);
+  assert.equal(match.teams.every((team) => team.teamSize === 2 && team.teamCapacity === 2 && !team.isPartial), true);
+  assert.equal(new Set(tickets.map((ticket) => ticket.teamId)).size, 25);
+  assert.equal(tickets.every((ticket) => ticket.teamSize === 2 && ticket.teamPosition >= 1 && ticket.teamPosition <= 2), true);
+  for (const team of match.teams) {
+    assert.equal(team.playerIds.length, 2);
+    assert.equal(team.playerIds.every((playerId) =>
+      tickets.some((ticket) => ticket.playerId === playerId && ticket.teamId === team.teamId)
+    ), true);
+  }
+});
+
+test("marks the final underfilled Squad team instead of inventing bot players", async () => {
+  const { matchmaker, storage } = makeMatchmaker();
+  await Promise.all(Array.from({ length: 50 }, (_, i) =>
+    send(matchmaker, "/queue", "POST", { playerId: "squad-player-" + i, mode: "squad", region: "asia" })
+  ));
+  const statuses = await Promise.all(Array.from({ length: 50 }, (_, i) =>
+    send(matchmaker, "/status?playerId=squad-player-" + i, "GET")
+  ));
+  const tickets = await Promise.all(statuses.map(async (response) => (await response.json()).ticket));
+  const matches = await storage.list({ prefix: "match:" });
+  const match = [...matches.values()][0];
+  const sizes = match.teams.map((team) => team.teamSize);
+
+  assert.equal(match.teams.length, 13);
+  assert.deepEqual(sizes, [...Array(12).fill(4), 2]);
+  assert.equal(match.teams.slice(0, 12).every((team) => !team.isPartial), true);
+  assert.equal(match.teams[12].isPartial, true);
+  assert.equal(match.teams[12].teamCapacity, 4);
+  assert.equal(tickets.filter((ticket) => ticket.teamIsPartial).length, 2);
+  assert.equal(tickets.filter((ticket) => !ticket.teamIsPartial).length, 48);
+  assert.equal(new Set(match.teams.flatMap((team) => team.playerIds)).size, 50);
+  assert.equal(tickets.every((ticket) => ticket.status === "matched" && ticket.teamId && ticket.teamIndex), true);
 });
 
 test("joining twice is idempotent and does not create two queue entries", async () => {
