@@ -104,6 +104,7 @@ func _build_bots() -> void:
         var bot = BOT_SCRIPT.new()
         bot.name = "RoamingBot_%02d" % (i + 1)
         bot.position = spawn_points[i]
+        bot.add_to_group("local_training_only")
         add_child(bot)
 
 func _build_world() -> void:
