@@ -34,7 +34,7 @@ FIREBASE_API_KEY is the Firebase web API key and is public client configuration.
 
 Firebase accounts:lookup validates the ID token and returns the authoritative localId; the Worker uses that value to create the server session. The game session expires after 15 minutes. This foundation does not yet check Firebase token revocation, add API rate limits, or provide refresh-token renewal.
 
-The existing legacy MatchRoom object still returns room status and ping/pong only. A separate MatchInstance source now implements one-time connection grants, a hibernatable WebSocket room, a 20 Hz alarm-driven horizontal movement prototype, persisted positions, presence and reconnect state. It is not yet deployed or load-tested. It has no terrain collision checks, jump simulation, prediction/lag compensation, authoritative inventory, match scoring, or full 50-player QA.
+The existing legacy MatchRoom object still returns room status and ping/pong only. A separate MatchInstance source now implements one-time connection grants, a hibernatable WebSocket room, event-driven server-authoritative horizontal movement, persisted positions, presence and reconnect state. It is not yet deployed or load-tested. It has no terrain collision checks, jump simulation, prediction/lag compensation, authoritative inventory, match scoring, or full 50-player QA.
 
 
 ## Phase 8 — matchmaking queue foundation
@@ -98,4 +98,4 @@ The room stores the last bounded movement input from each client. A 20 Hz Durabl
 
 The Godot API client requests the grant, polls the WebSocket, submits horizontal movement input, and reads snapshots. The local player follows the server position and other players appear as simple placeholder capsules.
 
-**Prototype limits:** the room tick is a proof of concept, not a production-grade 50-player simulation. Movement is horizontal and bounded to the island rectangle only; there are no obstacle/terrain collision checks, jump support, reconciliation, lag compensation, authoritative match timer/zone, or full gameplay state. The 20 Hz alarm and full-roster snapshots need Cloudflare load/cost testing. WebSocket runtime integration and Godot/Android tests remain pending.
+**Prototype limits:** the event-driven movement handler is a proof of concept, not a production-grade 50-player simulation. Movement is horizontal and bounded to the island rectangle only; there are no obstacle/terrain collision checks, jump support, reconciliation, lag compensation, authoritative match timer/zone, or full gameplay state. The per-input WebSocket fan-out and storage writes need Cloudflare load/cost testing. WebSocket runtime integration and Godot/Android tests remain pending.
