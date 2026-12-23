@@ -1,0 +1,90 @@
+export const MAX_INVENTORY_STACKS = 12;
+
+export const GAME_ITEMS = Object.freeze({
+  arc_tool: Object.freeze({
+    id: "arc_tool", name: "Arc Tool", category: "equipment", slot: "tool", maxStack: 1
+  }),
+  barrier_pod: Object.freeze({
+    id: "barrier_pod", name: "Barrier Pod", category: "equipment", slot: "gadget", maxStack: 1
+  }),
+  field_kit: Object.freeze({
+    id: "field_kit", name: "Field Kit", category: "consumable", slot: null, maxStack: 5
+  }),
+  armor_plate: Object.freeze({
+    id: "armor_plate", name: "Armor Plate", category: "armor", slot: null, maxStack: 3
+  }),
+  energy_cell: Object.freeze({
+    id: "energy_cell", name: "Energy Cell", category: "resource", slot: null, maxStack: 60
+  })
+});
+
+export function createPlayerInventory(existing = null) {
+  const source = existing && typeof existing === "object" ? existing : {};
+  const items = source.items && typeof source.items === "object" ? { ...source.items } : { arc_tool: 1 };
+  if (!Number.isSafeInteger(items.arc_tool) || items.arc_tool < 1) items.arc_tool = 1;
+  const equippedSource = source.equipped && typeof source.equipped === "object" ? source.equipped : {};
+  const equipped = {
+    tool: equippedSource.tool === "arc_tool" && items.arc_tool > 0 ? "arc_tool" : "arc_tool",
+    gadget: typeof equippedSource.gadget === "string"
+      && GAME_ITEMS[equippedSource.gadget]?.slot === "gadget"
+      && Number.isSafeInteger(items[equippedSource.gadget])
+      && items[equippedSource.gadget] > 0
+      ? equippedSource.gadget : null
+  };
+  const armorLevel = Number.isSafeInteger(source.armorLevel)
+    ? Math.max(0, Math.min(3, source.armorLevel))
+    : Math.max(0, Math.min(3, Number.isSafeInteger(items.armor_plate) ? items.armor_plate : 0));
+  return { items, equipped, armorLevel, maxStacks: MAX_INVENTORY_STACKS };
+}
+
+export function addInventoryItem(current, itemId, amount) {
+  const definition = GAME_ITEMS[itemId];
+  if (!definition || !Number.isSafeInteger(amount) || amount < 1 || amount > definition.maxStack) {
+    return { ok: false, code: "INVALID_ITEM" };
+  }
+  const inventory = createPlayerInventory(current);
+  const currentCount = Number.isSafeInteger(inventory.items[itemId]) ? inventory.items[itemId] : 0;
+  const capacity = definition.maxStack - currentCount;
+  if (capacity < amount) return { ok: false, code: "ITEM_STACK_FULL" };
+  if (currentCount === 0 && Object.keys(inventory.items).length >= MAX_INVENTORY_STACKS) {
+    return { ok: false, code: "INVENTORY_FULL" };
+  }
+  inventory.items[itemId] = currentCount + amount;
+  if (itemId === "armor_plate") {
+    inventory.armorLevel = Math.max(inventory.armorLevel, Math.min(3, inventory.items[itemId]));
+  }
+  return { ok: true, inventory, accepted: amount };
+}
+
+export function equipInventoryItem(current, itemId) {
+  const definition = GAME_ITEMS[itemId];
+  if (!definition || !definition.slot) return { ok: false, code: "ITEM_NOT_EQUIPPABLE" };
+  const inventory = createPlayerInventory(current);
+  if (!Number.isSafeInteger(inventory.items[itemId]) || inventory.items[itemId] < 1) {
+    return { ok: false, code: "ITEM_NOT_OWNED" };
+  }
+  if (definition.slot === "armor") {
+    return { ok: false, code: "ITEM_NOT_EQUIPPABLE" };
+  }
+  inventory.equipped[definition.slot] = itemId;
+  return { ok: true, inventory };
+}
+
+export function publicInventory(current) {
+  const inventory = createPlayerInventory(current);
+  return {
+    items: { ...inventory.items },
+    equipped: { ...inventory.equipped },
+    armorLevel: inventory.armorLevel,
+    maxStacks: inventory.maxStacks
+  };
+}
+
+export function getPublicEquipment(current) {
+  const inventory = createPlayerInventory(current);
+  return {
+    tool: inventory.equipped.tool,
+    gadget: inventory.equipped.gadget,
+    armorLevel: inventory.armorLevel
+  };
+}
