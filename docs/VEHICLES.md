@@ -14,11 +14,21 @@ The driver sends only bounded steering and throttle input with a monotonic seque
 
 The server publishes vehicle snapshots and synchronized occupant positions. The passenger receives the same vehicle transform but cannot send driving controls. Godot renders original low-poly Trail Rover and Sand Buggy models, with a two-seat status label. The joystick is reused: horizontal input steers and vertical input accelerates or reverses. The tactical minimap shows all eight vehicle locations, using separate R/B markers and a brighter tint for occupied vehicles.
 
+## Engine, wheels and suspension
+
+Each vehicle has a procedural positional engine loop that starts while at least one seat is occupied and stops when the vehicle is empty or destroyed. Audio pitch and volume respond to server-reported speed. Wheel rigs rotate from vehicle speed, front wheels visibly steer from the server-reported steering input, and the body uses a subtle speed-dependent suspension/bounce animation. These are lightweight visual/audio effects, not physical spring or tire simulation.
+
+## Damage and repair
+
+Each vehicle starts with 300 server-owned health. Damage comes only from server-detected collisions: impact damage scales from the vehicle's previous server speed, is capped at 75 per collision event, and a vehicle-to-vehicle impact also applies half that amount to the other vehicle. Clients cannot send health, damage or impact coordinates. A vehicle at zero health is destroyed and cannot be driven or entered, but occupants can exit once it has stopped.
+
+A Vehicle Repair Kit is added to the server inventory and one appears in the deterministic island loot table. A player must be outside a vehicle and within 6 world units of a damaged vehicle to repair it. Each kit restores up to 125 health, capped at 300, with a 1.5-second server cooldown. The repair amount and kit consumption are calculated by the server. The HUD shows vehicle health, impact alerts and a repair button when a damaged vehicle is nearby.
+
 ## Prototype limits
 
-This is a first driving implementation, not a production vehicle physics stack. Vehicle suspension, wheel rotation/steering animation, damage, fuel, repair, vehicle weapons, vehicle-specific sound, seat switching, and a physical Android playtest remain future work. The current vehicle movement uses a simplified flat-ground model and conservative map collision radius. Cloudflare deployment and real multi-device multiplayer verification have not been performed.
+This is a first driving implementation, not a production vehicle physics stack. The flat-ground model does not simulate physical spring forces, tire grip, terrain deformation, wheel traction, fuel, vehicle weapons, or weapon damage against vehicles. A physical Android playtest, low-end audio/performance tuning, Cloudflare deployment and real multi-device multiplayer verification have not been performed.
 
 
 ## Validation status
 
-Backend CI passed 111/111 tests for vehicle spawning, seat assignment, right-steering direction, driving authority, safe exits, elimination cleanup and vehicle-to-vehicle blocking. Godot 4 headless project import and scene startup passed for the vehicle visuals, mobile controls and minimap integration. Physical Android handling and performance tests, Cloudflare deployment and live multi-device passenger verification remain outstanding.
+Backend CI passed 114/114 tests for vehicle spawning, seat assignment, right-steering direction, driving authority, safe exits, elimination cleanup, vehicle-to-vehicle blocking, impact damage, destruction, and repair-kit rules. Godot 4 headless project import and scene startup passed for the vehicle models, engine audio, wheel/suspension animation, mobile controls and minimap integration. Physical Android handling and performance tests, Cloudflare deployment and live multi-device passenger verification remain outstanding.
