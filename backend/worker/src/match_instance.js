@@ -242,6 +242,17 @@ export class MatchInstance {
       input: { moveX: 0, moveZ: 0, yaw: reservation.player.rotationY }
     });
 
+    // A fresh connection replaces an older socket for the same player.
+    // The connectionId guard prevents an old close callback changing new presence.
+    for (const existingSocket of this.state.getWebSockets()) {
+      if (existingSocket === server) continue;
+      const oldAttachment = existingSocket.deserializeAttachment();
+      if (oldAttachment?.playerId === reservation.player.playerId
+        && oldAttachment.connectionId !== reservation.player.connectionId) {
+        try { existingSocket.close(4001, "Reconnected from another session"); } catch {}
+      }
+    }
+
     server.send(JSON.stringify({
       type: "welcome",
       matchId: reservation.meta.matchId,
@@ -251,8 +262,6 @@ export class MatchInstance {
       player: publicPlayer(reservation.player)
     }));
     await this.broadcastSnapshot(reservation.meta.matchId);
-    const nextAlarm = await this.storage.getAlarm();
-    if (nextAlarm === null) await this.storage.setAlarm(Date.now() + 50);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -294,59 +303,35 @@ export class MatchInstance {
     const player = await this.storage.get("player:" + attachment.playerId);
     if (!player || !player.connected || player.connectionId !== attachment.connectionId) return;
 
-    // Store only bounded input. The next server alarm advances position using
-    // server time; client coordinates and client delta values are never read.
+    // Advance the previous input using server-measured elapsed time. Ignore
+    // stale input after 250 ms. Client coordinates and client delta are ignored.
+    const simulatedAt = Number.isFinite(attachment.lastSimulatedAt) ? attachment.lastSimulatedAt : now;
+    const elapsed = Math.min(0.1, Math.max(0, (now - simulatedAt) / 1000));
+    const previousInputFresh = Number.isFinite(attachment.lastInputAt)
+      && now - attachment.lastInputAt <= 250;
+    const previousInput = previousInputFresh && attachment.input
+      ? attachment.input
+      : { moveX: 0, moveZ: 0, yaw: player.rotationY };
+    const position = stepPlayerPosition(player.position, previousInput, elapsed);
+    const updated = {
+      ...player,
+      position,
+      rotationY: previousInput.yaw,
+      lastSeenAt: now
+    };
+    await this.storage.put("player:" + attachment.playerId, updated);
+
     attachment.lastInputSeq = input.seq;
     attachment.lastMessageAt = now;
     attachment.lastInputAt = now;
+    attachment.lastSimulatedAt = now;
     attachment.input = {
       moveX: input.moveX,
       moveZ: input.moveZ,
       yaw: input.yaw
     };
     ws.serializeAttachment(attachment);
-  }
-
-  async alarm() {
-    const sockets = this.state.getWebSockets();
-    if (sockets.length === 0) {
-      await this.storage.deleteAlarm();
-      return;
-    }
-
-    const now = Date.now();
-    for (const ws of sockets) {
-      const attachment = ws.deserializeAttachment();
-      if (!attachment?.playerId || !attachment.connectionId) continue;
-      const playerKey = "player:" + attachment.playerId;
-      const player = await this.storage.get(playerKey);
-      if (!player || !player.connected || player.connectionId !== attachment.connectionId) continue;
-
-      const simulatedAt = Number.isFinite(attachment.lastSimulatedAt) ? attachment.lastSimulatedAt : now;
-      const elapsed = Math.min(0.05, Math.max(0, (now - simulatedAt) / 1000));
-      const inputFresh = Number.isFinite(attachment.lastInputAt)
-        && now - attachment.lastInputAt <= 250;
-      const currentInput = inputFresh && attachment.input
-        ? attachment.input
-        : { moveX: 0, moveZ: 0, yaw: player.rotationY };
-      const position = stepPlayerPosition(player.position, currentInput, elapsed);
-      await this.storage.put(playerKey, {
-        ...player,
-        position,
-        rotationY: currentInput.yaw,
-        lastSeenAt: now
-      });
-      attachment.lastSimulatedAt = now;
-      ws.serializeAttachment(attachment);
-    }
-
-    const matchId = (await this.storage.get("meta"))?.matchId || "";
-    await this.broadcastSnapshot(matchId);
-    if (this.state.getWebSockets().length > 0) {
-      await this.storage.setAlarm(Date.now() + 50);
-    } else {
-      await this.storage.deleteAlarm();
-    }
+    await this.broadcastPlayerUpdate(updated);
   }
 
   async webSocketClose(ws, code, reason) {
@@ -368,11 +353,21 @@ export class MatchInstance {
     const key = "player:" + attachment.playerId;
     const player = await this.storage.get(key);
     if (!player || player.connectionId !== attachment.connectionId) return;
-    await this.storage.put(key, { ...player, connected: false, lastSeenAt: Date.now() });
-    const meta = await this.storage.get("meta");
-    await this.broadcastSnapshot(meta?.matchId || "");
-    if (this.state.getWebSockets().length === 0) {
-      await this.storage.deleteAlarm();
+    const updated = { ...player, connected: false, lastSeenAt: Date.now() };
+    await this.storage.put(key, updated);
+    await this.broadcastPlayerUpdate(updated);
+  }
+
+  async broadcastPlayerUpdate(player) {
+    const matchId = (await this.storage.get("meta"))?.matchId || "";
+    const packet = JSON.stringify({
+      type: "player_update",
+      matchId,
+      serverTime: Date.now(),
+      player: publicPlayer(player)
+    });
+    for (const socket of this.state.getWebSockets()) {
+      try { socket.send(packet); } catch {}
     }
   }
 
