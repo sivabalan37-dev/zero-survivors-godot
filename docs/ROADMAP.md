@@ -21,7 +21,7 @@
 - [x] Server-owned 200 HP health state, idempotent trusted damage events, elimination and crate placeholder (source/backend tests only)
 - [x] 200 MP reserve, trusted server-side MP awards and gradual MP-to-HP conversion (source/backend tests only)
 - [x] Original 18-hero roster, character selector and local training skill prototypes (Godot source only)
-- [ ] Server-authoritative character skill validation, cooldowns, team effects, shield absorption and skill balance
+- [x] Server-authoritative character selection, skill activation/cooldown validation, heal/MP updates and shield absorption (backend source/tests only)\n- [ ] Apply authoritative speed/jump/dash/stealth/scan/team effects, connect character UI to server and balance skills
 - [ ] Armor absorption, server-authoritative inventory contents, real damage sources and item-use actions
 - [ ] Loot tables, item dropping and backpack capacity
 - [ ] Match state machine and bot navigation
