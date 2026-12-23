@@ -22,10 +22,10 @@ func configure(drop: Dictionary) -> void:
         float(position_data.get("z", 0.0))
     )
     if is_instance_valid(pickup_label):
-        pickup_label.text = _display_name().to_upper() + ("  •  %d ITEMS" % amount if is_crate else "")
+        pickup_label.text = _display_text()
 
 func _ready() -> void:
-    monitoring = true
+    monitoring = not is_crate or amount > 0
     monitorable = true
     collision_layer = 0
     collision_mask = 1
@@ -51,7 +51,7 @@ func _build_visual() -> void:
     add_child(mesh_node)
 
     pickup_label = Label3D.new()
-    pickup_label.text = _display_name().to_upper() + ("  •  %d ITEMS" % amount if is_crate else "")
+    pickup_label.text = _display_text()
     pickup_label.position.y = 1.0
     pickup_label.font_size = 22
     pickup_label.outline_size = 5
@@ -61,13 +61,18 @@ func _build_visual() -> void:
 func set_pending(value: bool) -> void:
     pending = value
     if is_instance_valid(pickup_label):
-        pickup_label.text = "CLAIMING…" if pending else _display_name().to_upper() + ("  •  %d ITEMS" % amount if is_crate else "")
+        pickup_label.text = "CLAIMING…" if pending else _display_text()
 
 func _on_body_entered(body: Node3D) -> void:
-    if pending or body.name != "Player" or drop_id.is_empty():
+    if pending or (is_crate and amount <= 0) or body.name != "Player" or drop_id.is_empty():
         return
     set_pending(true)
     claim_requested.emit(drop_id)
+
+func _display_text() -> String:
+    if not is_crate:
+        return _display_name().to_upper()
+    return "ELIMINATION CACHE • EMPTY" if amount <= 0 else "ELIMINATION CACHE • %d ITEMS" % amount
 
 func _display_name() -> String:
     if is_crate:
