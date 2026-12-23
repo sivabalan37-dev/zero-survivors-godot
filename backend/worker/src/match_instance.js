@@ -1,0 +1,343 @@
+const MAX_PLAYERS = 50;
+const GRANT_TTL_MAX_MS = 2 * 60 * 1000;
+const WORLD_LIMIT = 106;
+const PLAYER_SPEED = 5.5;
+const MIN_INPUT_INTERVAL_MS = 20;
+const MAX_MESSAGE_BYTES = 2048;
+
+function json(body, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff"
+    }
+  });
+}
+
+function validText(value, min, max) {
+  return typeof value === "string" && value.length >= min && value.length <= max;
+}
+
+function isFiniteNumber(value) {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function validSpawn(spawn) {
+  if (!spawn || typeof spawn !== "object") return false;
+  if (!validText(spawn.zoneId, 1, 32)) return false;
+  const p = spawn.position;
+  return !!p && typeof p === "object"
+    && isFiniteNumber(p.x) && Math.abs(p.x) <= 110
+    && isFiniteNumber(p.y) && p.y >= 0 && p.y <= 20
+    && isFiniteNumber(p.z) && Math.abs(p.z) <= 110
+    && isFiniteNumber(spawn.rotationY);
+}
+
+export function normalizeMovementInput(payload) {
+  if (!payload || typeof payload !== "object" || payload.type !== "input") return null;
+  if (!Number.isSafeInteger(payload.seq) || payload.seq < 1) return null;
+  if (!isFiniteNumber(payload.moveX) || !isFiniteNumber(payload.moveZ)) return null;
+  if (Math.abs(payload.moveX) > 1 || Math.abs(payload.moveZ) > 1) return null;
+
+  let moveX = payload.moveX;
+  let moveZ = payload.moveZ;
+  const magnitude = Math.hypot(moveX, moveZ);
+  if (magnitude > 1) {
+    moveX /= magnitude;
+    moveZ /= magnitude;
+  }
+
+  const yaw = payload.yaw === undefined ? 0 : payload.yaw;
+  if (!isFiniteNumber(yaw) || Math.abs(yaw) > Math.PI * 100) return null;
+  return { seq: payload.seq, moveX, moveZ, yaw };
+}
+
+export function stepPlayerPosition(position, input, elapsedSeconds) {
+  const dt = Math.max(0, Math.min(0.1, isFiniteNumber(elapsedSeconds) ? elapsedSeconds : 0));
+  const nextX = Math.max(-WORLD_LIMIT, Math.min(WORLD_LIMIT,
+    position.x + input.moveX * PLAYER_SPEED * dt));
+  const nextZ = Math.max(-WORLD_LIMIT, Math.min(WORLD_LIMIT,
+    position.z + input.moveZ * PLAYER_SPEED * dt));
+  return { x: nextX, y: position.y, z: nextZ };
+}
+
+function publicPlayer(player) {
+  return {
+    playerRef: player.playerRef,
+    teamIndex: player.teamIndex,
+    teamPosition: player.teamPosition,
+    position: player.position,
+    rotationY: player.rotationY,
+    connected: player.connected
+  };
+}
+
+export class MatchInstance {
+  constructor(state, env) {
+    this.state = state;
+    this.env = env;
+    this.storage = state.storage;
+  }
+
+  async fetch(request) {
+    const url = new URL(request.url);
+    if (request.method === "POST" && url.pathname === "/authorize") {
+      return this.authorize(request);
+    }
+    if (request.method === "GET" && url.pathname === "/health") {
+      const meta = await this.storage.get("meta");
+      const players = await this.storage.list({ prefix: "player:", limit: MAX_PLAYERS });
+      return json({
+        ok: true,
+        matchId: meta?.matchId || null,
+        runtimeStatus: meta?.runtimeStatus || "reserved",
+        playerCount: players.size,
+        onlineCount: [...players.values()].filter((player) => player.connected).length
+      });
+    }
+    const connectPath = /^\/v1\/instances\/[A-Za-z0-9_-]{3,48}\/connect$/.test(url.pathname);
+    if (request.method === "GET" && connectPath
+      && (request.headers.get("upgrade") || "").toLowerCase() === "websocket") {
+      return this.connect(url);
+    }
+    return json({ ok: false, code: "NOT_FOUND" }, 404);
+  }
+
+  async authorize(request) {
+    let body;
+    try {
+      const raw = await request.text();
+      if (new TextEncoder().encode(raw).length > 4096) return json({ ok: false, code: "BODY_TOO_LARGE" }, 413);
+      body = JSON.parse(raw);
+    } catch {
+      return json({ ok: false, code: "INVALID_JSON" }, 400);
+    }
+
+    const {
+      grantHash, playerId, playerRef, matchId, ticketId,
+      team, spawn, expiresAt
+    } = body || {};
+    if (!validText(grantHash, 40, 64) || !/^[A-Za-z0-9_-]+$/.test(grantHash)
+      || !validText(playerId, 1, 128) || !validText(playerRef, 3, 32)
+      || !/^zs_[A-Za-z0-9]{10,30}$/.test(matchId || "")
+      || !validText(ticketId, 8, 64)
+      || !team || typeof team !== "object"
+      || !validText(team.teamId, 8, 128)
+      || !Number.isSafeInteger(team.teamIndex) || team.teamIndex < 1
+      || !Number.isSafeInteger(team.teamPosition) || team.teamPosition < 1
+      || !Number.isSafeInteger(team.teamSize) || team.teamSize < 1 || team.teamSize > 4
+      || !validSpawn(spawn)
+      || !Number.isSafeInteger(expiresAt) || expiresAt <= Date.now()
+      || expiresAt > Date.now() + GRANT_TTL_MAX_MS + 5000) {
+      return json({ ok: false, code: "INVALID_AUTHORIZATION" }, 400);
+    }
+
+    const grantKey = "grant:" + grantHash;
+    const result = await this.storage.transaction(async (txn) => {
+      const existingMeta = await txn.get("meta");
+      if (existingMeta && existingMeta.matchId !== matchId) return "INSTANCE_CONFLICT";
+      const existingGrant = await txn.get(grantKey);
+      if (existingGrant) return "GRANT_EXISTS";
+      const player = await txn.get("player:" + playerId);
+      const roster = await txn.list({ prefix: "player:", limit: MAX_PLAYERS + 1 });
+      if (!player && roster.size >= MAX_PLAYERS) return "INSTANCE_FULL";
+
+      if (!existingMeta) {
+        await txn.put("meta", {
+          matchId,
+          mapId: "veyra_island",
+          mapVersion: "greybox-220-v1",
+          runtimeStatus: "reserved",
+          createdAt: Date.now()
+        });
+      }
+      await txn.put(grantKey, {
+        playerId,
+        playerRef,
+        matchId,
+        ticketId,
+        team,
+        spawn,
+        expiresAt,
+        createdAt: Date.now()
+      });
+      return "OK";
+    });
+
+    if (result !== "OK") {
+      const status = result === "INSTANCE_FULL" ? 409 : result === "INSTANCE_CONFLICT" ? 409 : 409;
+      return json({ ok: false, code: result }, status);
+    }
+    return json({ ok: true, authorized: true, expiresAt });
+  }
+
+  async connect(url) {
+    const grant = url.searchParams.get("grant") || "";
+    if (!/^[A-Za-z0-9_-]{40,64}$/.test(grant)) {
+      return json({ ok: false, code: "CONNECTION_GRANT_REQUIRED" }, 401);
+    }
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(grant));
+    const bytes = new Uint8Array(digest);
+    let binary = "";
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    const grantHash = btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+    const grantKey = "grant:" + grantHash;
+
+    const reservation = await this.storage.transaction(async (txn) => {
+      const entry = await txn.get(grantKey);
+      if (!entry || entry.expiresAt <= Date.now()) {
+        if (entry) await txn.delete(grantKey);
+        return null;
+      }
+      const existing = await txn.get("player:" + entry.playerId);
+      const roster = await txn.list({ prefix: "player:", limit: MAX_PLAYERS + 1 });
+      if (!existing && roster.size >= MAX_PLAYERS) return null;
+      await txn.delete(grantKey);
+
+      const initialPosition = existing?.position || entry.spawn.position;
+      const player = {
+        playerId: entry.playerId,
+        playerRef: entry.playerRef,
+        ticketId: entry.ticketId,
+        teamId: entry.team.teamId,
+        teamIndex: entry.team.teamIndex,
+        teamPosition: entry.team.teamPosition,
+        spawnZoneId: entry.spawn.zoneId,
+        position: initialPosition,
+        rotationY: existing?.rotationY ?? entry.spawn.rotationY,
+        connected: true,
+        joinedAt: existing?.joinedAt || Date.now(),
+        lastSeenAt: Date.now()
+      };
+      await txn.put("player:" + entry.playerId, player);
+      const meta = await txn.get("meta");
+      if (!meta || meta.matchId !== entry.matchId) return null;
+      await txn.put("meta", { ...meta, runtimeStatus: "active", lastActivityAt: Date.now() });
+      return { player, meta };
+    });
+
+    if (!reservation) return json({ ok: false, code: "GRANT_INVALID_OR_USED" }, 401);
+
+    const pair = new WebSocketPair();
+    const [client, server] = Object.values(pair);
+    this.state.acceptWebSocket(server);
+    server.serializeAttachment({
+      playerId: reservation.player.playerId,
+      playerRef: reservation.player.playerRef,
+      ticketId: reservation.player.ticketId,
+      lastInputSeq: 0,
+      lastMessageAt: 0
+    });
+
+    server.send(JSON.stringify({
+      type: "welcome",
+      matchId: reservation.meta.matchId,
+      instanceId: reservation.meta.matchId,
+      mapId: reservation.meta.mapId,
+      mapVersion: reservation.meta.mapVersion,
+      player: publicPlayer(reservation.player)
+    }));
+    await this.broadcastSnapshot(reservation.meta.matchId);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async webSocketMessage(ws, message) {
+    const attachment = ws.deserializeAttachment();
+    if (!attachment || !validText(attachment.playerId, 1, 128)) return;
+    const raw = typeof message === "string"
+      ? message
+      : message instanceof ArrayBuffer
+        ? new TextDecoder().decode(message)
+        : "";
+    if (!raw || new TextEncoder().encode(raw).length > MAX_MESSAGE_BYTES) {
+      ws.send(JSON.stringify({ type: "error", code: "INVALID_MESSAGE" }));
+      return;
+    }
+
+    let payload;
+    try { payload = JSON.parse(raw); } catch {
+      ws.send(JSON.stringify({ type: "error", code: "INVALID_JSON" }));
+      return;
+    }
+
+    if (payload?.type === "ping") {
+      ws.send(JSON.stringify({ type: "pong", serverTime: Date.now() }));
+      return;
+    }
+
+    const input = normalizeMovementInput(payload);
+    if (!input) {
+      ws.send(JSON.stringify({ type: "error", code: "INVALID_INPUT" }));
+      return;
+    }
+    if (input.seq <= attachment.lastInputSeq) {
+      ws.send(JSON.stringify({ type: "error", code: "STALE_INPUT" }));
+      return;
+    }
+    const now = Date.now();
+    if (attachment.lastMessageAt > 0 && now - attachment.lastMessageAt < MIN_INPUT_INTERVAL_MS) return;
+
+    const playerKey = "player:" + attachment.playerId;
+    const player = await this.storage.get(playerKey);
+    if (!player || !player.connected) return;
+    const elapsed = attachment.lastMessageAt > 0
+      ? Math.min(0.1, Math.max(0, (now - attachment.lastMessageAt) / 1000))
+      : 0;
+    const position = stepPlayerPosition(player.position, input, elapsed);
+    const updated = {
+      ...player,
+      position,
+      rotationY: input.yaw,
+      lastSeenAt: now
+    };
+    await this.storage.put(playerKey, updated);
+    attachment.lastInputSeq = input.seq;
+    attachment.lastMessageAt = now;
+    ws.serializeAttachment(attachment);
+    await this.broadcastSnapshot((await this.storage.get("meta"))?.matchId || "");
+  }
+
+  async webSocketClose(ws, code, reason) {
+    await this.markDisconnected(ws);
+    if (code >= 1000 && code < 5000 && ![1004, 1005, 1006, 1015].includes(code)) {
+      ws.close(code, reason);
+    } else {
+      ws.close();
+    }
+  }
+
+  async webSocketError(ws) {
+    await this.markDisconnected(ws);
+  }
+
+  async markDisconnected(ws) {
+    const attachment = ws.deserializeAttachment();
+    if (!attachment?.playerId) return;
+    const key = "player:" + attachment.playerId;
+    const player = await this.storage.get(key);
+    if (!player) return;
+    await this.storage.put(key, { ...player, connected: false, lastSeenAt: Date.now() });
+    const meta = await this.storage.get("meta");
+    await this.broadcastSnapshot(meta?.matchId || "");
+  }
+
+  async broadcastSnapshot(matchId) {
+    const roster = await this.storage.list({ prefix: "player:", limit: MAX_PLAYERS });
+    const players = [...roster.values()].map(publicPlayer);
+    const packet = JSON.stringify({
+      type: "state",
+      matchId,
+      serverTime: Date.now(),
+      players
+    });
+    for (const socket of this.state.getWebSockets()) {
+      try {
+        socket.send(packet);
+      } catch {
+        // A broken socket is cleaned up by the runtime close/error callback.
+      }
+    }
+  }
+}
