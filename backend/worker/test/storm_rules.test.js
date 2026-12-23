@@ -54,6 +54,19 @@ test("storm boundary uses server-owned center and radius", () => {
   assert.equal(isOutsideStorm({ x: 83, z: 0 }, storm), true);
 });
 
+test("safe-zone center moves deterministically during each phase", () => {
+  const start = 1_000_000;
+  const beginning = getStormState(start, start);
+  const middle = getStormState(start, start + 50_000);
+  const nextPhase = getStormState(start, start + 100_000);
+  assert.deepEqual(beginning.center, { x: 0, z: 0 });
+  assert.ok(middle.center.x > 0);
+  assert.ok(middle.center.z < 0);
+  assert.deepEqual(nextPhase.center, { x: 4, z: -3 });
+  assert.equal(isOutsideStorm({ x: 4, z: 80 }, nextPhase), false);
+  assert.equal(isOutsideStorm({ x: 90, z: 0 }, nextPhase), true);
+});
+
 test("Durable Object alarm damages players outside the safe zone and broadcasts state", async () => {
   const { instance, storage, state } = makeInstance();
   const now = Date.now();
