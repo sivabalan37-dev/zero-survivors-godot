@@ -486,7 +486,7 @@ func _on_loot_state_updated(state: Dictionary) -> void:
 
 func _on_online_loot_claim_requested(drop_id: String) -> void:
     if not is_instance_valid(backend_client) or not backend_client.claim_online_loot(drop_id):
-        var pickup: Node3D = online_loot_nodes.get(drop_id)
+        var pickup: ZeroSurvivorsOnlineLootPickup = online_loot_nodes.get(drop_id)
         if is_instance_valid(pickup):
             pickup.set_pending(false)
         pickup_notice.text = "LOOT REQUEST UNAVAILABLE"
