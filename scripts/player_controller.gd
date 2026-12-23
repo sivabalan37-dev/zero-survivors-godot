@@ -45,6 +45,7 @@ var spectator_target: Node3D
 var vehicle_id := ""
 var vehicle_seat := ""
 var vehicle_mode_enabled := false
+var sensitivity_multiplier := 1.0
 
 func _ready() -> void:
     _ensure_actions()
@@ -325,6 +326,9 @@ func set_vehicle_occupancy(next_vehicle_id: String, next_seat: String) -> void:
     if is_instance_valid(camera):
         camera.position = Vector3(0, 3.2, 9.0) if vehicle_mode_enabled else Vector3(0, 2.2, camera_distance)
 
+func set_sensitivity_multiplier(value: float) -> void:
+    sensitivity_multiplier = clampf(value, 0.2, 3.0)
+
 func set_touch_move(value: Vector2) -> void:
     touch_move = value.limit_length(1.0)
 
@@ -340,8 +344,9 @@ func _unhandled_input(event: InputEvent) -> void:
         _look(event.relative)
 
 func _look(relative: Vector2) -> void:
-    yaw -= relative.x * look_sensitivity
-    pitch = clampf(pitch - relative.y * look_sensitivity, -0.85, 0.45)
+    var applied_sensitivity := look_sensitivity * sensitivity_multiplier
+    yaw -= relative.x * applied_sensitivity
+    pitch = clampf(pitch - relative.y * applied_sensitivity, -0.85, 0.45)
     rotation.y = yaw
     camera_pivot.rotation.x = pitch
     camera_pivot.rotation.y = yaw
