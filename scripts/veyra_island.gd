@@ -165,11 +165,20 @@ func _build_ocean_and_land() -> void:
         add_child(reef)
 
 func _build_rivers() -> void:
-    _add_strip("NorthRiver",Vector3(-35,0.04,-110),Vector3(-8,0.04,110),7.0,Color(0.08,0.36,0.48))
-    _add_strip("EastChannel",Vector3(110,0.05,-30),Vector3(45,0.05,35),5.0,Color(0.08,0.36,0.48))
-    _add_strip("SouthInlet",Vector3(-8,0.05,-110),Vector3(20,0.05,-70),4.0,Color(0.08,0.36,0.48))
+    _add_water_channel(
+        "NorthRiver",Vector3(-35,0.04,-110),Vector3(-8,0.04,110),7.0,
+        Vector3(-23,0,-12),10.0,Color(0.08,0.36,0.48)
+    )
+    _add_water_channel(
+        "EastChannel",Vector3(110,0.05,-30),Vector3(45,0.05,35),5.0,
+        Vector3(90,0,-10),10.0,Color(0.08,0.36,0.48)
+    )
+    _add_water_channel(
+        "SouthInlet",Vector3(-8,0.05,-110),Vector3(20,0.05,-70),4.0,
+        Vector3(6,0,-91),10.0,Color(0.08,0.36,0.48)
+    )
 
-    # Bridge decks are placed perpendicular to each water channel.
+    # Bridge decks sit across the channel and align with the collision cut-outs.
     _add_bridge(Vector3(-23,0.3,-12),Vector3(0.9926,0,-0.1218),18.0)
     _add_bridge(Vector3(90,0.3,-10),Vector3(0.70710678,0,0.70710678),16.0)
     _add_bridge(Vector3(6,0.3,-91),Vector3(0.8192,0,-0.5735),18.0)
@@ -185,6 +194,50 @@ func _add_strip(label: String, start: Vector3, finish: Vector3, width: float, co
     mesh_node.material_override = _material(color)
     mesh_node.name = label
     add_child(mesh_node)
+
+func _add_water_channel(
+    label: String,
+    start: Vector3,
+    finish: Vector3,
+    width: float,
+    bridge_center: Vector3,
+    bridge_opening_width: float,
+    color: Color
+) -> void:
+    _add_strip(label,start,finish,width,color)
+
+    var delta := finish-start
+    var length := Vector2(delta.x,delta.z).length()
+    var tangent := Vector3(delta.x,0,delta.z).normalized()
+    var center_offset := (bridge_center-start).dot(tangent)
+    var gap_start := clampf(center_offset-bridge_opening_width*0.5,0.0,length)
+    var gap_end := clampf(center_offset+bridge_opening_width*0.5,0.0,length)
+
+    if gap_start > 0.1:
+        _add_water_collision_segment(
+            label+"_Block_A",start,start+tangent*gap_start,width
+        )
+    if length-gap_end > 0.1:
+        _add_water_collision_segment(
+            label+"_Block_B",start+tangent*gap_end,finish,width
+        )
+
+func _add_water_collision_segment(label: String, start: Vector3, finish: Vector3, width: float) -> void:
+    var delta := finish-start
+    var segment_length := Vector2(delta.x,delta.z).length()
+    if segment_length <= 0.1:
+        return
+    var body := StaticBody3D.new()
+    body.name = label
+    body.position = (start+finish)*0.5 + Vector3(0,2.0,0)
+
+    var collision := CollisionShape3D.new()
+    var shape := BoxShape3D.new()
+    shape.size = Vector3(width,4.0,segment_length)
+    collision.shape = shape
+    body.add_child(collision)
+    body.rotation.y = atan2(delta.x,delta.z)
+    add_child(body)
 
 func _add_bridge(at: Vector3, direction: Vector3, length: float) -> void:
     var body := StaticBody3D.new()
