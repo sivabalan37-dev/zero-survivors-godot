@@ -654,7 +654,18 @@ export class MatchInstance {
         ws.send(JSON.stringify({ type: "error", code: result.code, retryAt: result.retryAt || null }));
         return;
       }
+      const reloadEvent = {
+        type: "combat_event",
+        event: "reload",
+        shooterRef: result.player.playerRef,
+        weaponId: result.weapon.id,
+        position: result.player.position,
+        rotationY: result.player.rotationY,
+        reloadUntil: result.player.weaponReloadingUntil,
+        serverTime: Date.now()
+      };
       ws.send(JSON.stringify({ type: "combat_reloading", weaponId: result.weapon.id, reloadUntil: result.player.weaponReloadingUntil, player: publicPlayer(result.player) }));
+      await this.broadcastCombatEvent(reloadEvent);
       await this.broadcastPlayerUpdate(result.player);
       return;
     }
@@ -737,7 +748,36 @@ export class MatchInstance {
       magazineSize: result.weapon.magazine,
       player: publicPlayer(result.attacker)
     }));
+    const yaw = Number.isFinite(result.attacker.rotationY) ? result.attacker.rotationY : 0;
+    const origin = {
+      x: result.attacker.position.x,
+      y: result.attacker.position.y + 1.25,
+      z: result.attacker.position.z
+    };
+    const direction = { x: -Math.sin(yaw), y: 0, z: -Math.cos(yaw) };
+    const hitPosition = hit && result.targetId
+      ? (await this.storage.get("player:" + result.targetId))?.position || null
+      : null;
+    await this.broadcastCombatEvent({
+      type: "combat_event",
+      event: "shot",
+      shooterRef: result.attacker.playerRef,
+      weaponId: result.weapon.id,
+      origin,
+      direction,
+      hit,
+      targetRef: hit ? result.targetRef : null,
+      hitPosition: hitPosition ? { x: hitPosition.x, y: hitPosition.y + 1.0, z: hitPosition.z } : null,
+      serverTime: Date.now()
+    });
     await this.broadcastPlayerUpdate(result.attacker);
+  }
+
+  async broadcastCombatEvent(event) {
+    const packet = JSON.stringify(event);
+    for (const socket of this.state.getWebSockets()) {
+      try { socket.send(packet); } catch {}
+    }
   }
 
   async handleLootClaim(ws, attachment, payload) {
