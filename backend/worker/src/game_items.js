@@ -17,7 +17,7 @@ export const GAME_ITEMS = Object.freeze({
     id: "nova_charge", name: "Nova Charge", category: "ammo", slot: null, maxStack: 90
   }),
   barrier_pod: Object.freeze({
-    id: "barrier_pod", name: "Barrier Pod", category: "equipment", slot: "gadget", maxStack: 1
+    id: "barrier_pod", name: "Energy Wall", category: "equipment", slot: "gadget", maxStack: 1
   }),
   field_kit: Object.freeze({
     id: "field_kit", name: "Field Kit", category: "consumable", slot: null, maxStack: 5
