@@ -129,6 +129,10 @@ func _process(delta: float) -> void:
         var target := global_position + Vector3.UP * 1.45
         camera_pivot.global_position = camera_pivot.global_position.lerp(target, 1.0 - exp(-camera_follow_speed * delta))
 
+func set_authoritative_equipment(equipment: Dictionary) -> void:
+    if is_instance_valid(hero_visual):
+        hero_visual.set_equipment(equipment)
+
 func play_visual_action(action_name: String, duration: float = 0.35) -> void:
     if is_instance_valid(hero_visual):
         hero_visual.play_action(action_name, duration)
