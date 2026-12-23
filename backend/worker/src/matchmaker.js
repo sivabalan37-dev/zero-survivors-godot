@@ -15,6 +15,28 @@ function validIdentity(value) {
   return typeof value === "string" && value.length >= 1 && value.length <= 128;
 }
 
+function teamCapacityFor(mode) {
+  return mode === "solo" ? 1 : mode === "duo" ? 2 : 4;
+}
+
+function buildTeams(matchId, playerIds, mode) {
+  const capacity = teamCapacityFor(mode);
+  const teams = [];
+  for (let offset = 0; offset < playerIds.length; offset += capacity) {
+    const members = playerIds.slice(offset, offset + capacity);
+    const teamIndex = teams.length + 1;
+    teams.push({
+      teamId: `${matchId}_team_${String(teamIndex).padStart(2, "0")}`,
+      teamIndex,
+      teamSize: members.length,
+      teamCapacity: capacity,
+      isPartial: members.length < capacity,
+      playerIds: members
+    });
+  }
+  return teams;
+}
+
 /**
  * One Matchmaker Durable Object is assigned to each mode + broad region.
  * Its input gate serializes queue changes; storage transactions keep ticket
@@ -95,6 +117,20 @@ export class Matchmaker {
           .slice(0, PLAYERS_PER_MATCH);
         const matchId = `zs_${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`;
         const playerIds = selected.map(([, value]) => value.playerId);
+        const teams = buildTeams(matchId, playerIds, mode);
+        const playerTeam = new Map();
+        for (const team of teams) {
+          team.playerIds.forEach((playerId, index) => {
+            playerTeam.set(playerId, {
+              teamId: team.teamId,
+              teamIndex: team.teamIndex,
+              teamPosition: index + 1,
+              teamSize: team.teamSize,
+              teamCapacity: team.teamCapacity,
+              teamIsPartial: team.isPartial
+            });
+          });
+        }
         const match = {
           matchId,
           mode,
@@ -102,8 +138,11 @@ export class Matchmaker {
           status: "assembled",
           playerCount: playerIds.length,
           playersPerMatch: PLAYERS_PER_MATCH,
+          teamCount: teams.length,
+          teamCapacity: teamCapacityFor(mode),
           createdAt: now,
-          playerIds
+          playerIds,
+          teams
         };
         await txn.put(`match:${matchId}`, match);
         for (const [key, value] of selected) {
@@ -115,7 +154,8 @@ export class Matchmaker {
               status: "matched",
               matchId,
               matchedAt: now,
-              position: null
+              position: null,
+              ...(playerTeam.get(value.playerId) || {})
             });
           }
         }
