@@ -51,3 +51,8 @@ Weapon/projectile hit detection, active storm/fall damage sources, MP pickups/ob
 - Use original names, maps, characters, UI, art and audio.
 - Never commit Firebase service-account keys, Cloudflare API tokens, signing keys or passwords.
 - Multiplayer must be server-authoritative; clients must not decide match results or inventory ownership.
+
+
+## Original hero visuals
+
+ZERO SURVIVORS includes 18 original procedural low-poly hero visual variants, basic walk-cycle animation and a generated portrait preview in the character selector. These are prototype placeholder models; see [Hero Models](docs/HERO_MODELS.md) for limits and validation status.
