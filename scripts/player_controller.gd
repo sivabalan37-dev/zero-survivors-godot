@@ -15,6 +15,12 @@ var camera_pivot: Node3D
 var camera: Camera3D
 var touch_move := Vector2.ZERO
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
+var multiplayer_backend: Node
+var network_mode_enabled := false
+var network_send_elapsed := 0.0
+var has_server_position := false
+var server_target_position := Vector3.ZERO
+var server_target_yaw := 0.0
 
 func _ready() -> void:
     _ensure_actions()
@@ -53,6 +59,9 @@ func _ready() -> void:
     camera.current = true
 
 func _physics_process(delta: float) -> void:
+    if network_mode_enabled:
+        _network_physics(delta)
+        return
     if not is_on_floor():
         velocity.y -= gravity * delta
     if Input.is_action_just_pressed("jump") and is_on_floor():
@@ -73,9 +82,48 @@ func _physics_process(delta: float) -> void:
     move_and_slide()
 
 func _process(delta: float) -> void:
+    if network_mode_enabled and has_server_position:
+        global_position = global_position.lerp(server_target_position, 1.0 - exp(-18.0 * delta))
+        rotation.y = server_target_yaw
     if is_instance_valid(camera_pivot):
         var target := global_position + Vector3.UP * 1.45
         camera_pivot.global_position = camera_pivot.global_position.lerp(target, 1.0 - exp(-camera_follow_speed * delta))
+
+func configure_multiplayer_backend(value: Node) -> void:
+    multiplayer_backend = value
+
+func enter_network_match(player_info: Dictionary) -> void:
+    network_mode_enabled = true
+    var position_data: Dictionary = player_info.get("position", {}) if player_info.get("position", {}) is Dictionary else {}
+    var server_position := Vector3(
+        float(position_data.get("x", global_position.x)),
+        float(position_data.get("y", global_position.y)),
+        float(position_data.get("z", global_position.z))
+    )
+    apply_authoritative_transform(server_position, float(player_info.get("rotationY", yaw)))
+
+func apply_authoritative_transform(server_position: Vector3, server_yaw: float) -> void:
+    server_target_position = server_position
+    server_target_yaw = server_yaw
+    has_server_position = true
+    if not network_mode_enabled:
+        global_position = server_position
+
+func _network_physics(delta: float) -> void:
+    velocity = Vector3.ZERO
+    if not is_instance_valid(multiplayer_backend) or not multiplayer_backend.is_match_connected():
+        return
+
+    var keyboard_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+    var input_dir := keyboard_dir
+    if touch_move.length() > 0.08:
+        input_dir = touch_move
+    var move_basis := Basis(Vector3.UP, yaw)
+    var direction := (move_basis * Vector3(input_dir.x, 0, input_dir.y)).normalized()
+    network_send_elapsed += delta
+    if network_send_elapsed >= 0.05:
+        network_send_elapsed = 0.0
+        multiplayer_backend.send_movement_input(Vector2(direction.x, direction.z), yaw)
 
 func set_touch_move(value: Vector2) -> void:
     touch_move = value.limit_length(1.0)
