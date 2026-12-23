@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeUsername, signSessionToken, verifySessionToken, SESSION_TTL_SECONDS } from "../src/index.js";
+import { normalizeUsername, signSessionToken, verifySessionToken, verifyFirebaseIdToken, SESSION_TTL_SECONDS } from "../src/index.js";
 
 const secret = "test-only-secret-that-is-at-least-32-bytes-long";
 const now = 1_800_000_000;
@@ -35,4 +35,31 @@ test("rejects a modified session token", async () => {
 test("rejects expired sessions", async () => {
   const token = await signSessionToken("firebase-user-123", secret, now);
   assert.equal(await verifySessionToken(token, secret, now + SESSION_TTL_SECONDS + 1), null);
+});
+
+test("asks Firebase to validate the ID token and uses the returned localId", async () => {
+  let called = false;
+  const user = await verifyFirebaseIdToken(
+    "sample.firebase.id.token",
+    "public-test-api-key",
+    async (url, options) => {
+      called = true;
+      assert.match(url, /accounts:lookup/);
+      assert.equal(options.method, "POST");
+      assert.deepEqual(JSON.parse(options.body), { idToken: "sample.firebase.id.token" });
+      return new Response(JSON.stringify({ users: [{ localId: "firebase-uid-987", email: "player@example.test" }] }), { status: 200 });
+    }
+  );
+  assert.equal(called, true);
+  assert.equal(user.uid, "firebase-uid-987");
+  assert.equal(user.email, "player@example.test");
+});
+
+test("rejects an invalid Firebase token", async () => {
+  await assert.rejects(
+    verifyFirebaseIdToken("sample.firebase.id.token", "public-test-api-key", async () =>
+      new Response(JSON.stringify({ error: { message: "INVALID_ID_TOKEN" } }), { status: 400 })
+    ),
+    /invalid or expired/i
+  );
 });
