@@ -32,6 +32,7 @@ var right_arm_pivot: Node3D
 var weapon_root: Node3D
 var action_pose_time := 0.0
 var animation_state := "idle"
+var active_action := ""
 var accent_material: StandardMaterial3D
 var trim_material: StandardMaterial3D
 var dark_material: StandardMaterial3D
@@ -69,10 +70,14 @@ func animate(delta: float, horizontal_speed: float, vertical_speed: float = 0.0,
     walk_time += delta * clampf(horizontal_speed, 0.0, 8.0) * 1.5
     if action_pose_time > 0.0:
         action_pose_time = maxf(0.0, action_pose_time - delta)
+        if action_pose_time <= 0.0:
+            active_action = ""
     var moving := horizontal_speed > 0.15
     animation_state = "jump" if vertical_speed > 0.8 else ("fall" if vertical_speed < -0.8 else ("walk" if moving else "idle"))
     if not action_state.is_empty():
         animation_state = action_state
+    elif action_pose_time > 0.0:
+        animation_state = active_action
     position.y = base_y + (sin(walk_time * 2.0) * 0.035 if moving else sin(Time.get_ticks_msec() * 0.002) * 0.012)
     for index in animated_limbs.size():
         var phase := walk_time if index % 2 == 0 else walk_time + PI
@@ -89,6 +94,7 @@ func animate(delta: float, horizontal_speed: float, vertical_speed: float = 0.0,
         right_arm_pivot.rotation.z = -0.12
 
 func play_action(action_name: String, duration: float = 0.35) -> void:
+    active_action = action_name
     animation_state = action_name
     action_pose_time = maxf(0.0, duration)
 
