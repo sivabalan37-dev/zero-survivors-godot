@@ -778,6 +778,8 @@ func _on_vehicle_state_updated(vehicles: Array) -> void:
             if is_instance_valid(old_visual):
                 old_visual.queue_free()
             vehicle_visuals.erase(old_id)
+    if is_instance_valid(minimap):
+        minimap.call("set_vehicles", vehicle_states)
     _update_vehicle_interaction_ui()
 
 func _update_vehicle_interaction_ui() -> void:
