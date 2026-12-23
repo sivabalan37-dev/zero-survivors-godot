@@ -23,4 +23,4 @@ environment/defaults/default_clear_color=Color(0.025, 0.045, 0.065, 1)
 3d/default_gravity=9.8
 
 [zero_survivors]
-firebase_api_key=""
+firebase_api_key="AIzaSyAPAXPxasxRi1BElbCC-Scox-x6hyS5P0k"
