@@ -856,6 +856,7 @@ func _update_vehicle_interaction_ui() -> void:
             if str(details.get("vehicleId", "")) == player.vehicle_id:
                 occupied_health = float(details.get("health", 300.0))
                 occupied_max = float(details.get("maxHealth", 300.0))
+                vehicle_lights_enabled = bool(details.get("headlights", false))
                 break
         vehicle_status_label.text = "%s • VEHICLE HP %.0f / %.0f" % [
             "DRIVER" if player.vehicle_seat == "driver" else "PASSENGER",
