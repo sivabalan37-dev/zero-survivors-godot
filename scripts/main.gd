@@ -580,6 +580,7 @@ func _on_character_skill_pressed() -> void:
     character_skill_status.text = str(result.get("message", "Skill unavailable"))
     character_notice_time = 3.0
     if result.get("ok", false):
+        player.play_visual_action("skill", 0.55)
         health_bar.value = player.authoritative_health
         health_text.text = "HP  %d / %d" % [player.authoritative_health, player.authoritative_max_health]
         mp_bar.value = player.authoritative_mp
@@ -592,6 +593,7 @@ func _on_character_action_updated(action: String, details: Dictionary) -> void:
     if action == "selected":
         character_skill_status.text = "Hero selected on server: %s" % str(details.get("characterId", ""))
     elif action == "skill_activated":
+        player.play_visual_action("skill", 0.55)
         var skill: Dictionary = details.get("skill", {}) if details.get("skill", {}) is Dictionary else {}
         character_skill_status.text = "SERVER SKILL ACTIVE • cooldown %.0fs" % maxf(0.0, (float(skill.get("cooldownUntil", 0)) - Time.get_unix_time_from_system() * 1000.0) / 1000.0)
     character_notice_time = 4.0
