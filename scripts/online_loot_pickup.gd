@@ -21,6 +21,8 @@ func configure(drop: Dictionary) -> void:
         float(position_data.get("y", 0.25)),
         float(position_data.get("z", 0.0))
     )
+    if is_instance_valid(pickup_label):
+        pickup_label.text = _display_name().to_upper() + ("  •  %d ITEMS" % amount if is_crate else "")
 
 func _ready() -> void:
     monitoring = true
