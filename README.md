@@ -71,3 +71,8 @@ The match server now owns a 12-stack inventory, deterministic Veyra supply drops
 ## Combat prototype
 
 Server-authoritative fictional Arc Tool pulse combat with server-side target selection, fixed game damage, magazine tracking and timed reload. See `docs/COMBAT_SYSTEM.md`.
+
+
+## Weapon prototype
+
+Three original fictional energy-tool classes (Arc Tool, Pulse Carbine and Nova Repeater) use server-defined stats, ownership, magazines and reserve ammunition. Weapon/ammo loot and mobile inventory switching are included in source. See `docs/WEAPON_SYSTEM.md`.
