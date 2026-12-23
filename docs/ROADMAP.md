@@ -12,7 +12,10 @@
 - [x] Local inventory component and stack limits
 - [x] Proximity pickups for six original item types
 - [x] Inventory panel and pickup notifications
-- [ ] Godot import/runtime validation for Phases 1–4
+- [x] Six-phase Null Storm schedule and 10-minute match state prototype
+- [x] Match phase notifications and results transition
+- [x] Four non-combat roaming bot movement prototypes
+- [ ] Godot import/runtime validation for Phases 1–5
 - [ ] Touch testing and profiling on target Android devices
 - [ ] Enterable buildings, doors and interior navigation
 - [ ] Health, armor absorption and item-use actions
