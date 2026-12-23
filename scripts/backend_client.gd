@@ -6,7 +6,7 @@ signal matchmaking_ticket_updated(ticket: Dictionary)
 signal match_instance_connecting
 signal match_instance_connected(details: Dictionary)
 signal match_instance_state_updated(state: Dictionary)
-signal match_instance_disconnected(code: int, reason: String)
+signal match_instance_disconnected(code: int, reason: String)\nsignal character_action_updated(action: String, details: Dictionary)\nsignal match_scan_results(details: Dictionary)
 signal request_failed(action: String, message: String)
 
 var base_url := ""
