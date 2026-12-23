@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Matchmaker } from "../src/matchmaker.js";
+import { isSafeTeamSpawnCenter } from "../src/world_collision.js";
 
 class MemoryStorage {
   constructor() {
@@ -64,6 +65,9 @@ test("queues players and assembles a match at exactly 50 players", async () => {
   assert.equal(match.playerCount, 50);
   assert.equal(match.teams.length, 50);
   assert.equal(match.teams.every((team) => team.teamSize === 1 && !team.isPartial), true);
+  assert.equal(match.teams.every((team) =>
+    isSafeTeamSpawnCenter(team.spawnCenter.x, team.spawnCenter.z)
+  ), true);
   assert.equal(new Set(match.teams.map((team) => team.teamId)).size, 50);
   assert.equal(tickets.every((ticket) => ticket.teamSize === 1 && ticket.teamPosition === 1), true);
   assert.equal(match.instance.status, "reserved");
