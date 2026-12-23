@@ -659,13 +659,15 @@ export class MatchInstance {
       if (payload.seq <= (attacker.lastCombatSeq || 0)) return { code: "STALE_COMBAT_INPUT" };
       if (attacker.arcReloadingUntil > now) return { code: "RELOAD_IN_PROGRESS", retryAt: attacker.arcReloadingUntil };
       if (now - (attacker.lastCombatAt || 0) < ARC_TOOL.fireCooldownMs) return { code: "FIRE_RATE_LIMITED" };
-      const ammo = Number.isSafeInteger(attacker.arcAmmo) ? attacker.arcAmmo : ARC_TOOL.magazineSize;
+      const reloadFinished = Number.isFinite(attacker.arcReloadingUntil) && attacker.arcReloadingUntil > 0 && attacker.arcReloadingUntil <= now;
+      const ammo = reloadFinished ? ARC_TOOL.magazineSize : (Number.isSafeInteger(attacker.arcAmmo) ? attacker.arcAmmo : ARC_TOOL.magazineSize);
       if (ammo <= 0) return { code: "MAGAZINE_EMPTY" };
       const roster = await txn.list({ prefix: "player:", limit: MAX_PLAYERS });
       const target = findArcToolTarget(attacker, [...roster.values()]);
       const updated = {
         ...attacker,
         arcAmmo: ammo - 1,
+        arcReloadingUntil: reloadFinished ? 0 : (attacker.arcReloadingUntil || 0),
         lastCombatAt: now,
         lastCombatSeq: payload.seq
       };
