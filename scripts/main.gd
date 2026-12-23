@@ -1258,8 +1258,15 @@ func _apply_game_settings(values: Dictionary) -> void:
     if is_instance_valid(player):
         player.set_sensitivity_multiplier(float(values.get("general_sensitivity", 1.0)))
     var fps := int(values.get("fps_limit", 60))
-    # 0 means uncapped in Godot. Android display refresh and hardware still impose limits.
-    Engine.max_fps = 0 if fps <= 0 else clampi(fps, 30, 240)
+    # The selected FPS is a cap, not a promise. Respect the current display refresh
+    # when Godot reports it; V-Sync and Android may impose a lower presentation rate.
+    var display_hz := DisplayServer.screen_get_refresh_rate()
+    if fps <= 0:
+        Engine.max_fps = 0
+    elif display_hz > 0.0:
+        Engine.max_fps = clampi(mini(fps, int(floor(display_hz))), 30, 240)
+    else:
+        Engine.max_fps = clampi(fps, 30, 240)
     var preset := int(values.get("graphics_preset", 1))
     var far_distance := [100.0, 160.0, 240.0, 320.0][clampi(preset, 0, 3)]
     if is_instance_valid(player) and is_instance_valid(player.camera):
