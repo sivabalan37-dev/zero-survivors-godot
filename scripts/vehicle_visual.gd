@@ -20,6 +20,7 @@ func configure(details: Dictionary) -> void:
     rotation.y = float(details.get("rotationY", 0.0))
     vehicle_speed = float(details.get("speed", 0.0))
     _build_vehicle()
+    update_from_server(details)
 
 func update_from_server(details: Dictionary) -> void:
     var position_data: Dictionary = details.get("position", {}) if details.get("position", {}) is Dictionary else {}
