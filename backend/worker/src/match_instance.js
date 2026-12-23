@@ -7,7 +7,9 @@ const JUMP_SPEED = 5.2;
 const WORLD_GRAVITY = 9.8;
 const MIN_INPUT_INTERVAL_MS = 20;
 const MAX_MESSAGE_BYTES = 2048;
-const MAX_HEALTH = 100;
+const MAX_HEALTH = 200;
+const MAX_MP = 200;
+const MP_TO_HP_RATE = 0.5;
 const MAX_DAMAGE_PER_EVENT = 100;
 
 function json(body, status = 200) {
@@ -89,6 +91,22 @@ export function stepPlayerPosition(position, input, elapsedSeconds) {
 
 // The greybox uses a flat ground plane. groundY is fixed from the trusted spawn;
 // the client can request a jump but cannot submit a vertical position or velocity.
+// MP is a reserve that restores missing HP at a steady, intentionally modest rate.
+export function convertMPToHealth(health, mp, elapsedSeconds) {
+  const dt = Math.max(0, Math.min(0.1, isFiniteNumber(elapsedSeconds) ? elapsedSeconds : 0));
+  const safeHealth = isFiniteNumber(health) ? Math.max(0, Math.min(MAX_HEALTH, health)) : MAX_HEALTH;
+  const safeMP = isFiniteNumber(mp) ? Math.max(0, Math.min(MAX_MP, mp)) : 0;
+  if (safeHealth >= MAX_HEALTH || safeMP <= 0 || dt <= 0) {
+    return { health: safeHealth, mp: safeMP, converted: 0 };
+  }
+  const converted = Math.round(Math.min(safeMP, MP_TO_HP_RATE * dt, MAX_HEALTH - safeHealth) * 100) / 100;
+  return {
+    health: Math.min(MAX_HEALTH, safeHealth + converted),
+    mp: Math.max(0, safeMP - converted),
+    converted
+  };
+}
+
 export function stepPlayerPhysics(position, input, elapsedSeconds, verticalState = {}) {
   const dt = Math.max(0, Math.min(0.1, isFiniteNumber(elapsedSeconds) ? elapsedSeconds : 0));
   const groundY = isFiniteNumber(verticalState.groundY) ? verticalState.groundY : position.y;
@@ -128,6 +146,8 @@ function publicPlayer(player) {
     connected: player.connected,
     health: Number.isFinite(player.health) ? player.health : MAX_HEALTH,
     maxHealth: MAX_HEALTH,
+    mp: Number.isFinite(player.mp) ? player.mp : 0,
+    maxMp: MAX_MP,
     eliminated: player.eliminated === true,
     lootCrate: player.lootCrate || null
   };
@@ -284,6 +304,7 @@ export class MatchInstance {
         spawnZoneId: entry.spawn.zoneId,
         position: initialPosition,
         health: existing?.health ?? MAX_HEALTH,
+        mp: existing?.mp ?? 0,
         eliminated: existing?.eliminated ?? false,
         lootCrate: existing?.lootCrate ?? null,
         groundY: existing?.groundY ?? entry.spawn.position.y,
@@ -399,9 +420,12 @@ export class MatchInstance {
         grounded: player.grounded,
         previousJump: player.previousJump
       });
+      const vitals = convertMPToHealth(player.health, player.mp, elapsed);
       const updated = {
         ...player,
         position: physics.position,
+        health: vitals.health,
+        mp: vitals.mp,
         groundY: physics.groundY,
         verticalVelocity: physics.verticalVelocity,
         grounded: physics.grounded,
@@ -493,6 +517,41 @@ export class MatchInstance {
       damageApplied: result.damageApplied,
       player: publicPlayer(result.player)
     };
+  }
+
+  // MP rewards can only be issued by trusted server-side pickup/objective
+  // validation. No player-controlled WebSocket message can award MP.
+  async addServerMP(targetPlayerId, amount, eventId, cause = "pickup") {
+    const allowedCauses = new Set(["pickup", "objective", "bonus", "system"]);
+    if (!validText(targetPlayerId, 1, 128)
+      || !isFiniteNumber(amount) || amount <= 0 || amount > MAX_MP
+      || !validText(eventId, 12, 96) || !/^[A-Za-z0-9_-]+$/.test(eventId)
+      || !allowedCauses.has(cause)) {
+      return { ok: false, code: "INVALID_MP_EVENT" };
+    }
+
+    const result = await this.storage.transaction(async (txn) => {
+      const eventKey = "mp-event:" + eventId;
+      if (await txn.get(eventKey)) return { code: "DUPLICATE_EVENT" };
+      const playerKey = "player:" + targetPlayerId;
+      const player = await txn.get(playerKey);
+      if (!player) return { code: "PLAYER_NOT_FOUND" };
+      if (player.eliminated === true) return { code: "PLAYER_ELIMINATED" };
+      const before = Number.isFinite(player.mp)
+        ? Math.max(0, Math.min(MAX_MP, player.mp))
+        : 0;
+      const after = Math.min(MAX_MP, before + amount);
+      const awarded = after - before;
+      const now = Date.now();
+      const updated = { ...player, mp: after, lastMPGainAt: now, lastMPGainCause: cause };
+      await txn.put(playerKey, updated);
+      await txn.put(eventKey, { targetPlayerId, amount, awarded, cause, createdAt: now });
+      return { code: "OK", player: updated, awarded };
+    });
+
+    if (result.code !== "OK") return { ok: false, code: result.code };
+    await this.broadcastPlayerUpdate(result.player);
+    return { ok: true, awarded: result.awarded, player: publicPlayer(result.player) };
   }
 
   async webSocketClose(ws, code, reason) {
