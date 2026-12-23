@@ -510,7 +510,7 @@ export class MatchInstance {
         const activated = activateCharacterSkill(player, now);
         if (!activated.ok) return { code: activated.code, retryAt: activated.retryAt };
         await txn.put(key, activated.player);
-        return { code: "OK", player: activated.player, skill: activated.skill };
+        return { code: "OK", player: activated.player, skill: { ...activated.skill, range: activated.player.activeSkill?.value || 0 } };
       }
       return { code: "INVALID_ACTION" };
     });
@@ -524,6 +524,21 @@ export class MatchInstance {
       skill: result.skill || null,
       player: publicPlayer(result.player)
     }));
+    if (!result.selected && result.skill?.type === "scan") {
+      const roster = await this.storage.list({ prefix: "player:", limit: MAX_PLAYERS });
+      const radius = result.skill.range || 44;
+      const targets = [...roster.values()].filter((candidate) => {
+        if (candidate.playerId === result.player.playerId || !candidate.connected || candidate.eliminated) return false;
+        const dx = candidate.position.x - result.player.position.x;
+        const dz = candidate.position.z - result.player.position.z;
+        return dx * dx + dz * dz <= radius * radius;
+      }).map((candidate) => ({
+        playerRef: candidate.playerRef,
+        teamIndex: candidate.teamIndex,
+        distance: Math.round(Math.hypot(candidate.position.x - result.player.position.x, candidate.position.z - result.player.position.z))
+      }));
+      ws.send(JSON.stringify({ type: "scan_results", targets, expiresAt: now + 4000 }));
+    }
     await this.broadcastPlayerUpdate(result.player);
   }
 
