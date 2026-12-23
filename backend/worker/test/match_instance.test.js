@@ -355,14 +355,14 @@ test("squad pings are bounded, rate-limited and delivered only to living teammat
   Date.now = () => 50_000;
   try {
     storage.data.set("player:sender", {
-      playerId: "sender", playerRef: "P-SENDER001", teamId: "team-01", teamIndex: 1,
+      playerId: "sender", playerRef: "P-SENDER001", teamId: "team-0001", teamIndex: 1,
       connectionId: "sender-connection", connected: true, eliminated: false, lastSquadPingAt: 0
     });
     storage.data.set("player:friend", {
       playerId: "friend", teamId: "team-01", teamIndex: 1, connected: true, eliminated: false
     });
     storage.data.set("player:enemy", {
-      playerId: "enemy", teamId: "team-02", teamIndex: 2, connected: true, eliminated: false
+      playerId: "enemy", teamId: "team-0002", teamIndex: 2, connected: true, eliminated: false
     });
     const senderMessages = [];
     const friendMessages = [];
