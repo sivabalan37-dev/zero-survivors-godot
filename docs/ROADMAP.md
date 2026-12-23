@@ -55,7 +55,8 @@
 - [x] Godot water collision barriers leave openings at all three bridge decks (source only)
 - [ ] Godot/Android collision parity and terrain validation for spawn anchors and movement
 - [ ] Load/cost/security testing at target concurrency
-- [x] Server-authoritative jump intent, fixed jump impulse, gravity and flat-ground landing (source and backend tests only)\n- [ ] Slopes, canopy collision and authoritative inventory validation
+- [x] Server-authoritative jump intent, fixed jump impulse, gravity and flat-ground landing (source and backend tests only)
+- [ ] Slopes, canopy collision and authoritative inventory validation
 - [ ] Android profiling on target devices
 - [ ] QA and release packaging
 
