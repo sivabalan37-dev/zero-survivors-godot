@@ -98,6 +98,19 @@ func is_match_connected() -> bool:
 func is_match_connecting() -> bool:
     return is_instance_valid(match_socket) and match_socket.get_ready_state() == WebSocketPeer.STATE_CONNECTING
 
+func select_online_character(character_id: String) -> bool:
+    if not is_match_connected() or character_id.is_empty():
+        return false
+    return match_socket.send_text(JSON.stringify({
+        "type": "character_select",
+        "characterId": character_id
+    })) == OK
+
+func activate_online_skill() -> bool:
+    if not is_match_connected():
+        return false
+    return match_socket.send_text(JSON.stringify({"type": "skill_activate"})) == OK
+
 func send_movement_input(move: Vector2, yaw: float = 0.0, jump: bool = false) -> bool:
     if not is_match_connected():
         return false
