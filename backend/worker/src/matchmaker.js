@@ -2,6 +2,7 @@ const MODES = new Set(["solo", "duo", "squad"]);
 const REGIONS = new Set(["asia", "europe", "north-america"]);
 const PLAYERS_PER_MATCH = 50;
 const MAX_WAITING_PER_QUEUE = 500;
+const QUEUE_TTL_MS = 30 * 60 * 1000;
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -29,6 +30,18 @@ export class Matchmaker {
     this.storage = state.storage;
   }
 
+  async pruneExpired(txn, now) {
+    const waiting = await txn.list({ prefix: "waiting:", limit: MAX_WAITING_PER_QUEUE });
+    for (const [key, value] of waiting) {
+      if (!Number.isFinite(value.queuedAt) || now - value.queuedAt < QUEUE_TTL_MS) continue;
+      await txn.delete(key);
+      const ticket = await txn.get(value.ticketKey);
+      if (ticket && ticket.status === "queued") {
+        await txn.put(value.ticketKey, { ...ticket, status: "expired", expiredAt: now, position: null });
+      }
+    }
+  }
+
   async fetch(request) {
     const url = new URL(request.url);
     if (request.method === "POST" && url.pathname === "/queue") return this.join(request);
@@ -48,6 +61,7 @@ export class Matchmaker {
     const now = Date.now();
     try {
       const ticket = await this.storage.transaction(async (txn) => {
+        await this.pruneExpired(txn, now);
         const ticketKey = `ticket:${playerId}`;
         const existing = await txn.get(ticketKey);
         if (existing && (existing.status === "queued" || existing.status === "matched")) return existing;
@@ -123,6 +137,7 @@ export class Matchmaker {
     if (!validIdentity(playerId)) return json({ ok: false, code: "INVALID_QUEUE_REQUEST" }, 400);
 
     const result = await this.storage.transaction(async (txn) => {
+      await this.pruneExpired(txn, Date.now());
       const ticketKey = `ticket:${playerId}`;
       const ticket = await txn.get(ticketKey);
       if (!ticket || ticket.status !== "queued") return ticket || null;
@@ -140,14 +155,19 @@ export class Matchmaker {
   async status(url) {
     const playerId = url.searchParams.get("playerId");
     if (!validIdentity(playerId)) return json({ ok: false, code: "INVALID_PLAYER" }, 400);
-    const ticket = await this.storage.get(`ticket:${playerId}`);
-    if (!ticket) return json({ ok: true, ticket: null });
-    if (ticket.status !== "queued") return json({ ok: true, ticket });
+    const result = await this.storage.transaction(async (txn) => {
+      const now = Date.now();
+      await this.pruneExpired(txn, now);
+      const ticket = await txn.get(`ticket:${playerId}`);
+      if (!ticket) return null;
+      if (ticket.status !== "queued") return ticket;
 
-    const waiting = await this.storage.list({ prefix: "waiting:", limit: MAX_WAITING_PER_QUEUE });
-    const ordered = [...waiting.entries()].sort((a, b) => a[1].queuedAt - b[1].queuedAt || a[0].localeCompare(b[0]));
-    const index = ordered.findIndex(([, value]) => value.playerId === playerId);
-    return json({ ok: true, ticket: { ...ticket, position: index < 0 ? null : index + 1 } });
+      const waiting = await txn.list({ prefix: "waiting:", limit: MAX_WAITING_PER_QUEUE });
+      const ordered = [...waiting.entries()].sort((a, b) => a[1].queuedAt - b[1].queuedAt || a[0].localeCompare(b[0]));
+      const index = ordered.findIndex(([, value]) => value.playerId === playerId);
+      return { ...ticket, position: index < 0 ? null : index + 1 };
+    });
+    return json({ ok: true, ticket: result });
   }
 }
 
