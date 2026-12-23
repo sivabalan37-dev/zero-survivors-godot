@@ -549,7 +549,9 @@ func _on_character_selected(index: int) -> void:
     if index < 0 or index >= character_roster.size():
         return
     var character: Dictionary = character_roster[index]
-    if is_instance_valid(hero_portrait):\n        hero_portrait.set_character(str(character.get("id", "kael_vanguard")))\n    player.set_selected_character(character)
+    if is_instance_valid(hero_portrait):
+        hero_portrait.set_character(str(character.get("id", "kael_vanguard")))
+    player.set_selected_character(character)
     character_skill_label.text = "%s — %s" % [character.skill, character.description]
     character_skill_status.text = "%s • %s" % [character.name, character.passive]
     if is_instance_valid(player) and player.network_mode_enabled and is_instance_valid(backend_client):
