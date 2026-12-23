@@ -541,6 +541,7 @@ export class MatchInstance {
     const airdrops = this.getAirdropStates(liveMeta, initialTime);
     const loot = await this.getLootSnapshot();
     const crates = await this.getLootCrateSnapshot();
+    const vehicles = await this.getVehicleSnapshot();
     server.send(JSON.stringify({
       type: "welcome",
       matchId: reservation.meta.matchId,
@@ -552,7 +553,8 @@ export class MatchInstance {
       airdrops,
       inventory: publicInventory(reservation.player.inventory),
       loot,
-      crates
+      crates,
+      vehicles
     }));
     await this.broadcastSnapshot(reservation.meta.matchId);
     return new Response(null, { status: 101, webSocket: client });
@@ -1809,9 +1811,36 @@ export class MatchInstance {
     const key = "player:" + attachment.playerId;
     const player = await this.storage.get(key);
     if (!player || player.connectionId !== attachment.connectionId) return;
-    const updated = { ...player, connected: false, lastSeenAt: Date.now() };
+    const now = Date.now();
+    let vehicleChanged = false;
+    if (player.vehicleId) {
+      const vehicleKey = "vehicle:" + player.vehicleId;
+      const vehicle = await this.storage.get(vehicleKey);
+      if (vehicle) {
+        const wasDriver = vehicle.driverId === player.playerId;
+        const updatedVehicle = {
+          ...vehicle,
+          driverId: wasDriver ? "" : vehicle.driverId,
+          driverRef: wasDriver ? "" : vehicle.driverRef,
+          passengerId: vehicle.passengerId === player.playerId ? "" : vehicle.passengerId,
+          passengerRef: vehicle.passengerId === player.playerId ? "" : vehicle.passengerRef,
+          speed: wasDriver ? 0 : vehicle.speed,
+          lastInputAt: wasDriver ? 0 : vehicle.lastInputAt
+        };
+        await this.storage.put(vehicleKey, updatedVehicle);
+        vehicleChanged = true;
+      }
+    }
+    const updated = {
+      ...player,
+      connected: false,
+      lastSeenAt: now,
+      vehicleId: "",
+      vehicleSeat: ""
+    };
     await this.storage.put(key, updated);
     await this.broadcastPlayerUpdate(updated);
+    if (vehicleChanged) await this.broadcastVehicleSnapshot();
   }
 
   async broadcastPlayerUpdate(player) {
