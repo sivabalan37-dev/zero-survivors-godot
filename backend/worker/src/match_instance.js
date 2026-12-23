@@ -843,7 +843,6 @@ export class MatchInstance {
       const drop = await txn.get(lootKey);
       if (!drop) return { code: "LOOT_NOT_FOUND" };
       if (drop.claimed === true) return { code: "LOOT_ALREADY_CLAIMED" };
-      if (drop.airdrop === true && now - drop.spawnedAt < 0) return { code: "AIRDROP_NOT_LANDED" };
       if (Number.isFinite(player.lastLootClaimAt) && now - player.lastLootClaimAt < 120) {
         return { code: "LOOT_RATE_LIMITED" };
       }
