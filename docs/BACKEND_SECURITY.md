@@ -40,4 +40,4 @@ Apply backend/worker/schema.sql once to D1. The SESSION_SIGNING_SECRET binding i
 - Reconnect backoff, heartbeat timeout policy, match lifecycle/cleanup and room capacity testing
 - Load, abuse, security and Android device testing
 
-The separate MatchInstance Durable Object now has prototype source for one-time connection grants, WebSocket membership, 20 Hz server-ticked horizontal movement and player snapshots. It is not deployed or validated in the Cloudflare runtime, and it is not a production 50-player game server.
+The separate MatchInstance Durable Object now has prototype source for one-time connection grants, WebSocket membership, event-driven server-authoritative horizontal movement, per-player state updates and reconnect persistence. It ignores stale input and client-supplied positions. It is not deployed or validated in the Cloudflare runtime, and it is not a production 50-player game server.
