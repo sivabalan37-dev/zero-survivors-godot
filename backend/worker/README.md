@@ -12,7 +12,7 @@ The cloudflare.config.ts points to those existing resources. It creates a separa
 
 ## API
 
-- GET /health — configuration health only; online gameplay remains disabled.
+- GET /health — configuration and Durable Object binding status; gameplay is still a prototype.
 - POST /v1/sessions — accepts a Firebase ID token in the Authorization bearer header, asks Firebase Identity Toolkit to validate it, then issues a 15-minute HMAC-signed game session.
 - GET /v1/me — returns the player ID from the verified game session.
 - POST /v1/usernames/claim — atomically reserves a case-insensitive 3–20 character username in D1 using primary-key and unique-user constraints.
@@ -22,7 +22,7 @@ The server never trusts a player UID supplied in a request body. The username ta
 
 ## Setup still required before deployment
 
-Use `wrangler.jsonc` as the Wrangler deployment configuration. It declares the separate `zero-survivors-api-v2` target, the SQLite-backed `Matchmaker` export and `MATCHMAKERS` binding, the existing D1 database, and the external `MATCH_ROOMS` binding to `zero-survivors-api`.
+Use `wrangler.jsonc` as the Wrangler deployment configuration. It declares the separate `zero-survivors-api-v2` target, the SQLite-backed `Matchmaker` and `MatchInstance` exports with their bindings, the existing D1 database, and the external legacy `MATCH_ROOMS` binding to `zero-survivors-api`.
 
 Follow [DEPLOYMENT.md](./DEPLOYMENT.md) from the `backend/worker` directory. In summary: configure `SESSION_SIGNING_SECRET` interactively as a Worker secret, apply `schema.sql` to the existing D1 database if needed, then deploy with `npx wrangler@latest deploy --config wrangler.jsonc`. Review the account and Durable Object changes before confirming deployment.
 
@@ -32,9 +32,9 @@ FIREBASE_API_KEY is the Firebase web API key and is public client configuration.
 
 ## Security and scope
 
-Firebase accounts:lookup validates the ID token and returns the authoritative localId; the Worker uses that value to create the server session. The game session expires after 15 minutes. This foundation does not yet check Firebase token revocation, add request rate limits, provide refresh-token renewal, or implement matchmaking and authoritative gameplay simulation.
+Firebase accounts:lookup validates the ID token and returns the authoritative localId; the Worker uses that value to create the server session. The game session expires after 15 minutes. This foundation does not yet check Firebase token revocation, add API rate limits, or provide refresh-token renewal.
 
-The existing MatchRoom object currently returns room status and ping/pong only. This is not a real-time 50-player match server. Server-side movement validation, game-state ownership, match assignment, load tests, abuse controls and anti-cheat review remain future work.
+The existing legacy MatchRoom object still returns room status and ping/pong only. A separate MatchInstance source now implements one-time connection grants, a hibernatable WebSocket room, a 20 Hz alarm-driven horizontal movement prototype, persisted positions, presence and reconnect state. It is not yet deployed or load-tested. It has no terrain collision checks, jump simulation, prediction/lag compensation, authoritative inventory, match scoring, or full 50-player QA.
 
 
 ## Phase 8 — matchmaking queue foundation
@@ -84,3 +84,18 @@ When a 50-player group is assembled, the Matchmaker now creates a logical instan
 Spawn candidates are generated on the 220×220 greybox using a fixed grid, excluding the current landmark and water-channel areas. A match-specific seeded shuffle distributes teams across the candidate locations. Players in a team receive nearby but non-identical positions.
 
 **Runtime boundary:** the instance status is deliberately `not_provisioned`. This is allocation metadata and a spawn handoff contract only. It does not create a compute process, provision a game server, open a match room, validate terrain collisions in Godot, or start simulation. The matchmaking overlay displays the assignment while clearly stating that the server runtime is not deployed.
+
+
+## Phase 15 — authoritative multiplayer movement prototype
+
+The Worker source exports `MatchInstance` as a separate SQLite-backed Durable Object. A matched client calls:
+
+- `POST /v1/matches/{matchId}/connect` with its mode and region. The Worker verifies the signed session and checks that the authenticated player's ticket belongs to that match.
+- The Worker creates a 256-bit one-time connection grant, stores only its SHA-256 digest in the instance, and returns a short-lived WSS URL.
+- `GET /v1/instances/{instanceId}/connect?grant=...` upgrades to WebSocket. The Durable Object consumes the grant once and attaches the player to the instance.
+
+The room stores the last bounded movement input from each client. A 20 Hz Durable Object alarm advances each player's position using server time, expires stale input after 250 ms, persists positions, and broadcasts a room snapshot. Client-supplied positions and delta times are ignored. A reconnect uses a fresh grant and resumes the persisted player position; stale close events cannot mark a newer connection offline.
+
+The Godot API client requests the grant, polls the WebSocket, submits horizontal movement input, and reads snapshots. The local player follows the server position and other players appear as simple placeholder capsules.
+
+**Prototype limits:** the room tick is a proof of concept, not a production-grade 50-player simulation. Movement is horizontal and bounded to the island rectangle only; there are no obstacle/terrain collision checks, jump support, reconciliation, lag compensation, authoritative match timer/zone, or full gameplay state. The 20 Hz alarm and full-roster snapshots need Cloudflare load/cost testing. WebSocket runtime integration and Godot/Android tests remain pending.
