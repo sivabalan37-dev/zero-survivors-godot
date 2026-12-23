@@ -98,6 +98,27 @@ test("authorizes one short-lived player grant and initializes reserved instance 
   assert.equal(meta.runtimeStatus, "reserved");
 });
 
+test("keeps only one pending connection grant per player", async () => {
+  const { instance, storage } = makeInstance();
+  const first = authorization();
+  const second = authorization({
+    grantHash: "b".repeat(43),
+    spawn: {
+      zoneId: "spawn_02",
+      position: { x: 24, y: 1.2, z: -12 },
+      rotationY: 0
+    }
+  });
+
+  assert.equal((await send(instance, "/authorize", "POST", first)).status, 200);
+  assert.equal((await storage.get("grant:" + first.grantHash)).playerId, first.playerId);
+  assert.equal((await send(instance, "/authorize", "POST", second)).status, 200);
+
+  assert.equal(await storage.get("grant:" + first.grantHash), undefined);
+  assert.equal((await storage.get("grant:" + second.grantHash)).playerId, second.playerId);
+  assert.equal((await storage.get("pending:" + first.playerId)).grantHash, second.grantHash);
+});
+
 test("rejects expired, malformed, or out-of-bounds connection grants", async () => {
   const { instance } = makeInstance();
   const expired = authorization({ expiresAt: Date.now() - 1 });
