@@ -165,6 +165,8 @@ func _handle_match_socket_message(raw: String) -> void:
             match_instance_connected.emit(parsed)
         "state":
             match_instance_state_updated.emit(parsed)
+        "player_update":
+            match_instance_state_updated.emit(parsed)
         "error":
             request_failed.emit("match_connect", "The match server rejected a message: %s" % str(parsed.get("code", "UNKNOWN")))
 
