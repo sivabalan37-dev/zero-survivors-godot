@@ -774,7 +774,7 @@ test("server damage broadcasts shield-break and health state without client auth
   const result = await instance.applyServerDamage(
     "shield-break-player", 30, "damage_shield_break_01", "gameplay"
   );
-  assert.equal(result.ok, true);
+  assert.equal(result.ok, true, JSON.stringify(result));
   assert.equal(result.shieldAbsorbed, 20);
   assert.equal(result.damageApplied, 10);
   const event = packets.find((packet) => packet.type === "damage_state");
