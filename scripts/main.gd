@@ -161,8 +161,10 @@ func _build_pickups() -> void:
     _spawn_pickup("field_kit", 1, Vector3(8,0.2,25))
     _spawn_pickup("armor_plate", 1, Vector3(-8,0.2,25))
     _spawn_pickup("barrier_pod", 1, Vector3(0,0.2,31))
-    _spawn_pickup("viper_rifle", 1, Vector3(12,0.2,30))
-    _spawn_pickup("light_ammo", 45, Vector3(-18,0.2,-10))
+    _spawn_pickup("pulse_carbine", 1, Vector3(12,0.2,30))
+    _spawn_pickup("pulse_cell", 36, Vector3(-18,0.2,-10))
+    _spawn_pickup("nova_repeater", 1, Vector3(34,0.2,-26))
+    _spawn_pickup("nova_charge", 18, Vector3(38,0.2,-30))
     _spawn_pickup("field_kit", 1, Vector3(26,0.2,35))
     _spawn_pickup("armor_plate", 1, Vector3(-35,0.2,-20))
 
