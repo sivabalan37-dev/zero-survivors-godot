@@ -79,10 +79,11 @@ function moveAxisWithCollision(position, amount, axis) {
   return coordinate;
 }
 
-export function stepPlayerPosition(position, input, elapsedSeconds) {
+export function stepPlayerPosition(position, input, elapsedSeconds, speedMultiplier = 1) {
   const dt = Math.max(0, Math.min(0.1, isFiniteNumber(elapsedSeconds) ? elapsedSeconds : 0));
-  const deltaX = input.moveX * PLAYER_SPEED * dt;
-  const deltaZ = input.moveZ * PLAYER_SPEED * dt;
+  const safeMultiplier = isFiniteNumber(speedMultiplier) ? Math.max(0.5, Math.min(2.5, speedMultiplier)) : 1;
+  const deltaX = input.moveX * PLAYER_SPEED * safeMultiplier * dt;
+  const deltaZ = input.moveZ * PLAYER_SPEED * safeMultiplier * dt;
   // Resolve axes separately so a blocked direction can still slide along a wall.
   const nextX = moveAxisWithCollision(position, deltaX, "x");
   const afterX = { x: nextX, y: position.y, z: position.z };
@@ -108,14 +109,14 @@ export function convertMPToHealth(health, mp, elapsedSeconds) {
   };
 }
 
-export function stepPlayerPhysics(position, input, elapsedSeconds, verticalState = {}) {
+export function stepPlayerPhysics(position, input, elapsedSeconds, verticalState = {}, movementModifiers = {}) {
   const dt = Math.max(0, Math.min(0.1, isFiniteNumber(elapsedSeconds) ? elapsedSeconds : 0));
   const groundY = isFiniteNumber(verticalState.groundY) ? verticalState.groundY : position.y;
   let verticalVelocity = isFiniteNumber(verticalState.verticalVelocity) ? verticalState.verticalVelocity : 0;
   let grounded = verticalState.grounded !== false;
   const wasJumping = verticalState.previousJump === true;
   if (input.jump && !wasJumping && grounded) {
-    verticalVelocity = JUMP_SPEED;
+    const jumpMultiplier = isFiniteNumber(movementModifiers.jumpMultiplier) ? Math.max(0.75, Math.min(2.0, movementModifiers.jumpMultiplier)) : 1;\n    verticalVelocity = JUMP_SPEED * jumpMultiplier;
     grounded = false;
   }
   if (!grounded) {
@@ -127,7 +128,7 @@ export function stepPlayerPhysics(position, input, elapsedSeconds, verticalState
     verticalVelocity = 0;
     grounded = true;
   }
-  const horizontal = stepPlayerPosition(position, input, dt);
+  const horizontal = stepPlayerPosition(position, input, dt, movementModifiers.speedMultiplier || 1);
   return {
     position: { x: horizontal.x, y, z: horizontal.z },
     verticalVelocity,
@@ -424,12 +425,36 @@ export class MatchInstance {
       const previousInput = previousInputFresh && player.input
         ? player.input
         : { moveX: 0, moveZ: 0, yaw: player.rotationY };
+      const activeSkill = player.activeSkill && player.activeSkill.expiresAt > now ? player.activeSkill : null;
+      let speedMultiplier = 1;
+      let jumpMultiplier = 1;
+      if (activeSkill) {
+        if (["speed", "dash", "team_speed"].includes(activeSkill.type)) {
+          speedMultiplier = activeSkill.type === "dash" ? 2.4 : activeSkill.value;
+        } else if (activeSkill.type === "balanced") {
+          speedMultiplier = activeSkill.value;
+          jumpMultiplier = activeSkill.value;
+        } else if (activeSkill.type === "jump") {
+          jumpMultiplier = activeSkill.value;
+        }
+      }
+      if (player.teamIndex && activeSkill?.type !== "team_speed") {
+        const roster = await txn.list({ prefix: "player:", limit: MAX_PLAYERS });
+        for (const teammate of roster.values()) {
+          if (teammate.playerId === player.playerId || teammate.teamIndex !== player.teamIndex) continue;
+          const aura = teammate.activeSkill;
+          if (aura?.type !== "team_speed" || aura.expiresAt <= now) continue;
+          const dx = teammate.position.x - player.position.x;
+          const dz = teammate.position.z - player.position.z;
+          if (dx * dx + dz * dz <= 18 * 18) speedMultiplier = Math.max(speedMultiplier, aura.value);
+        }
+      }
       const physics = stepPlayerPhysics(player.position, previousInput, elapsed, {
         groundY: player.groundY,
         verticalVelocity: player.verticalVelocity,
         grounded: player.grounded,
         previousJump: player.previousJump
-      });
+      }, { speedMultiplier, jumpMultiplier });
       const vitals = convertMPToHealth(player.health, player.mp, elapsed);
       const updated = {
         ...player,
