@@ -118,7 +118,7 @@ func _physics_process(delta: float) -> void:
 
 func _process(delta: float) -> void:
     if is_instance_valid(hero_visual):
-        hero_visual.animate(delta, Vector2(velocity.x, velocity.z).length())
+        hero_visual.animate(delta, Vector2(velocity.x, velocity.z).length(), velocity.y)
     if network_mode_enabled and has_server_position:
         global_position = global_position.lerp(server_target_position, 1.0 - exp(-18.0 * delta))
         rotation.y = server_target_yaw
