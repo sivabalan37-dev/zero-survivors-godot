@@ -10,6 +10,7 @@ const ACCOUNT_PANEL_SCRIPT := preload("res://scripts/account_panel.gd")
 const BACKEND_SCRIPT := preload("res://scripts/backend_client.gd")
 const MATCHMAKING_PANEL_SCRIPT := preload("res://scripts/matchmaking_panel.gd")
 const CHARACTER_ROSTER_SCRIPT := preload("res://scripts/character_roster.gd")
+const HERO_PORTRAIT_SCRIPT := preload("res://scripts/hero_portrait.gd")
 
 var player: CharacterBody3D
 var status_label: Label
@@ -43,6 +44,7 @@ var character_skill_button: Button
 var character_skill_status: Label
 var character_notice_time := 0.0
 var character_roster: Array = []
+var hero_portrait: Control
 
 func _ready() -> void:
     _build_world()
@@ -475,6 +477,17 @@ func _build_hud() -> void:
 
 func _build_character_ui() -> void:
     character_roster = CHARACTER_ROSTER_SCRIPT.get_all()
+    hero_portrait = HERO_PORTRAIT_SCRIPT.new()
+    hero_portrait.custom_minimum_size = Vector2(54, 66)
+    hero_portrait.anchor_left = 1.0
+    hero_portrait.anchor_right = 1.0
+    hero_portrait.anchor_top = 0.0
+    hero_portrait.anchor_bottom = 0.0
+    hero_portrait.offset_left = -292
+    hero_portrait.offset_right = -238
+    hero_portrait.offset_top = 16
+    hero_portrait.offset_bottom = 82
+    hud_layer.add_child(hero_portrait)
     character_select = OptionButton.new()
     character_select.anchor_left = 1.0
     character_select.anchor_right = 1.0
@@ -536,7 +549,7 @@ func _on_character_selected(index: int) -> void:
     if index < 0 or index >= character_roster.size():
         return
     var character: Dictionary = character_roster[index]
-    player.set_selected_character(character)
+    if is_instance_valid(hero_portrait):\n        hero_portrait.set_character(str(character.get("id", "kael_vanguard")))\n    player.set_selected_character(character)
     character_skill_label.text = "%s — %s" % [character.skill, character.description]
     character_skill_status.text = "%s • %s" % [character.name, character.passive]
     if is_instance_valid(player) and player.network_mode_enabled and is_instance_valid(backend_client):
