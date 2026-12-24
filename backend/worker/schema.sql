@@ -10,3 +10,96 @@ CREATE TABLE IF NOT EXISTS player_usernames (
 
 CREATE INDEX IF NOT EXISTS idx_player_usernames_user_id
   ON player_usernames (user_id);
+
+-- Server-authoritative soft currency. Integer balances only; never accept client balances.
+CREATE TABLE IF NOT EXISTS player_wallets (
+  user_id TEXT PRIMARY KEY,
+  diamonds INTEGER NOT NULL DEFAULT 0 CHECK (diamonds >= 0),
+  gold_coins INTEGER NOT NULL DEFAULT 0 CHECK (gold_coins >= 0),
+  updated_at INTEGER NOT NULL
+);
+
+-- Append-only audit ledger. A unique per-player idempotency key blocks replayed mutations.
+CREATE TABLE IF NOT EXISTS currency_transactions (
+  transaction_id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  currency TEXT NOT NULL CHECK (currency IN ('diamonds', 'gold_coins')),
+  amount_delta INTEGER NOT NULL CHECK (amount_delta != 0),
+  balance_after INTEGER NOT NULL CHECK (balance_after >= 0),
+  reason TEXT NOT NULL CHECK (reason IN ('purchase', 'spend', 'admin_gift', 'refund', 'reversal', 'system_grant')),
+  reference_id TEXT,
+  idempotency_key TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  UNIQUE (user_id, idempotency_key)
+);
+
+CREATE INDEX IF NOT EXISTS idx_currency_transactions_user_created
+  ON currency_transactions (user_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_currency_transactions_reference
+  ON currency_transactions (reference_id);
+
+-- Store product identifiers and token rewards are configured by the trusted admin API.
+-- No client-provided reward amounts are accepted.
+CREATE TABLE IF NOT EXISTS currency_shop_packs (
+  pack_id TEXT PRIMARY KEY,
+  store TEXT NOT NULL CHECK (store IN ('google_play', 'apple', 'steam')),
+  store_product_id TEXT NOT NULL UNIQUE,
+  diamonds INTEGER NOT NULL DEFAULT 0 CHECK (diamonds >= 0),
+  gold_coins INTEGER NOT NULL DEFAULT 0 CHECK (gold_coins >= 0),
+  active INTEGER NOT NULL DEFAULT 0 CHECK (active IN (0, 1)),
+  updated_at INTEGER NOT NULL,
+  CHECK (diamonds > 0 OR gold_coins > 0)
+);
+
+-- Store purchase proof is recorded once. The raw purchase token is never stored.
+CREATE TABLE IF NOT EXISTS currency_purchase_receipts (
+  receipt_id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  store TEXT NOT NULL CHECK (store IN ('google_play', 'apple', 'steam')),
+  store_transaction_id TEXT NOT NULL,
+  purchase_token_sha256 TEXT NOT NULL,
+  pack_id TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('verified', 'credited', 'refunded', 'revoked')),
+  verified_at INTEGER NOT NULL,
+  credited_at INTEGER,
+  UNIQUE (store, store_transaction_id),
+  UNIQUE (store, purchase_token_sha256)
+);
+
+CREATE INDEX IF NOT EXISTS idx_currency_receipts_user
+  ON currency_purchase_receipts (user_id, verified_at DESC);
+
+-- Admin identities are provisioned out-of-band. Password/TOTP secrets are never in the game client.
+CREATE TABLE IF NOT EXISTS currency_admins (
+  admin_id TEXT PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  totp_secret_encrypted TEXT NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+  created_at INTEGER NOT NULL,
+  last_login_at INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS currency_admin_sessions (
+  session_hash TEXT PRIMARY KEY,
+  admin_id TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  last_step_up_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_currency_admin_sessions_expiry
+  ON currency_admin_sessions (expires_at);
+
+CREATE TABLE IF NOT EXISTS currency_admin_audit (
+  audit_id TEXT PRIMARY KEY,
+  admin_id TEXT NOT NULL,
+  action TEXT NOT NULL,
+  target_user_id TEXT,
+  details_json TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_currency_admin_audit_created
+  ON currency_admin_audit (created_at DESC);
