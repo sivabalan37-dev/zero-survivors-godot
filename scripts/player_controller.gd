@@ -6,7 +6,6 @@ const PET_VISUAL_SCRIPT := preload("res://scripts/pet_companion_visual.gd")
 var inventory: Node
 var pet_visual: Node3D
 var collection_preview_active := false
-var pet_follow_phase := 0.0
 
 @export var move_speed := 7.0
 @export var jump_velocity := 5.2
@@ -135,13 +134,6 @@ func _process(delta: float) -> void:
         hero_visual.animate(delta, Vector2(velocity.x, velocity.z).length(), velocity.y)
         if collection_preview_active and not network_mode_enabled:
             hero_visual.rotation.y = wrapf(hero_visual.rotation.y + delta * 0.32, -PI, PI)
-    if is_instance_valid(pet_visual) and not network_mode_enabled:
-        pet_follow_phase += delta * 1.35
-        pet_visual.position = Vector3(
-            0.82 + sin(pet_follow_phase) * 0.16,
-            0.78 + sin(pet_follow_phase * 2.0) * 0.035,
-            0.42 + cos(pet_follow_phase) * 0.14
-        )
     if network_mode_enabled and has_server_position:
         global_position = global_position.lerp(server_target_position, 1.0 - exp(-18.0 * delta))
         rotation.y = server_target_yaw
