@@ -83,6 +83,7 @@ var server_inventory: Dictionary = {}
 var equip_gadget_button: Button
 var deploy_energy_wall_button: Button
 var energy_wall_visuals: Dictionary = {}
+var energy_wall_preview: MeshInstance3D
 var use_field_kit_button: Button
 var use_energy_cell_button: Button
 var equip_pulse_carbine_button: Button
@@ -227,6 +228,7 @@ func _process(delta: float) -> void:
             minimap.call("set_map_state", player.global_position, player.rotation.y, 95.0, false)
 
     _update_energy_wall_warning()
+    _update_energy_wall_preview()
 
     vehicle_ui_refresh_remaining -= delta
     if vehicle_ui_refresh_remaining <= 0.0:
@@ -790,6 +792,45 @@ func _equip_server_gadget() -> void:
         pickup_notice.text = "EQUIPPING ENERGY WALL…"
         notice_time = 2.5
 
+func _create_energy_wall_preview() -> void:
+    if is_instance_valid(energy_wall_preview):
+        return
+    energy_wall_preview = MeshInstance3D.new()
+    energy_wall_preview.name = "EnergyWallPlacementPreview"
+    var preview_mesh := BoxMesh.new()
+    preview_mesh.size = Vector3(5.0, 2.8, 0.35)
+    var preview_material := StandardMaterial3D.new()
+    preview_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    preview_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    preview_material.albedo_color = Color(0.18, 1.0, 0.55, 0.28)
+    preview_material.emission_enabled = true
+    preview_material.emission = Color(0.12, 1.0, 0.42)
+    preview_material.emission_energy_multiplier = 0.9
+    preview_mesh.material = preview_material
+    energy_wall_preview.mesh = preview_mesh
+    energy_wall_preview.visible = false
+    add_child(energy_wall_preview)
+
+func _update_energy_wall_preview() -> void:
+    if not is_instance_valid(energy_wall_preview) or not is_instance_valid(player):
+        return
+    var items: Dictionary = server_inventory.get("items", {}) if server_inventory.get("items", {}) is Dictionary else {}
+    var equipped: Dictionary = server_inventory.get("equipped", {}) if server_inventory.get("equipped", {}) is Dictionary else {}
+    var should_show := player.network_mode_enabled and not player.vehicle_mode_enabled \
+        and str(equipped.get("gadget", "")) == "barrier_pod" \
+        and int(items.get("barrier_pod", 0)) > 0
+    energy_wall_preview.visible = should_show
+    if not should_show:
+        return
+    var facing := player.rotation.y
+    var distance := 2.2
+    energy_wall_preview.global_position = Vector3(
+        player.global_position.x - sin(facing) * distance,
+        1.4,
+        player.global_position.z - cos(facing) * distance
+    )
+    energy_wall_preview.rotation.y = facing
+
 func _deploy_energy_wall() -> void:
     if is_instance_valid(backend_client) and backend_client.deploy_online_energy_wall():
         pickup_notice.text = "DEPLOYING ENERGY WALL…"
@@ -1339,6 +1380,8 @@ func _build_hud() -> void:
     minimap.z_index = 8
     hud_layer.add_child(minimap)
     minimap.ping_requested.connect(_on_minimap_ping_requested)
+
+    _create_energy_wall_preview()
 
     deploy_energy_wall_button = Button.new()
     deploy_energy_wall_button.text = "ENERGY WALL"
