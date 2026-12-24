@@ -1,5 +1,6 @@
 import { Matchmaker } from "./matchmaker.js";
 import { MatchInstance } from "./match_instance.js";
+import { getPlayerCollection, purchaseCollectionAsset, equipCollectionAsset } from "./collection.js";
 export { Matchmaker, MatchInstance };
 
 const SESSION_ISSUER = "https://zero-survivors-api";
@@ -534,6 +535,26 @@ async function spendCurrencyItem(env, uid, body) {
         return jsonResponse(request, { ok: true, ...result }, result.replayed ? 200 : 201);
       }
 
+      if (url.pathname === "/v1/collection" && request.method === "GET") {
+        const session = await requireSession(request, env);
+        const collection = await getPlayerCollection(env, session.sub);
+        return jsonResponse(request, { ok: true, collection });
+      }
+
+      if (url.pathname === "/v1/collection/purchase" && request.method === "POST") {
+        const session = await requireSession(request, env);
+        const body = await readJson(request);
+        const result = await purchaseCollectionAsset(env, session.sub, body);
+        return jsonResponse(request, { ok: true, ...result }, result.replayed ? 200 : 201);
+      }
+
+      if (url.pathname === "/v1/collection/equip" && request.method === "POST") {
+        const session = await requireSession(request, env);
+        const body = await readJson(request);
+        const result = await equipCollectionAsset(env, session.sub, body);
+        return jsonResponse(request, { ok: true, ...result });
+      }
+
       if (url.pathname === "/v1/wallet" && request.method === "GET") {
         const session = await requireSession(request, env);
         const wallet = await getCurrencyWallet(env, session.sub);
@@ -740,7 +761,7 @@ async function spendCurrencyItem(env, uid, body) {
         health: "/health"
       });
     } catch (error) {
-      if (error instanceof ApiError) {
+      if (error instanceof ApiError || (error && typeof error.status === "number" && typeof error.code === "string")) {
         return jsonResponse(request, { ok: false, code: error.code, message: error.message }, error.status);
       }
       return jsonResponse(request, {
