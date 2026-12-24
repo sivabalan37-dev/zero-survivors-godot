@@ -582,13 +582,18 @@ export class MatchInstance {
             const amount = Number(grant.quantity);
             if (!GAME_ITEMS[itemId] || !Number.isSafeInteger(amount) || amount < 1) continue;
             const added = addInventoryItem(inventory, itemId, Math.min(amount, GAME_ITEMS[itemId].maxStack));
-            if (added.ok) inventory = added.inventory;
+            // Never mark provisioning complete if even one purchased item cannot fit.
+            // Throwing aborts the Durable Object transaction, so the player can retry
+            // after making room instead of silently losing a purchased consumable.
+            if (!added.ok) throw new Error("SHOP_INVENTORY_CAPACITY");
+            inventory = added.inventory;
           }
           const updated = { ...current, inventory, shopItemsProvisioned: true };
           await txn.put(key, updated);
           return updated;
         });
-        if (provisioned) reservation.player = provisioned;
+        if (!provisioned) throw new Error("SHOP_PLAYER_CHANGED");
+        reservation.player = provisioned;
       } catch {
         // Do not open a match with an uncertain shop grant. The grant ledger makes
         // retrying on a newly issued connection grant safe.
