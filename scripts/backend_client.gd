@@ -83,7 +83,7 @@ func spend_currency_item(item_id: String) -> void:
     if not has_valid_session():
         request_failed.emit("currency_spend", "Your game session expired. Sign in again.")
         return
-    if not item_id.matches("^[a-z0-9_]{2,48}$"):
+    if not _is_valid_currency_item_id(item_id):
         request_failed.emit("currency_spend", "That shop item is invalid.")
         return
     var crypto := Crypto.new()
@@ -92,6 +92,12 @@ func spend_currency_item(item_id: String) -> void:
         "itemId": item_id,
         "idempotencyKey": request_id
     }, session_token)
+
+func _is_valid_currency_item_id(value: String) -> bool:
+    var validator := RegEx.new()
+    if validator.compile("^[a-z0-9_]{2,48}$") != OK:
+        return false
+    return validator.search(value) != null
 
 func claim_username(username: String) -> void:
     if not has_valid_session():
