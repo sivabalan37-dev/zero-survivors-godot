@@ -124,3 +124,18 @@ CREATE TABLE IF NOT EXISTS player_item_inventory (
 
 CREATE INDEX IF NOT EXISTS idx_currency_spend_items_active
   ON currency_spend_items (active, item_id);
+
+
+-- One-time transfer of purchased soft-currency items into a specific match.
+-- The composite key prevents reconnects from consuming the same ownership twice.
+CREATE TABLE IF NOT EXISTS player_match_item_grants (
+  user_id TEXT NOT NULL,
+  match_id TEXT NOT NULL,
+  item_id TEXT NOT NULL,
+  quantity INTEGER NOT NULL CHECK (quantity > 0),
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, match_id, item_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_player_match_item_grants_match
+  ON player_match_item_grants (match_id, user_id);
