@@ -302,6 +302,9 @@ async function spendCurrencyItem(env, uid, body) {
   }
 
   const now = Math.floor(Date.now() / 1000);
+  await env.DB.prepare(
+    "INSERT OR IGNORE INTO player_wallets (user_id, diamonds, gold_coins, updated_at) VALUES (?, 0, 0, ?)"
+  ).bind(uid, now).run();
   const transactionId = crypto.randomUUID();
   const balanceColumn = item.currency === "diamonds" ? "diamonds" : "gold_coins";
   const delta = -Number(item.cost);
@@ -313,7 +316,7 @@ async function spendCurrencyItem(env, uid, body) {
       "INSERT INTO currency_transactions (transaction_id, user_id, currency, amount_delta, balance_after, reason, reference_id, idempotency_key, created_at) SELECT ?, ?, ?, ?, " + balanceColumn + ", 'spend', ?, ?, ? FROM player_wallets WHERE user_id = ? AND changes() = 1"
     ).bind(transactionId, uid, item.currency, delta, itemId, idempotencyKey, now, uid),
     env.DB.prepare(
-      "INSERT INTO player_item_inventory (user_id, item_id, quantity, updated_at) SELECT ?, ?, 1, ? WHERE EXISTS (SELECT 1 FROM currency_transactions WHERE transaction_id = ?)"
+      "INSERT INTO player_item_inventory (user_id, item_id, quantity, updated_at) SELECT ?, ?, 1, ? WHERE EXISTS (SELECT 1 FROM currency_transactions WHERE transaction_id = ?) ON CONFLICT(user_id, item_id) DO UPDATE SET quantity = player_item_inventory.quantity + 1, updated_at = excluded.updated_at"
     ).bind(uid, itemId, now, transactionId)
   ];
 
@@ -334,7 +337,7 @@ async function spendCurrencyItem(env, uid, body) {
     const wallet = await env.DB.prepare(
       "SELECT " + balanceColumn + " AS balance FROM player_wallets WHERE user_id = ? LIMIT 1"
     ).bind(uid).first();
-    if (!wallet || Number(wallet.balance) < 0) {
+    if (!wallet || Number(wallet.balance) < Number(item.cost)) {
       throw new ApiError("INSUFFICIENT_FUNDS", "You do not have enough currency for this item.", 409);
     }
     throw new ApiError("SPEND_FAILED", "The purchase could not be completed.", 503);
