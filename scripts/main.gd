@@ -581,7 +581,7 @@ func _create_remote_player(player_ref: String, team_index: int, at: Vector3) -> 
 
     var pet_visual: Node3D = PET_VISUAL_SCRIPT.new()
     pet_visual.name = "RemoteCosmeticPet"
-    visual.add_child(pet_visual)
+    remote.add_child(pet_visual)
     pet_visual.build("")
     remote.set_meta("pet_visual", pet_visual)
     remote.set_meta("pet_id", "")
