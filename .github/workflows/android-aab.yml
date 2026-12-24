@@ -58,15 +58,13 @@ jobs:
           test -s "$RUNNER_TEMP/signing/zero-survivors-upload.jks"
           echo "GODOT_ANDROID_KEYSTORE_RELEASE_PATH=$RUNNER_TEMP/signing/zero-survivors-upload.jks" >> "$GITHUB_ENV"
 
-      - name: Import project and install Android build template
-        run: |
-          godot --headless --editor --path . --quit
-          godot --headless --editor --path . --install-android-build-template --quit
+      - name: Import project
+        run: godot --headless --editor --path . --quit
 
-      - name: Export signed AAB
+      - name: Install Android build template and export signed AAB
         run: |
           mkdir -p build/android
-          godot --headless --path . --verbose --export-release "Android" build/android/zero-survivors.aab
+          godot --headless --path . --verbose --install-android-build-template --export-release "Android" build/android/zero-survivors.aab
           test -s build/android/zero-survivors.aab
 
       - name: Upload AAB artifact
