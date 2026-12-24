@@ -21,6 +21,7 @@ const SETTINGS_MENU_SCRIPT := preload("res://scripts/settings_menu.gd")
 const HUD_EDITOR_SCRIPT := preload("res://scripts/hud_layout_editor.gd")
 const WEAPON_CATALOG_PANEL_SCRIPT := preload("res://scripts/weapon_catalog_panel.gd")
 const CURRENCY_SHOP_PANEL_SCRIPT := preload("res://scripts/currency_shop_panel.gd")
+const COLLECTION_PANEL_SCRIPT := preload("res://scripts/collection_panel.gd")
 
 var player: CharacterBody3D
 var status_label: Label
@@ -112,6 +113,7 @@ var virtual_joystick: Control
 var hud_layout_editor: Node
 var weapon_catalog_panel: Control
 var currency_shop_panel: Control
+var collection_panel: Control
 
 func _ready() -> void:
     _build_world()
@@ -134,6 +136,7 @@ func _ready() -> void:
     _build_account_panel()
     _build_matchmaking_panel()
     _build_currency_shop_panel()
+    _build_collection_panel()
     player.inventory.inventory_changed.connect(_refresh_inventory)
     player.inventory.item_collected.connect(_show_pickup_notice)
     _refresh_inventory(player.inventory.get_snapshot())
@@ -636,6 +639,32 @@ func _build_currency_shop_panel() -> void:
             currency_shop_panel.call("refresh_wallet")
     )
     hud_layer.add_child(shop_toggle)
+
+func _build_collection_panel() -> void:
+    collection_panel = COLLECTION_PANEL_SCRIPT.new()
+    collection_panel.name = "CharacterPetCollectionPanel"
+    collection_panel.backend = backend_client
+    collection_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+    collection_panel.visible = false
+    hud_layer.add_child(collection_panel)
+
+    var collection_toggle := Button.new()
+    collection_toggle.text = "COLLECTION"
+    collection_toggle.anchor_left = 0.02
+    collection_toggle.anchor_right = 0.02
+    collection_toggle.anchor_top = 0.02
+    collection_toggle.anchor_bottom = 0.02
+    collection_toggle.offset_left = 520
+    collection_toggle.offset_right = 650
+    collection_toggle.offset_top = 12
+    collection_toggle.offset_bottom = 52
+    collection_toggle.z_index = 20
+    collection_toggle.pressed.connect(func():
+        collection_panel.visible = not collection_panel.visible
+        if collection_panel.visible:
+            collection_panel.call("refresh_collection")
+    )
+    hud_layer.add_child(collection_toggle)
 
 func _build_weapon_catalog_panel() -> void:
     weapon_catalog_panel = WEAPON_CATALOG_PANEL_SCRIPT.new()
