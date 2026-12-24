@@ -278,6 +278,14 @@ async function giftCurrency(env, adminUid, body) {
   if (!await verifyTotpCode(secrets[adminUid], code)) {
     throw new ApiError("ADMIN_STEP_UP_REQUIRED", "The second-factor code is invalid or expired.", 401);
   }
+  // Consume each 30-second TOTP step once, including concurrent requests.
+  const totpStep = Math.floor(Date.now() / 30000);
+  const stepResult = await env.DB.prepare(
+    "INSERT OR IGNORE INTO currency_admin_totp_steps (admin_id, time_step, created_at) VALUES (?, ?, ?)"
+  ).bind(adminUid, totpStep, Math.floor(Date.now() / 1000)).run();
+  if (Number(stepResult?.meta?.changes || 0) !== 1) {
+    throw new ApiError("ADMIN_TOTP_REPLAY", "This second-factor code has already been used. Wait for a new code.", 409);
+  }
 
   const idempotencyKey = "admin_gift_" + adminUid.slice(0, 32) + "_" + requestKey;
   const prior = await env.DB.prepare(
