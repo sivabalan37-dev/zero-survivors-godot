@@ -89,3 +89,15 @@ The endpoint is intentionally not exposed in the player UI. It does not implemen
 ## Admin dashboard
 
 A mobile-friendly static dashboard is available at `admin/index.html`. It accepts a short-lived game session token in memory only, checks access by requesting `GET /v1/admin/currency/audit`, and can submit TOTP-protected currency gifts. It never stores the token in localStorage or cookies. The dashboard is source-only until the static page is deliberately published; the API Worker has not been deployed. The API CORS allowlist includes the Pages project origin `https://zero-survivors-game.pages.dev` and the earlier `https://zero-survivors.pages.dev` origin. If the Pages project uses a different custom domain, that exact origin must be added to the Worker allowlist before browser requests will work.
+
+
+## Character and pet collection (Gold Coin purchases)
+
+The Worker now exposes authenticated collection routes:
+- `GET /v1/collection`: returns the server-owned character/pet catalogue, the signed-in player's owned asset IDs, and current equipped character/pet. The default character `kael_vanguard` is granted automatically.
+- `POST /v1/collection/purchase`: accepts only `assetId` and `idempotencyKey`. The Worker resolves the item type and Gold Coin price from `src/collection.js`; the client cannot submit a price, currency, quantity, or player ID. Wallet debit, ownership insert, and currency ledger insert are issued in one D1 batch.
+- `POST /v1/collection/equip`: accepts only an asset ID and checks that the authenticated player owns it before saving the loadout. Changing the character preserves the equipped pet, and changing the pet preserves the character.
+
+The initial catalogue uses original ZERO SURVIVORS characters (Kael Vanguard, Nyra Flux, Orion Spark) and cosmetic-only pets (Emberling, Holo Fox, Skyfinch). Pets provide no combat advantage. Prices are development defaults held in trusted Worker source, not production balancing. No Dragon Ball, Naruto, or One Piece franchise characters or assets are included; use of those protected characters requires the appropriate licences.
+
+The additive D1 schema adds `player_collection_ownership` and `player_collection_loadouts`. Apply the full schema migration before using these endpoints. The collection service and catalogue validation tests are committed, but no D1 migration, deployment, Godot lobby integration, or database-backed concurrency test has been performed. Treat this as source foundation only until those checks are complete.
