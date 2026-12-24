@@ -19,6 +19,7 @@ const AIRDROP_VISUAL_SCRIPT := preload("res://scripts/airdrop_flyover.gd")
 const VEHICLE_VISUAL_SCRIPT := preload("res://scripts/vehicle_visual.gd")
 const SETTINGS_MENU_SCRIPT := preload("res://scripts/settings_menu.gd")
 const HUD_EDITOR_SCRIPT := preload("res://scripts/hud_layout_editor.gd")
+const WEAPON_CATALOG_PANEL_SCRIPT := preload("res://scripts/weapon_catalog_panel.gd")
 
 var player: CharacterBody3D
 var status_label: Label
@@ -108,6 +109,7 @@ var settings_menu: Control
 var settings_button: Button
 var virtual_joystick: Control
 var hud_layout_editor: Node
+var weapon_catalog_panel: Control
 
 func _ready() -> void:
     _build_world()
@@ -118,6 +120,7 @@ func _ready() -> void:
     combat_feedback.name = "CombatFeedback"
     add_child(combat_feedback)
     _build_hud()
+    _build_weapon_catalog_panel()
     _build_settings_ui()
     _build_character_ui()
     _build_touch_controls()
@@ -604,6 +607,11 @@ func _build_matchmaking_panel() -> void:
     match_toggle.offset_bottom = 68
     match_toggle.pressed.connect(func(): matchmaking_panel.visible = not matchmaking_panel.visible)
     hud_layer.add_child(match_toggle)
+
+func _build_weapon_catalog_panel() -> void:
+    weapon_catalog_panel = WEAPON_CATALOG_PANEL_SCRIPT.new()
+    weapon_catalog_panel.name = "WeaponCatalogPanel"
+    hud_layer.add_child(weapon_catalog_panel)
 
 func _build_inventory_ui() -> void:
     inventory_panel = PanelContainer.new()
