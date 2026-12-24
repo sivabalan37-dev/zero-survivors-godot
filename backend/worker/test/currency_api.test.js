@@ -20,7 +20,13 @@ function fakeDb() {
               if (sql.includes("FROM currency_shop_packs")) return null;
               return null;
             },
-            async all() { calls.push({ sql, values, kind: "all" }); return { results: [] }; }
+            async all() {
+              calls.push({ sql, values, kind: "all" });
+              if (sql.includes("FROM currency_spend_items")) {
+                return { results: [{ itemId: "field_kit", currency: "gold_coins", cost: 75 }] };
+              }
+              return { results: [] };
+            }
           };
         }
       };
@@ -49,8 +55,10 @@ test("wallet returns only the UID from the verified session, not a supplied UID"
     diamonds: 120,
     goldCoins: 900,
     updatedAt: 123,
-    shopPacks: []
+    shopPacks: [],
+    shopItems: [{ itemId: "field_kit", currency: "gold_coins", cost: 75 }]
   });
+  assert.equal(response.headers.get("cache-control"), "no-store");
   assert.ok(db.calls.some(call => call.values.includes(uid)));
   assert.ok(!db.calls.some(call => call.values.includes("somebody-else")));
 });
