@@ -605,6 +605,7 @@ func _build_account_panel() -> void:
     account_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
     account_panel.name = "AccountPanel"
     account_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+    account_panel.visible = false
     hud_layer.add_child(account_panel)
     var account_toggle := Button.new()
     account_toggle.text = "ACCOUNT"
