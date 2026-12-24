@@ -101,3 +101,10 @@ The Worker now exposes authenticated collection routes:
 The initial catalogue uses original ZERO SURVIVORS characters (Kael Vanguard, Nyra Flux, Orion Spark) and cosmetic-only pets (Emberling, Holo Fox, Skyfinch). Pets provide no combat advantage. Prices are development defaults held in trusted Worker source, not production balancing. No Dragon Ball, Naruto, or One Piece franchise characters or assets are included; use of those protected characters requires the appropriate licences.
 
 The additive D1 schema adds `player_collection_ownership` and `player_collection_loadouts`. Apply the full schema migration before using these endpoints. The collection service and catalogue validation tests are committed, but no D1 migration, deployment, Godot lobby integration, or database-backed concurrency test has been performed. Treat this as source foundation only until those checks are complete.
+
+
+## Godot character and pet collection UI
+
+The landscape Godot lobby now has a separate `COLLECTION` entry beside `SHOP`. The panel has Characters and Pets tabs, shows the equipped loadout and Gold Coin balance, and displays server-returned ownership and prices. Unlock and Equip buttons call the authenticated collection API; the UI does not calculate or submit prices. The collection and wallet requests are sequenced because the current HTTP client permits one request at a time.
+
+The UI is source-integrated through `scripts/collection_panel.gd`, `scripts/backend_client.gd`, and `scripts/main.gd`. It has not yet been opened in the Godot editor or tested on Android. It requires a valid game session and the additive D1 schema to be applied. Character model rendering, pet 3D companions, and applying the saved character selection to the actual match spawn remain separate tasks.
