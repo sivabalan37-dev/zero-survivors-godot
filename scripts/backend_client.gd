@@ -30,6 +30,7 @@ signal currency_spend_completed(result: Dictionary)
 signal collection_received(collection: Dictionary)
 signal collection_purchase_completed(result: Dictionary)
 signal collection_equip_completed(result: Dictionary)
+signal missions_received(result: Dictionary)
 
 var base_url := ""
 var session_token := ""
@@ -95,6 +96,12 @@ func spend_currency_item(item_id: String) -> void:
         "itemId": item_id,
         "idempotencyKey": request_id
     }, session_token)
+
+func get_missions() -> void:
+    if not has_valid_session():
+        request_failed.emit("missions", "Sign in to your game account to view missions.")
+        return
+    _send_request("missions", "/v1/missions", {}, session_token, HTTPClient.METHOD_GET)
 
 func get_collection() -> void:
     if not has_valid_session():
@@ -521,6 +528,8 @@ func _on_request_completed(_result: int, response_code: int, _headers: PackedStr
             currency_wallet_received.emit(wallet)
         "currency_spend":
             currency_spend_completed.emit(parsed)
+        "missions":
+            missions_received.emit(parsed)
         "collection":
             var collection: Dictionary = parsed.get("collection", {}) if parsed.get("collection", {}) is Dictionary else {}
             collection_received.emit(collection)
