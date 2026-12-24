@@ -115,6 +115,9 @@ var hud_layout_editor: Node
 var weapon_catalog_panel: Control
 var currency_shop_panel: Control
 var collection_panel: Control
+var lobby_hub: Control
+var lobby_wallet_label: Label
+var lobby_status_label: Label
 
 func _ready() -> void:
     _build_world()
@@ -138,6 +141,9 @@ func _ready() -> void:
     _build_matchmaking_panel()
     _build_currency_shop_panel()
     _build_collection_panel()
+    _build_lobby_hub()
+    if backend_client.has_signal("currency_wallet_received"):
+        backend_client.currency_wallet_received.connect(_on_lobby_wallet_received)
     player.inventory.inventory_changed.connect(_refresh_inventory)
     player.inventory.item_collected.connect(_show_pickup_notice)
     _refresh_inventory(player.inventory.get_snapshot())
@@ -145,6 +151,8 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
     var online_match := is_instance_valid(player) and player.network_mode_enabled
+    if is_instance_valid(lobby_hub):
+        lobby_hub.visible = not online_match
     if is_instance_valid(match_rules) and not online_match:
         match_rules.advance(delta)
     if is_instance_valid(ping_compass) and not active_squad_ping.is_empty() and is_instance_valid(player):
@@ -657,6 +665,135 @@ func _build_currency_shop_panel() -> void:
             currency_shop_panel.call("refresh_wallet")
     )
     hud_layer.add_child(shop_toggle)
+
+func _on_lobby_wallet_received(wallet: Dictionary) -> void:
+    if not is_instance_valid(lobby_wallet_label):
+        return
+    lobby_wallet_label.text = "DIAMONDS  %s     GOLD  %s" % [
+        _format_lobby_amount(int(wallet.get("diamonds", 0))),
+        _format_lobby_amount(int(wallet.get("goldCoins", 0)))
+    ]
+
+func _format_lobby_amount(value: int) -> String:
+    if value >= 1000000:
+        return "%.1fM" % (float(value) / 1000000.0)
+    if value >= 1000:
+        return "%.1fK" % (float(value) / 1000.0)
+    return str(maxi(0, value))
+
+func _open_lobby_section(section: String) -> void:
+    match section:
+        "shop":
+            currency_shop_panel.visible = true
+            currency_shop_panel.call("refresh_wallet")
+        "collection":
+            collection_panel.visible = true
+            collection_panel.call("refresh_collection")
+        "arsenal":
+            weapon_catalog_panel.visible = true
+        "account":
+            account_panel.visible = true
+        "settings":
+            settings_menu.visible = true
+        "play":
+            matchmaking_panel.visible = true
+        "missions", "events", "friends":
+            lobby_status_label.text = "%s • NOT AVAILABLE YET" % section.to_upper()
+
+func _build_lobby_hub() -> void:
+    lobby_hub = Control.new()
+    lobby_hub.name = "LandscapeLobbyHub"
+    lobby_hub.set_anchors_preset(Control.PRESET_FULL_RECT)
+    lobby_hub.mouse_filter = Control.MOUSE_FILTER_PASS
+    lobby_hub.z_index = 15
+    hud_layer.add_child(lobby_hub)
+
+    var top := PanelContainer.new()
+    top.anchor_left = 0.015
+    top.anchor_right = 0.985
+    top.anchor_top = 0.015
+    top.anchor_bottom = 0.015
+    top.offset_bottom = 72
+    lobby_hub.add_child(top)
+    var top_row := HBoxContainer.new()
+    top_row.add_theme_constant_override("separation", 18)
+    top.add_child(top_row)
+
+    var brand := Label.new()
+    brand.text = "ZERO SURVIVORS"
+    brand.add_theme_font_size_override("font_size", 24)
+    brand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    top_row.add_child(brand)
+
+    lobby_wallet_label = Label.new()
+    lobby_wallet_label.text = "DIAMONDS  —     GOLD  —"
+    lobby_wallet_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    lobby_wallet_label.add_theme_font_size_override("font_size", 17)
+    top_row.add_child(lobby_wallet_label)
+
+    var profile := Button.new()
+    profile.text = "PROFILE"
+    profile.custom_minimum_size = Vector2(112, 42)
+    profile.pressed.connect(_open_lobby_section.bind("account"))
+    top_row.add_child(profile)
+
+    var nav := PanelContainer.new()
+    nav.anchor_left = 0.02
+    nav.anchor_top = 0.5
+    nav.anchor_bottom = 0.5
+    nav.offset_top = -132
+    nav.offset_bottom = 132
+    nav.offset_right = 176
+    lobby_hub.add_child(nav)
+    var nav_col := VBoxContainer.new()
+    nav_col.add_theme_constant_override("separation", 8)
+    nav.add_child(nav_col)
+
+    for item in [
+        {"label":"SHOP", "id":"shop"},
+        {"label":"COLLECTION", "id":"collection"},
+        {"label":"ARSENAL", "id":"arsenal"},
+        {"label":"MISSIONS", "id":"missions"},
+        {"label":"EVENTS", "id":"events"},
+        {"label":"FRIENDS", "id":"friends"},
+        {"label":"SETTINGS", "id":"settings"}
+    ]:
+        var button := Button.new()
+        button.text = str(item.label)
+        button.custom_minimum_size = Vector2(154, 38)
+        button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        button.pressed.connect(_open_lobby_section.bind(str(item.id)))
+        nav_col.add_child(button)
+
+    var play := Button.new()
+    play.text = "PLAY  •  SOLO / DUO / SQUAD"
+    play.anchor_left = 0.5
+    play.anchor_right = 0.5
+    play.anchor_top = 1.0
+    play.anchor_bottom = 1.0
+    play.offset_left = -175
+    play.offset_right = 175
+    play.offset_top = -82
+    play.offset_bottom = -20
+    play.custom_minimum_size = Vector2(350, 58)
+    play.add_theme_font_size_override("font_size", 21)
+    play.pressed.connect(_open_lobby_section.bind("play"))
+    lobby_hub.add_child(play)
+
+    lobby_status_label = Label.new()
+    lobby_status_label.anchor_left = 0.5
+    lobby_status_label.anchor_right = 0.5
+    lobby_status_label.anchor_top = 1.0
+    lobby_status_label.anchor_bottom = 1.0
+    lobby_status_label.offset_left = -180
+    lobby_status_label.offset_right = 180
+    lobby_status_label.offset_top = -116
+    lobby_status_label.offset_bottom = -88
+    lobby_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    lobby_hub.add_child(lobby_status_label)
+
+    if is_instance_valid(backend_client) and backend_client.has_valid_session():
+        backend_client.get_currency_wallet()
 
 func _on_lobby_loadout_visual_updated(character_id: String, pet_id: String) -> void:
     if is_instance_valid(player) and not player.network_mode_enabled:
