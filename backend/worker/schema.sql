@@ -151,3 +151,22 @@ CREATE TABLE IF NOT EXISTS currency_admin_totp_steps (
 
 CREATE INDEX IF NOT EXISTS idx_currency_admin_totp_steps_created
   ON currency_admin_totp_steps (created_at);
+
+
+-- Original character and cosmetic pet collection. Prices are server-owned catalogue data.
+CREATE TABLE IF NOT EXISTS player_collection_ownership (
+  user_id TEXT NOT NULL,
+  asset_id TEXT NOT NULL,
+  asset_type TEXT NOT NULL CHECK (asset_type IN ('character', 'pet')),
+  acquired_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, asset_id)
+);
+CREATE INDEX IF NOT EXISTS idx_player_collection_user_type
+  ON player_collection_ownership (user_id, asset_type);
+
+CREATE TABLE IF NOT EXISTS player_collection_loadouts (
+  user_id TEXT PRIMARY KEY,
+  character_id TEXT NOT NULL DEFAULT 'kael_vanguard',
+  pet_id TEXT,
+  updated_at INTEGER NOT NULL
+);
