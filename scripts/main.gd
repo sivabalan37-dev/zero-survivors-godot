@@ -20,6 +20,7 @@ const VEHICLE_VISUAL_SCRIPT := preload("res://scripts/vehicle_visual.gd")
 const SETTINGS_MENU_SCRIPT := preload("res://scripts/settings_menu.gd")
 const HUD_EDITOR_SCRIPT := preload("res://scripts/hud_layout_editor.gd")
 const WEAPON_CATALOG_PANEL_SCRIPT := preload("res://scripts/weapon_catalog_panel.gd")
+const CURRENCY_SHOP_PANEL_SCRIPT := preload("res://scripts/currency_shop_panel.gd")
 
 var player: CharacterBody3D
 var status_label: Label
@@ -110,6 +111,7 @@ var settings_button: Button
 var virtual_joystick: Control
 var hud_layout_editor: Node
 var weapon_catalog_panel: Control
+var currency_shop_panel: Control
 
 func _ready() -> void:
     _build_world()
@@ -131,6 +133,7 @@ func _ready() -> void:
     _build_backend_client()
     _build_account_panel()
     _build_matchmaking_panel()
+    _build_currency_shop_panel()
     player.inventory.inventory_changed.connect(_refresh_inventory)
     player.inventory.item_collected.connect(_show_pickup_notice)
     _refresh_inventory(player.inventory.get_snapshot())
@@ -607,6 +610,32 @@ func _build_matchmaking_panel() -> void:
     match_toggle.offset_bottom = 68
     match_toggle.pressed.connect(func(): matchmaking_panel.visible = not matchmaking_panel.visible)
     hud_layer.add_child(match_toggle)
+
+func _build_currency_shop_panel() -> void:
+    currency_shop_panel = CURRENCY_SHOP_PANEL_SCRIPT.new()
+    currency_shop_panel.name = "CurrencyShopPanel"
+    currency_shop_panel.backend = backend_client
+    currency_shop_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+    currency_shop_panel.visible = false
+    hud_layer.add_child(currency_shop_panel)
+
+    var shop_toggle := Button.new()
+    shop_toggle.text = "SHOP"
+    shop_toggle.anchor_left = 1.0
+    shop_toggle.anchor_right = 1.0
+    shop_toggle.anchor_top = 0.0
+    shop_toggle.anchor_bottom = 0.0
+    shop_toggle.offset_left = -190
+    shop_toggle.offset_right = -105
+    shop_toggle.offset_top = 74
+    shop_toggle.offset_bottom = 116
+    shop_toggle.z_index = 20
+    shop_toggle.pressed.connect(func():
+        currency_shop_panel.visible = not currency_shop_panel.visible
+        if currency_shop_panel.visible:
+            currency_shop_panel.call("refresh_wallet")
+    )
+    hud_layer.add_child(shop_toggle)
 
 func _build_weapon_catalog_panel() -> void:
     weapon_catalog_panel = WEAPON_CATALOG_PANEL_SCRIPT.new()
