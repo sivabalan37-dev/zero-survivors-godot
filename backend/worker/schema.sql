@@ -103,3 +103,24 @@ CREATE TABLE IF NOT EXISTS currency_admin_audit (
 
 CREATE INDEX IF NOT EXISTS idx_currency_admin_audit_created
   ON currency_admin_audit (created_at DESC);
+
+-- Server-defined non-IAP items that players can buy with soft currency.
+-- Rows are provisioned by trusted operators; client requests contain item_id only.
+CREATE TABLE IF NOT EXISTS currency_spend_items (
+  item_id TEXT PRIMARY KEY,
+  currency TEXT NOT NULL CHECK (currency IN ('diamonds', 'gold_coins')),
+  cost INTEGER NOT NULL CHECK (cost > 0),
+  active INTEGER NOT NULL DEFAULT 0 CHECK (active IN (0, 1)),
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS player_item_inventory (
+  user_id TEXT NOT NULL,
+  item_id TEXT NOT NULL,
+  quantity INTEGER NOT NULL DEFAULT 0 CHECK (quantity >= 0),
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, item_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_currency_spend_items_active
+  ON currency_spend_items (active, item_id);
