@@ -217,6 +217,107 @@ async function requireSession(request, env) {
   return payload;
 }
 
+function decodeBase32(value) {
+  if (typeof value !== "string" || !/^[A-Z2-7]+=*$/i.test(value)) return null;
+  const clean = value.toUpperCase().replace(/=+$/g, "");
+  let bits = "";
+  for (const char of clean) {
+    const index = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(char);
+    if (index < 0) return null;
+    bits += index.toString(2).padStart(5, "0");
+  }
+  const bytes = [];
+  for (let offset = 0; offset + 8 <= bits.length; offset += 8) {
+    bytes.push(parseInt(bits.slice(offset, offset + 8), 2));
+  }
+  return new Uint8Array(bytes);
+}
+
+export async function verifyTotpCode(secretBase32, code, nowMs = Date.now()) {
+  if (typeof code !== "string" || !/^\\d{6}$/.test(code)) return false;
+  const secret = decodeBase32(secretBase32);
+  if (!secret || secret.length < 16) return false;
+  const counter = Math.floor(nowMs / 30000);
+  const key = await crypto.subtle.importKey("raw", secret, { name: "HMAC", hash: "SHA-1" }, false, ["sign"]);
+  // Accept only the current 30-second step to reduce replay window.
+  const message = new Uint8Array(8);
+  let value = BigInt(counter);
+  for (let i = 7; i >= 0; i--) { message[i] = Number(value & 255n); value >>= 8n; }
+  const digest = new Uint8Array(await crypto.subtle.sign("HMAC", key, message));
+  const offset = digest[digest.length - 1] & 15;
+  const binary = ((digest[offset] & 127) << 24) | ((digest[offset + 1] & 255) << 16)
+    | ((digest[offset + 2] & 255) << 8) | (digest[offset + 3] & 255);
+  return String(binary % 1000000).padStart(6, "0") === code;
+}
+
+async function giftCurrency(env, adminUid, body) {
+  if (!env.DB) throw new ApiError("DATABASE_UNAVAILABLE", "Currency service is not configured.", 503);
+  const targetUserId = body?.targetUserId;
+  const currency = body?.currency;
+  const amount = body?.amount;
+  const code = body?.totpCode;
+  const requestKey = body?.idempotencyKey;
+  if (typeof targetUserId !== "string" || targetUserId.length < 1 || targetUserId.length > 128
+      || targetUserId === adminUid) throw new ApiError("INVALID_TARGET", "Choose a valid player account.", 400);
+  if (!["diamonds", "gold_coins"].includes(currency)) throw new ApiError("INVALID_CURRENCY", "Choose Diamonds or Gold Coins.", 400);
+  if (!Number.isSafeInteger(amount) || amount < 1 || amount > 100000) throw new ApiError("INVALID_AMOUNT", "Gift amount must be between 1 and 100,000.", 400);
+  if (typeof requestKey !== "string" || !/^[A-Za-z0-9_-]{16,80}$/.test(requestKey)) {
+    throw new ApiError("INVALID_IDEMPOTENCY_KEY", "A unique gift request ID is required.", 400);
+  }
+  let adminIds = [];
+  let secrets = {};
+  try {
+    adminIds = String(env.ADMIN_UIDS || "").split(",").map((v) => v.trim()).filter(Boolean);
+    secrets = JSON.parse(env.ADMIN_TOTP_SECRETS_JSON || "{}");
+  } catch {
+    throw new ApiError("ADMIN_NOT_CONFIGURED", "Admin security is not configured.", 503);
+  }
+  if (!adminIds.includes(adminUid) || typeof secrets[adminUid] !== "string") {
+    throw new ApiError("ADMIN_FORBIDDEN", "This account is not authorized for admin actions.", 403);
+  }
+  if (!await verifyTotpCode(secrets[adminUid], code)) {
+    throw new ApiError("ADMIN_STEP_UP_REQUIRED", "The second-factor code is invalid or expired.", 401);
+  }
+
+  const idempotencyKey = "admin_gift_" + adminUid.slice(0, 32) + "_" + requestKey;
+  const prior = await env.DB.prepare(
+    "SELECT transaction_id AS transactionId, currency, amount_delta AS amountDelta, balance_after AS balanceAfter FROM currency_transactions WHERE user_id = ? AND idempotency_key = ? LIMIT 1"
+  ).bind(targetUserId, idempotencyKey).first();
+  if (prior) return { replayed: true, transaction: prior };
+
+  const now = Math.floor(Date.now() / 1000);
+  await env.DB.prepare(
+    "INSERT OR IGNORE INTO player_wallets (user_id, diamonds, gold_coins, updated_at) VALUES (?, 0, 0, ?)"
+  ).bind(targetUserId, now).run();
+  const transactionId = crypto.randomUUID();
+  const column = currency === "diamonds" ? "diamonds" : "gold_coins";
+  const statements = [
+    env.DB.prepare(
+      `UPDATE player_wallets SET ${column} = ${column} + ?, updated_at = ? WHERE user_id = ? AND ${column} <= 9000000000000000 - ?`
+    ).bind(amount, now, targetUserId, amount),
+    env.DB.prepare(
+      "INSERT INTO currency_transactions (transaction_id, user_id, currency, amount_delta, balance_after, reason, reference_id, idempotency_key, created_at) SELECT ?, ?, ?, ?, " + column + ", 'admin_gift', ?, ?, ? FROM player_wallets WHERE user_id = ? AND changes() = 1"
+    ).bind(transactionId, targetUserId, currency, amount, "admin:" + adminUid, idempotencyKey, now, targetUserId),
+    env.DB.prepare(
+      "INSERT INTO currency_admin_audit (audit_id, admin_id, action, target_user_id, details_json, created_at) SELECT ?, ?, 'currency_gift', ?, ?, ? WHERE EXISTS (SELECT 1 FROM currency_transactions WHERE transaction_id = ?)"
+    ).bind(crypto.randomUUID(), adminUid, targetUserId, JSON.stringify({ currency, amount, transactionId }), now, transactionId)
+  ];
+  try {
+    await env.DB.batch(statements);
+  } catch {
+    const replay = await env.DB.prepare(
+      "SELECT transaction_id AS transactionId, currency, amount_delta AS amountDelta, balance_after AS balanceAfter FROM currency_transactions WHERE user_id = ? AND idempotency_key = ? LIMIT 1"
+    ).bind(targetUserId, idempotencyKey).first();
+    if (replay) return { replayed: true, transaction: replay };
+    throw new ApiError("ADMIN_GIFT_CONFLICT", "The gift could not be recorded. No success was reported.", 409);
+  }
+  const transaction = await env.DB.prepare(
+    "SELECT transaction_id AS transactionId, currency, amount_delta AS amountDelta, balance_after AS balanceAfter FROM currency_transactions WHERE transaction_id = ? LIMIT 1"
+  ).bind(transactionId).first();
+  if (!transaction) throw new ApiError("ADMIN_GIFT_CONFLICT", "The gift could not be confirmed.", 409);
+  return { replayed: false, transaction };
+}
+
 async function claimUsername(env, uid, value) {
   if (!env.DB) throw new ApiError("DATABASE_UNAVAILABLE", "Username service is not configured.", 503);
   let usernameData;
