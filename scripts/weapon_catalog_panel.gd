@@ -9,6 +9,7 @@ var weapon_list: ItemList
 var detail_label: Label
 var catalog: Dictionary = {}
 var categories: Array = []
+var shade: ColorRect
 
 func _ready() -> void:
     name = "WeaponCatalogPanel"
@@ -16,7 +17,6 @@ func _ready() -> void:
     mouse_filter = Control.MOUSE_FILTER_IGNORE
     _load_catalog()
     _build_ui()
-    visible = false
 
 func _load_catalog() -> void:
     if not FileAccess.file_exists(CATALOG_PATH):
@@ -30,11 +30,25 @@ func _load_catalog() -> void:
         push_warning("Weapon catalogue JSON is invalid.")
 
 func _build_ui() -> void:
-    var shade := ColorRect.new()
+    shade = ColorRect.new()
     shade.set_anchors_preset(Control.PRESET_FULL_RECT)
     shade.color = Color(0.015, 0.025, 0.045, 0.88)
     shade.mouse_filter = Control.MOUSE_FILTER_STOP
+    shade.visible = false
     add_child(shade)
+
+    var open_button := Button.new()
+    open_button.text = "ARSENAL"
+    open_button.anchor_left = 0.02
+    open_button.anchor_top = 1.0
+    open_button.anchor_right = 0.02
+    open_button.anchor_bottom = 1.0
+    open_button.offset_left = 16
+    open_button.offset_top = -62
+    open_button.offset_right = 112
+    open_button.offset_bottom = -16
+    open_button.pressed.connect(toggle_panel)
+    add_child(open_button)
 
     var panel := PanelContainer.new()
     panel.anchor_left = 0.12
@@ -57,7 +71,7 @@ func _build_ui() -> void:
 
     var close_button := Button.new()
     close_button.text = "CLOSE"
-    close_button.pressed.connect(func(): visible = false)
+    close_button.pressed.connect(func(): shade.visible = false)
     header.add_child(close_button)
 
     var note := Label.new()
@@ -112,4 +126,4 @@ func _on_weapon_selected(index: int) -> void:
         detail_label.text = "SELECTED: %s\nGameplay stats and match equipment are configured separately." % str(names[index])
 
 func toggle_panel() -> void:
-    visible = not visible
+    shade.visible = not shade.visible
