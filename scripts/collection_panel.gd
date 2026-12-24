@@ -98,7 +98,6 @@ func refresh_collection() -> void:
         return
     status_label.text = "Loading your collection securely…"
     backend.get_collection()
-    backend.get_currency_wallet()
 
 func _on_collection_received(collection: Dictionary) -> void:
     var equipped: Dictionary = collection.get("equipped", {}) if collection.get("equipped", {}) is Dictionary else {}
@@ -109,6 +108,8 @@ func _on_collection_received(collection: Dictionary) -> void:
     catalog_assets = collection.get("assets", []) if collection.get("assets", []) is Array else []
     _render_assets(catalog_assets)
     status_label.text = "Collection synced with your game account."
+    if is_instance_valid(backend):
+        backend.get_currency_wallet()
 
 func _render_assets(assets: Array) -> void:
     for child in assets_list.get_children():
