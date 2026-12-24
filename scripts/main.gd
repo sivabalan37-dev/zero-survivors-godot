@@ -611,6 +611,7 @@ func _build_matchmaking_panel() -> void:
 func _build_weapon_catalog_panel() -> void:
     weapon_catalog_panel = WEAPON_CATALOG_PANEL_SCRIPT.new()
     weapon_catalog_panel.name = "WeaponCatalogPanel"
+    weapon_catalog_panel.equip_requested.connect(_on_arsenal_equip_requested)
     hud_layer.add_child(weapon_catalog_panel)
 
 func _build_inventory_ui() -> void:
@@ -705,6 +706,8 @@ func _refresh_inventory(_snapshot: Dictionary) -> void:
 
 func _on_server_inventory_updated(inventory: Dictionary) -> void:
     server_inventory = inventory.duplicate(true)
+    if is_instance_valid(weapon_catalog_panel):
+        weapon_catalog_panel.call("set_server_inventory", server_inventory, is_instance_valid(player) and player.network_mode_enabled)
     var equipped: Dictionary = server_inventory.get("equipped", {}) if server_inventory.get("equipped", {}) is Dictionary else {}
     if is_instance_valid(player):
         player.set_authoritative_equipment({
@@ -790,10 +793,22 @@ func _on_backend_request_failed(_action: String, message: String) -> void:
         pickup_notice.text = message
         notice_time = 4.0
 
+func _on_arsenal_equip_requested(weapon_id: String) -> void:
+    if weapon_id not in ["arc_tool", "pulse_carbine", "nova_repeater"]:
+        return
+    if not is_instance_valid(player) or not player.network_mode_enabled:
+        weapon_catalog_panel.call("show_equip_result", "Join an online match before equipping.")
+        return
+    if weapon_id == "arc_tool":
+        weapon_catalog_panel.call("show_equip_result", "ARC TOOL is your default weapon.")
+        return
+    _equip_server_weapon(weapon_id)
+
 func _equip_server_weapon(weapon_id: String) -> void:
     if is_instance_valid(backend_client) and backend_client.equip_online_item(weapon_id):
         pickup_notice.text = "SWITCHING TO %s…" % _server_item_name(weapon_id).to_upper()
         notice_time = 2.5
+        weapon_catalog_panel.call("show_equip_result", "Request sent • waiting for server confirmation.")
 
 func _equip_server_gadget() -> void:
     if is_instance_valid(backend_client) and backend_client.equip_online_item("barrier_pod"):
