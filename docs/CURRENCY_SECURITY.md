@@ -1,0 +1,63 @@
+# ZERO SURVIVORS — Currency security foundation
+
+## Current project target
+- Engine: Godot 4.3 / GDScript
+- Platform target: Android
+- Backend: Cloudflare Worker + D1
+- Identity: Firebase ID token exchanged for a short-lived server session
+- Currency: Diamonds and Gold Coins (non-crypto game balances)
+
+## Security model
+The Worker derives the player UID from the verified game session. No wallet route accepts a UID, balance, currency reward, pack reward, or payment status as authority from the client. D1 owns the wallet. The client can request a balance and request a purchase/spend action, but it cannot mint currency.
+
+The ledger is append-only by application policy. Each mutation has a server-generated transaction ID and a unique per-player idempotency key. Wallet balances are non-negative integers. The purchase receipt table makes store transaction IDs and hashed purchase tokens unique so one store purchase cannot be credited twice.
+
+## D1 schema
+Apply `schema.sql` to the existing `zero-survivors-db` D1 database. It is additive and preserves the existing username table. It creates:
+- `player_wallets`: authoritative Diamonds and Gold Coins.
+- `currency_transactions`: audit ledger for grants, spends, purchases, refunds and reversals.
+- `currency_shop_packs`: trusted store product-to-reward mapping. New packs are inactive by default.
+- `currency_purchase_receipts`: unique store transaction / token records; raw payment tokens are not stored.
+- `currency_admins`, `currency_admin_sessions`, `currency_admin_audit`: admin identity, session and audit storage foundations.
+
+## API contract (implementation stages)
+All routes require `Authorization: Bearer <game-session>` except the later isolated admin authentication routes.
+
+- `GET /v1/wallet`: return only the authenticated player's own two balances and active public shop catalogue.
+- `POST /v1/wallet/spend`: accept a server-defined shop item ID and idempotency key. The server looks up the price and performs an atomic non-negative debit. It never accepts a client-supplied price or balance.
+- `POST /v1/purchases/google-play/verify`: accept a Google Play purchase token and product ID; verify it with the Google Play Developer API from the Worker; map the verified product ID to an active pack; store a unique receipt; credit only once. Until Google Play Developer API credentials and package/product configuration are set up, this route must fail closed.
+- Admin login requires password plus TOTP (two-step verification). Admin routes additionally require a short-lived admin session and recent step-up verification. The player game session alone must never grant admin access.
+- Admin gifting and pack edits must create audit records and ledger entries. No public or player route can call the grant operation.
+
+## Google Play purchase verification
+Do not credit currency based on a client callback, client screenshot, order ID alone, or a request saying `success=true`. The Worker must independently query Google Play using a server-only service identity and verify package name, product ID, purchase token, purchase state, and acknowledgement/consumption state. Persist the unique store transaction and hashed purchase token before crediting. Refund/revocation notifications must reverse the original credited amount once and must never create a negative wallet.
+
+This repository currently has no verified Google Play service-account configuration or Play Console product catalogue. Payment verification and real-money purchases are therefore deliberately NOT enabled. Do not deploy a purchase-credit route until those prerequisites and platform policy checks are complete. Do not put service-account credentials in GitHub, Godot, or a mobile build.
+
+## Admin protection
+The admin account must be provisioned through a private operator-only setup process, not a public registration route. Use a strong password hash (Argon2id or scrypt), encrypted TOTP secret, short-lived session, replay-resistant TOTP counter/window, login throttling, and audit every admin action. Prefer Cloudflare Access as an additional perimeter for the admin dashboard. Never store an admin password, TOTP seed, session token, or signing secret in the game client.
+
+## Abuse and monitoring
+- Enforce per-player and per-IP limits at the Worker edge and inside mutation routes.
+- Reject malformed IDs, negative/zero amounts, unknown currencies and oversized bodies.
+- Use idempotency keys and unique store receipt constraints.
+- Alert on repeated invalid purchase proofs, repeated spend failures, unusual grant sizes, admin logins and refund spikes.
+- Keep secrets in Worker secrets, not `wrangler.jsonc` or source control.
+- Return `Cache-Control: no-store` for private wallet responses.
+
+## Test plan
+1. Player A requests wallet: only Player A's balances are returned.
+2. Player A supplies Player B's UID: route schema must reject/ignore it; server uses session UID.
+3. Client tries to submit a balance or reward amount: reject; no credit endpoint exists for players.
+4. Unknown currency, negative amount, zero amount, malformed item ID: reject.
+5. Replay an idempotency key: no second debit or credit.
+6. Concurrent spends that exceed balance: only affordable spends succeed; balance never becomes negative.
+7. Reuse a store transaction ID or purchase token: second credit is rejected.
+8. Invalid/unverified Google Play token: no wallet change.
+9. Refunded purchase: original credit is reversed at most once.
+10. Player session calls admin route: reject.
+11. Admin missing second factor or using a replayed TOTP: reject.
+12. Disabled admin or expired admin session: reject.
+
+## Status
+This commit establishes the additive database structure and security contract only. Worker routes, Godot shop UI, Google Play verification, admin two-step login, monitoring alerts, and automated attack tests are still pending. No Cloudflare resources are changed by a GitHub source commit.
