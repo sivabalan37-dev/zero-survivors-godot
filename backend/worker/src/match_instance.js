@@ -2067,10 +2067,45 @@ export class MatchInstance {
     };
   }
 
+  async persistMatchSettlement(matchId) {
+    if (!this.env.DB || !validText(matchId, 8, 40)) return false;
+    const meta = await this.storage.get("meta");
+    if (!meta || meta.matchId !== matchId || !meta.matchResults || meta.settlementStatus === "complete") return meta?.settlementStatus === "complete";
+    const rows = Array.isArray(meta.matchSettlement) ? meta.matchSettlement : [];
+    if (!rows.length) return false;
+    const statements = rows.filter((row) => validText(row.userId, 1, 128))
+      .map((row) => this.env.DB.prepare(
+        "INSERT OR IGNORE INTO verified_match_results (match_id, user_id, placement, kills, damage_dealt, survival_seconds, winner, completed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+      ).bind(
+        matchId,
+        row.userId,
+        row.placement,
+        row.kills,
+        row.damageDealt,
+        row.survivalSeconds,
+        row.winner ? 1 : 0,
+        meta.matchResults.completedAt
+      ));
+    if (!statements.length) return false;
+    try {
+      await this.env.DB.batch(statements);
+      await this.storage.put("meta", { ...meta, settlementStatus: "complete", settlementSavedAt: Date.now() });
+      return true;
+    } catch {
+      // Keep the private settlement payload in Durable Object storage. The alarm
+      // retries the idempotent D1 inserts; no client can submit or alter these rows.
+      await this.storage.setAlarm(Date.now() + 30_000);
+      return false;
+    }
+  }
+
   async finalizeMatchIfComplete(force = false) {
     const completed = await this.storage.transaction(async (txn) => {
       const meta = await txn.get("meta");
-      if (!meta || meta.matchResults) return meta?.matchResults || null;
+      if (!meta) return null;
+      if (meta.matchResults) {
+        return { result: meta.matchResults, newlyFinalized: false };
+      }
       const roster = await txn.list({ prefix: "player:", limit: MAX_PLAYERS });
       const players = [...roster.values()];
       if (players.length < 2) return null;
@@ -2111,22 +2146,33 @@ export class MatchInstance {
       });
       const completedAt = Date.now();
       const resultPlayers = [];
+      const settlementPlayers = [];
       rankedTeams.forEach((team, teamIndex) => {
         const teamPlacement = teamIndex + 1;
         for (const member of team.members) {
           const startAt = Number.isFinite(member.joinedAt) ? member.joinedAt : completedAt;
           const endAt = Number.isFinite(member.eliminatedAt) ? member.eliminatedAt : completedAt;
+          const row = {
+            placement: teamPlacement,
+            kills: Number.isSafeInteger(member.kills) ? member.kills : 0,
+            damageDealt: Math.round((Number.isFinite(member.damageDealt) ? member.damageDealt : 0) * 10) / 10,
+            survivalSeconds: Math.max(0, Math.floor((endAt - startAt) / 1000)),
+            winner: teamIndex === 0 && (team.active || force)
+          };
           resultPlayers.push({
             playerRef: member.playerRef || "",
             teamIndex: Number.isSafeInteger(member.teamIndex) ? member.teamIndex : 0,
             teamPlacement,
             placement: teamPlacement,
-            kills: Number.isSafeInteger(member.kills) ? member.kills : 0,
-            damageDealt: Math.round((Number.isFinite(member.damageDealt) ? member.damageDealt : 0) * 10) / 10,
-            survivalSeconds: Math.max(0, Math.floor((endAt - startAt) / 1000)),
+            kills: row.kills,
+            damageDealt: row.damageDealt,
+            survivalSeconds: row.survivalSeconds,
             eliminated: member.eliminated === true,
-            winner: teamIndex === 0 && (team.active || force)
+            winner: row.winner
           });
+          if (validText(member.playerId, 1, 128)) {
+            settlementPlayers.push({ userId: member.playerId, ...row });
+          }
         }
       });
       resultPlayers.sort((a, b) => a.teamPlacement - b.teamPlacement || a.teamIndex - b.teamIndex || a.playerRef.localeCompare(b.playerRef));
@@ -2138,13 +2184,21 @@ export class MatchInstance {
         winnerTeamIndex: Number.isSafeInteger(rankedTeams[0]?.members[0]?.teamIndex) ? rankedTeams[0].members[0].teamIndex : 0,
         players: resultPlayers
       };
-      await txn.put("meta", { ...meta, runtimeStatus: "results", matchResults: result });
-      return result;
+      await txn.put("meta", {
+        ...meta,
+        runtimeStatus: "results",
+        matchResults: result,
+        matchSettlement: settlementPlayers,
+        settlementStatus: "pending"
+      });
+      return { result, newlyFinalized: true };
     });
-    if (completed) {
-      await this.broadcastCombatEvent({ type: "match_results", results: completed });
+    if (!completed) return null;
+    await this.persistMatchSettlement(completed.result.matchId);
+    if (completed.newlyFinalized) {
+      await this.broadcastCombatEvent({ type: "match_results", results: completed.result });
     }
-    return completed;
+    return completed.result;
   }
 
   // MP rewards can only be issued by trusted server-side pickup/objective
@@ -2184,7 +2238,14 @@ export class MatchInstance {
 
   async alarm() {
     const meta = await this.storage.get("meta");
-    if (!meta?.startedAt || meta.matchResults || meta.runtimeStatus === "results") return;
+    if (meta?.matchResults || meta?.runtimeStatus === "results") {
+      if (meta.settlementStatus !== "complete") {
+        const saved = await this.persistMatchSettlement(meta.matchId);
+        if (!saved) await this.storage.setAlarm(Date.now() + 30_000);
+      }
+      return;
+    }
+    if (!meta?.startedAt) return;
 
     const now = Date.now();
     const airdropsChanged = await this.spawnScheduledAirdrops(meta, now);
