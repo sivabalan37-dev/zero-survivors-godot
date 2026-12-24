@@ -250,6 +250,24 @@ export async function verifyTotpCode(secretBase32, code, nowMs = Date.now()) {
   return String(binary % 1000000).padStart(6, "0") === code;
 }
 
+function requireAdminUid(env, adminUid) {
+  const ids = String(env.ADMIN_UIDS || "").split(",").map((value) => value.trim()).filter(Boolean);
+  if (!ids.includes(adminUid)) {
+    throw new ApiError("ADMIN_FORBIDDEN", "This account is not authorized for admin actions.", 403);
+  }
+}
+
+async function getCurrencyAdminAudit(env, adminUid, limitValue) {
+  if (!env.DB) throw new ApiError("DATABASE_UNAVAILABLE", "Currency service is not configured.", 503);
+  requireAdminUid(env, adminUid);
+  const parsedLimit = Number(limitValue || 25);
+  const limit = Number.isInteger(parsedLimit) ? Math.max(1, Math.min(100, parsedLimit)) : 25;
+  const result = await env.DB.prepare(
+    "SELECT audit_id AS auditId, action, target_user_id AS targetUserId, details_json AS detailsJson, created_at AS createdAt FROM currency_admin_audit WHERE admin_id = ? ORDER BY created_at DESC LIMIT ?"
+  ).bind(adminUid, limit).all();
+  return { entries: result.results || [], limit };
+}
+
 async function giftCurrency(env, adminUid, body) {
   if (!env.DB) throw new ApiError("DATABASE_UNAVAILABLE", "Currency service is not configured.", 503);
   const targetUserId = body?.targetUserId;
