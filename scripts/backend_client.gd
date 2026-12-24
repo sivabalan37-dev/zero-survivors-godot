@@ -40,6 +40,7 @@ var vehicle_input_sequence := 0
 var match_instance_info: Dictionary = {}
 var pending_loot_drop_id := ""
 var pending_loot_kind := "drop"
+var server_time_offset_ms := 0
 
 func _ready() -> void:
     base_url = str(ProjectSettings.get_setting("zero_survivors/api_base_url", "")).strip_edges().trim_suffix("/")
@@ -56,6 +57,13 @@ func is_busy() -> bool:
 
 func has_valid_session() -> bool:
     return not session_token.is_empty() and Time.get_unix_time_from_system() < session_expires_at - 30
+
+func get_server_time_ms() -> int:
+    return int(Time.get_unix_time_from_system() * 1000.0) + server_time_offset_ms
+
+func _sync_server_time(server_time: Variant) -> void:
+    if typeof(server_time) == TYPE_INT or typeof(server_time) == TYPE_FLOAT:
+        server_time_offset_ms = int(server_time) - int(Time.get_unix_time_from_system() * 1000.0)
 
 func create_session(firebase_id_token: String) -> void:
     if firebase_id_token.strip_edges().is_empty():
@@ -269,6 +277,7 @@ func close_match_instance() -> void:
     match_socket = null
     socket_was_open = false
     match_input_sequence = 0
+    server_time_offset_ms = 0
 
 func _open_match_socket(connect_url: String) -> void:
     if not connect_url.begins_with("wss://"):
@@ -311,11 +320,14 @@ func _handle_match_socket_message(raw: String) -> void:
     if not parsed is Dictionary:
         request_failed.emit("match_connect", "The match server sent an unreadable packet.")
         return
+    _sync_server_time(parsed.get("serverTime", null))
     match str(parsed.get("type", "")):
         "welcome":
             match_instance_info = parsed
             if parsed.get("storm", {}) is Dictionary:
-                storm_state_received.emit(parsed.get("storm", {}))
+                var welcome_storm: Dictionary = parsed.get("storm", {})
+                _sync_server_time(welcome_storm.get("serverTime", null))
+                storm_state_received.emit(welcome_storm)
             if parsed.get("airdrops", []) is Array:
                 airdrop_state_updated.emit(parsed.get("airdrops", []))
             if parsed.get("vehicles", []) is Array:
