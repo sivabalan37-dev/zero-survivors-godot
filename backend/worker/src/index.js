@@ -682,16 +682,25 @@ async function spendCurrencyItem(env, uid, body) {
         // Resolve the equipped character from the authenticated player's database
         // record. Never accept a character ID supplied by the game client.
         let characterId = "kael_vanguard";
+        let petId = "";
         if (env.DB) {
           try {
             const loadout = await env.DB.prepare(
-              "SELECT character_id AS characterId FROM player_collection_loadouts WHERE user_id = ? LIMIT 1"
+              "SELECT character_id AS characterId, pet_id AS petId FROM player_collection_loadouts WHERE user_id = ? LIMIT 1"
             ).bind(session.sub).first();
             const candidate = String(loadout?.characterId || "");
             if (["kael_vanguard", "nyra_flux", "orion_spark"].includes(candidate)) characterId = candidate;
+            const petCandidate = String(loadout?.petId || "");
+            if (["emberling", "holo_fox", "skyfinch"].includes(petCandidate)) {
+              const owned = await env.DB.prepare(
+                "SELECT 1 AS owned FROM player_collection_ownership WHERE user_id = ? AND asset_id = ? AND asset_type = 'pet' LIMIT 1"
+              ).bind(session.sub, petCandidate).first();
+              if (owned) petId = petCandidate;
+            }
           } catch {
-            // A not-yet-applied collection migration must not block matchmaking.
+            // Collection migrations must never prevent matchmaking.
             characterId = "kael_vanguard";
+            petId = "";
           }
         }
 
@@ -707,6 +716,7 @@ async function spendCurrencyItem(env, uid, body) {
             instanceId,
             ticketId: ticket.ticketId,
             characterId,
+            petId,
             team: {
               teamId: ticket.teamId,
               teamIndex: ticket.teamIndex,
