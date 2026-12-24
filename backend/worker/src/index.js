@@ -270,12 +270,16 @@ async function getCurrencyWallet(env, uid) {
   const items = await env.DB.prepare(
     "SELECT item_id AS itemId, currency, cost FROM currency_spend_items WHERE active = 1 ORDER BY currency, cost, item_id"
   ).all();
+  const ownedItems = await env.DB.prepare(
+    "SELECT item_id AS itemId, quantity FROM player_item_inventory WHERE user_id = ? ORDER BY item_id"
+  ).bind(uid).all();
   return {
     diamonds: Number(wallet.diamonds),
     goldCoins: Number(wallet.gold_coins),
     updatedAt: Number(wallet.updated_at),
     shopPacks: packs.results || [],
-    shopItems: items.results || []
+    shopItems: items.results || [],
+    ownedItems: ownedItems.results || []
   };
 }
 
