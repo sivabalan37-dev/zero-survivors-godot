@@ -106,7 +106,7 @@ func _on_wallet_received(wallet: Dictionary) -> void:
         var item_id := str(item.get("itemId", ""))
         var currency := str(item.get("currency", ""))
         var cost := int(item.get("cost", 0))
-        if not item_id.matches("^[a-z0-9_]{2,48}$") or not ["diamonds", "gold_coins"].has(currency) or cost <= 0:
+        if not _is_valid_item_id(item_id) or not ["diamonds", "gold_coins"].has(currency) or cost <= 0:
             continue
         var row := HBoxContainer.new()
         item_list.add_child(row)
@@ -155,6 +155,12 @@ func _set_buy_buttons_disabled(disabled: bool) -> void:
             if child is Button:
                 child.disabled = disabled
 
+func _is_valid_item_id(value: String) -> bool:
+    var validator := RegEx.new()
+    if validator.compile("^[a-z0-9_]{2,48}$") != OK:
+        return false
+    return validator.search(value) != null
+
 func _format_amount(value: int) -> String:
-    return String.num_int64(maxi(0, value))
+    return str(maxi(0, value))
 
