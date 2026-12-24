@@ -77,8 +77,8 @@ export async function purchaseCollectionAsset(env, uid, body) {
         "INSERT INTO player_collection_ownership (user_id, asset_id, asset_type, acquired_at) SELECT ?, ?, ?, ? WHERE changes() = 1"
       ).bind(uid, asset.id, asset.type, now),
       env.DB.prepare(
-        "INSERT INTO currency_transactions (transaction_id, user_id, currency, amount_delta, balance_after, reason, reference_id, idempotency_key, created_at) SELECT ?, ?, 'gold_coins', ?, gold_coins, 'spend', ?, ?, ? FROM player_wallets WHERE user_id = ? AND EXISTS (SELECT 1 FROM player_collection_ownership WHERE user_id = ? AND asset_id = ?)"
-      ).bind(transactionId, uid, -asset.price, asset.id, idempotencyKey, now, uid, uid, asset.id)
+        "INSERT INTO currency_transactions (transaction_id, user_id, currency, amount_delta, balance_after, reason, reference_id, idempotency_key, created_at) SELECT ?, ?, 'gold_coins', ?, gold_coins, 'spend', ?, ?, ? FROM player_wallets WHERE user_id = ? AND changes() = 1"
+      ).bind(transactionId, uid, -asset.price, asset.id, idempotencyKey, now, uid)
     ]);
   } catch {
     const replay = await env.DB.prepare(
