@@ -1,6 +1,6 @@
 import { WORLD_LIMIT, PLAYER_COLLISION_RADIUS, isWorldPositionBlocked, isWorldPositionSafe } from "./world_collision.js";
 import { CHARACTER_SKILLS, activateCharacterSkill, absorbShieldDamage } from "./character_skills.js";
-import { addInventoryItem, consumeInventoryItem, createPlayerInventory, equipInventoryItem, getPublicEquipment, publicInventory, splitInventoryForLoot, transferInventoryContents } from "./game_items.js";
+import { GAME_ITEMS, addInventoryItem, consumeInventoryItem, createPlayerInventory, equipInventoryItem, getPublicEquipment, publicInventory, splitInventoryForLoot, transferInventoryContents } from "./game_items.js";
 import { ARC_TOOL, WEAPONS, normalizeCombatMessage, findArcToolTarget } from "./combat_rules.js";
 import { STORM_DAMAGE_PER_TICK, STORM_TICK_MS, getStormState, isOutsideStorm } from "./storm_rules.js";
 import { ENERGY_WALL, createEnergyWall, damageEnergyWall, findEnergyWallOnSegment, isEnergyWallActive, isEnergyWallBlocked } from "./energy_wall_rules.js";
@@ -450,6 +450,39 @@ export class MatchInstance {
     return json({ ok: true, authorized: true, expiresAt });
   }
 
+  async claimShopItemsForMatch(userId, matchId) {
+    const db = this.env.DB;
+    if (!db || typeof userId !== "string" || typeof matchId !== "string") return [];
+    const existing = await db.prepare(
+      "SELECT item_id AS itemId, quantity FROM player_match_item_grants WHERE user_id = ? AND match_id = ? ORDER BY item_id"
+    ).bind(userId, matchId).all();
+    if ((existing.results || []).length > 0) return existing.results;
+
+    const owned = await db.prepare(
+      "SELECT item_id AS itemId, quantity FROM player_item_inventory WHERE user_id = ? AND quantity > 0 ORDER BY item_id"
+    ).bind(userId).all();
+    const statements = [];
+    for (const row of (owned.results || [])) {
+      const itemId = String(row.itemId || "");
+      const definition = GAME_ITEMS[itemId];
+      const quantity = Number(row.quantity);
+      // Only items understood by the authoritative match inventory can enter a match.
+      if (!definition || itemId === "arc_tool" || !Number.isSafeInteger(quantity) || quantity < 1) continue;
+      const grantQuantity = Math.min(quantity, definition.maxStack);
+      statements.push(db.prepare(
+        "UPDATE player_item_inventory SET quantity = quantity - ?, updated_at = ? WHERE user_id = ? AND item_id = ? AND quantity >= ? AND NOT EXISTS (SELECT 1 FROM player_match_item_grants WHERE user_id = ? AND match_id = ? AND item_id = ?)"
+      ).bind(grantQuantity, Date.now(), userId, itemId, grantQuantity, userId, matchId, itemId));
+      statements.push(db.prepare(
+        "INSERT INTO player_match_item_grants (user_id, match_id, item_id, quantity, created_at) SELECT ?, ?, ?, ?, ? WHERE changes() = 1 ON CONFLICT(user_id, match_id, item_id) DO NOTHING"
+      ).bind(userId, matchId, itemId, grantQuantity, Date.now()));
+    }
+    if (statements.length > 0) await db.batch(statements);
+    const claimed = await db.prepare(
+      "SELECT item_id AS itemId, quantity FROM player_match_item_grants WHERE user_id = ? AND match_id = ? ORDER BY item_id"
+    ).bind(userId, matchId).all();
+    return claimed.results || [];
+  }
+
   async connect(url) {
     const grant = url.searchParams.get("grant") || "";
     if (!/^[A-Za-z0-9_-]{40,64}$/.test(grant)) {
@@ -499,6 +532,7 @@ export class MatchInstance {
         damageDealt: Number.isFinite(existing?.damageDealt) ? existing.damageDealt : 0,
         lootCrate: existing?.lootCrate ?? null,
         inventory: createPlayerInventory(existing?.inventory),
+        shopItemsProvisioned: existing?.shopItemsProvisioned === true,
         arcAmmo: Number.isSafeInteger(existing?.arcAmmo) ? existing.arcAmmo : ARC_TOOL.magazineSize,
         arcReloadingUntil: Number.isFinite(existing?.arcReloadingUntil) ? existing.arcReloadingUntil : 0,
         lastCombatAt: Number.isFinite(existing?.lastCombatAt) ? existing.lastCombatAt : 0,
@@ -524,6 +558,37 @@ export class MatchInstance {
     });
 
     if (!reservation) return json({ ok: false, code: "GRANT_INVALID_OR_USED" }, 401);
+
+    // Purchased consumables are moved from the persistent account inventory into
+    // this match exactly once. D1 grants are keyed by match and player so a
+    // reconnect can safely retry if the Durable Object write was interrupted.
+    if (!reservation.player.shopItemsProvisioned && this.env.DB) {
+      try {
+        const grants = await this.claimShopItemsForMatch(reservation.player.playerId, reservation.meta.matchId);
+        const provisioned = await this.storage.transaction(async (txn) => {
+          const key = "player:" + reservation.player.playerId;
+          const current = await txn.get(key);
+          if (!current || current.connectionId !== reservation.player.connectionId) return null;
+          if (current.shopItemsProvisioned === true) return current;
+          let inventory = createPlayerInventory(current.inventory);
+          for (const grant of grants) {
+            const itemId = String(grant.itemId || "");
+            const amount = Number(grant.quantity);
+            if (!GAME_ITEMS[itemId] || !Number.isSafeInteger(amount) || amount < 1) continue;
+            const added = addInventoryItem(inventory, itemId, Math.min(amount, GAME_ITEMS[itemId].maxStack));
+            if (added.ok) inventory = added.inventory;
+          }
+          const updated = { ...current, inventory, shopItemsProvisioned: true };
+          await txn.put(key, updated);
+          return updated;
+        });
+        if (provisioned) reservation.player = provisioned;
+      } catch {
+        // Do not open a match with an uncertain shop grant. The grant ledger makes
+        // retrying on a newly issued connection grant safe.
+        return json({ ok: false, code: "SHOP_INVENTORY_SYNC_FAILED" }, 503);
+      }
+    }
 
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
