@@ -121,22 +121,34 @@ func _on_category_selected(index: int) -> void:
     _show_category(index)
 
 func _show_category(index: int) -> void:
-    weapon_list.clear()
     detail_label.text = "Select a weapon to view its name."
-    if index < 0 or index >= categories.size():
-        return
-    var category: Dictionary = categories[index]
-    var names: Array = category.get("weapons", [])
-    for weapon in names:
-        weapon_list.add_item(str(weapon))
+    _refresh_weapon_list()
 
-func _on_weapon_selected(index: int) -> void:
+func _on_search_changed(_text: String) -> void:
+    _refresh_weapon_list()
+
+func _refresh_weapon_list() -> void:
+    weapon_list.clear()
+    visible_weapon_names.clear()
     var category_index := category_picker.selected
     if category_index < 0 or category_index >= categories.size():
+        count_label.text = "0 weapons"
         return
-    var names: Array = categories[category_index].get("weapons", [])
-    if index >= 0 and index < names.size():
-        detail_label.text = "SELECTED: %s\nGameplay stats and match equipment are configured separately." % str(names[index])
+    var category: Dictionary = categories[category_index]
+    var names: Array = category.get("weapons", [])
+    var query := search_input.text.strip_edges().to_lower()
+    for weapon in names:
+        var weapon_name := str(weapon)
+        if query.is_empty() or weapon_name.to_lower().contains(query):
+            visible_weapon_names.append(weapon_name)
+            weapon_list.add_item(weapon_name)
+    count_label.text = "%d / %d weapons" % [visible_weapon_names.size(), names.size()]
+    if visible_weapon_names.is_empty():
+        detail_label.text = "No weapons match this search."
+
+func _on_weapon_selected(index: int) -> void:
+    if index >= 0 and index < visible_weapon_names.size():
+        detail_label.text = "SELECTED: %s\\nReference only. Match equipment is managed separately." % visible_weapon_names[index]
 
 func toggle_panel() -> void:
     shade.visible = not shade.visible
