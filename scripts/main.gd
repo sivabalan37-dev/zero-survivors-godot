@@ -663,11 +663,16 @@ func _on_lobby_loadout_visual_updated(character_id: String, pet_id: String) -> v
         player.set_server_character_id(character_id)
         player.set_server_pet_id(pet_id)
 
+func _on_collection_panel_visibility_changed() -> void:
+    if is_instance_valid(player):
+        player.set_collection_preview_active(is_instance_valid(collection_panel) and collection_panel.visible)
+
 func _build_collection_panel() -> void:
     collection_panel = COLLECTION_PANEL_SCRIPT.new()
     collection_panel.name = "CharacterPetCollectionPanel"
     collection_panel.backend = backend_client
     collection_panel.loadout_visual_updated.connect(_on_lobby_loadout_visual_updated)
+    collection_panel.visibility_changed.connect(_on_collection_panel_visibility_changed)
     collection_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
     collection_panel.visible = false
     hud_layer.add_child(collection_panel)
