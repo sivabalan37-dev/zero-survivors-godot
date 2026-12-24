@@ -25,6 +25,8 @@ signal item_use_updated(details: Dictionary)
 signal combat_action_updated(details: Dictionary)
 signal combat_event_received(details: Dictionary)
 signal request_failed(action: String, message: String)
+signal currency_wallet_received(wallet: Dictionary)
+signal currency_spend_completed(result: Dictionary)
 
 var base_url := ""
 var session_token := ""
@@ -70,6 +72,26 @@ func create_session(firebase_id_token: String) -> void:
         request_failed.emit("session", "Sign in to Firebase before connecting to the game server.")
         return
     _send_request("session", "/v1/sessions", {}, firebase_id_token)
+
+func get_currency_wallet() -> void:
+    if not has_valid_session():
+        request_failed.emit("currency_wallet", "Sign in to your game account to view your wallet.")
+        return
+    _send_request("currency_wallet", "/v1/wallet", {}, session_token, HTTPClient.METHOD_GET)
+
+func spend_currency_item(item_id: String) -> void:
+    if not has_valid_session():
+        request_failed.emit("currency_spend", "Your game session expired. Sign in again.")
+        return
+    if not item_id.matches("^[a-z0-9_]{2,48}$"):
+        request_failed.emit("currency_spend", "That shop item is invalid.")
+        return
+    var crypto := Crypto.new()
+    var request_id := crypto.generate_random_bytes(16).hex_encode()
+    _send_request("currency_spend", "/v1/wallet/spend", {
+        "itemId": item_id,
+        "idempotencyKey": request_id
+    }, session_token)
 
 func claim_username(username: String) -> void:
     if not has_valid_session():
@@ -457,6 +479,11 @@ func _on_request_completed(_result: int, response_code: int, _headers: PackedStr
                 session_created.emit(session_token, session_expires_at)
         "username":
             username_claimed.emit(str(parsed.get("username", "")))
+        "currency_wallet":
+            var wallet: Dictionary = parsed.get("wallet", {}) if parsed.get("wallet", {}) is Dictionary else {}
+            currency_wallet_received.emit(wallet)
+        "currency_spend":
+            currency_spend_completed.emit(parsed)
         "matchmaking":
             var ticket = parsed.get("ticket", {})
             matchmaking_ticket_updated.emit(ticket if ticket is Dictionary else {})
