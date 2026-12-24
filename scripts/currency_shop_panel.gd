@@ -100,6 +100,11 @@ func _on_wallet_received(wallet: Dictionary) -> void:
         item_list.add_child(empty_label)
         status_label.text = "Wallet loaded. Shop catalogue is waiting for server configuration."
         return
+    var owned_items: Dictionary = {}
+    var owned_rows: Array = wallet.get("ownedItems", []) if wallet.get("ownedItems", []) is Array else []
+    for owned in owned_rows:
+        if owned is Dictionary:
+            owned_items[str(owned.get("itemId", ""))] = int(owned.get("quantity", 0))
     for item in items:
         if not item is Dictionary:
             continue
@@ -111,10 +116,11 @@ func _on_wallet_received(wallet: Dictionary) -> void:
         var row := HBoxContainer.new()
         item_list.add_child(row)
         var label := Label.new()
-        label.text = "%s  •  %s %s" % [
+        label.text = "%s  •  %s %s  •  OWNED x%d" % [
             item_id.replace("_", " ").capitalize(),
             _format_amount(cost),
-            "DIAMONDS" if currency == "diamonds" else "GOLD COINS"
+            "DIAMONDS" if currency == "diamonds" else "GOLD COINS",
+            int(owned_items.get(item_id, 0))
         ]
         label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         row.add_child(label)
