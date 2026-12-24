@@ -2,7 +2,9 @@ extends CharacterBody3D
 
 const INVENTORY_SCRIPT := preload("res://scripts/inventory.gd")
 const HERO_VISUAL_SCRIPT := preload("res://scripts/hero_visual.gd")
+const PET_VISUAL_SCRIPT := preload("res://scripts/pet_companion_visual.gd")
 var inventory: Node
+var pet_visual: Node3D
 
 @export var move_speed := 7.0
 @export var jump_velocity := 5.2
@@ -69,6 +71,11 @@ func _ready() -> void:
     hero_visual.name = "HeroVisual"
     add_child(hero_visual)
     hero_visual.build("kael_vanguard")
+
+    pet_visual = PET_VISUAL_SCRIPT.new()
+    pet_visual.name = "CosmeticPet"
+    hero_visual.add_child(pet_visual)
+    pet_visual.build("")
 
     body_collider = CollisionShape3D.new()
     var shape := CapsuleShape3D.new()
@@ -155,10 +162,10 @@ func set_server_character_id(character_id: String) -> void:
     if is_instance_valid(hero_visual):
         hero_visual.build(safe_id)
 
-func set_server_pet_id(_pet_id: String) -> void:
-    # Cosmetic pet visuals are handled by the companion node in the next layer.
-    # Keep the ID server-originated and do not apply client-side gameplay effects.
-    pass
+func set_server_pet_id(pet_id: String) -> void:
+    # Only the authenticated match welcome packet supplies this cosmetic ID.
+    if is_instance_valid(pet_visual):
+        pet_visual.build(pet_id)
 
 func set_selected_character(character: Dictionary) -> void:
     selected_character = character.duplicate(true)
