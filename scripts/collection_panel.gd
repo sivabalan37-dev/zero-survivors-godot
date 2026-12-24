@@ -5,6 +5,9 @@ var balance_label: Label
 var status_label: Label
 var assets_list: VBoxContainer
 var category := "character"
+var catalog_assets: Array = []
+var equipped_label: Label
+var wallet_label: Label
 var pending_asset_id := ""
 var action_buttons: Array[Button] = []
 
@@ -13,6 +16,7 @@ func _ready() -> void:
     _build_ui()
     if is_instance_valid(backend):
         backend.collection_received.connect(_on_collection_received)
+        backend.currency_wallet_received.connect(_on_wallet_received)
         backend.collection_purchase_completed.connect(_on_purchase_completed)
         backend.collection_equip_completed.connect(_on_equip_completed)
         backend.request_failed.connect(_on_request_failed)
@@ -46,9 +50,12 @@ func _build_ui() -> void:
     header.add_child(close)
 
     balance_label = Label.new()
-    balance_label.text = "CHARACTERS & PETS • GOLD COINS —"
+    balance_label.text = "YOUR EQUIPPED LOADOUT"
     balance_label.add_theme_font_size_override("font_size", 18)
     column.add_child(balance_label)
+    wallet_label = Label.new()
+    wallet_label.text = "GOLD COINS  —"
+    column.add_child(wallet_label)
 
     var tabs := HBoxContainer.new()
     column.add_child(tabs)
@@ -57,7 +64,7 @@ func _build_ui() -> void:
     characters.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     characters.pressed.connect(func():
         category = "character"
-        _render_assets([])
+        _render_assets(catalog_assets)
     )
     tabs.add_child(characters)
     var pets := Button.new()
@@ -91,6 +98,7 @@ func refresh_collection() -> void:
         return
     status_label.text = "Loading your collection securely…"
     backend.get_collection()
+    backend.get_currency_wallet()
 
 func _on_collection_received(collection: Dictionary) -> void:
     var equipped: Dictionary = collection.get("equipped", {}) if collection.get("equipped", {}) is Dictionary else {}
@@ -98,8 +106,8 @@ func _on_collection_received(collection: Dictionary) -> void:
         str(equipped.get("characterId", "kael_vanguard")).replace("_", " ").capitalize(),
         str(equipped.get("petId", "None")).replace("_", " ").capitalize()
     ]
-    var assets: Array = collection.get("assets", []) if collection.get("assets", []) is Array else []
-    _render_assets(assets)
+    catalog_assets = collection.get("assets", []) if collection.get("assets", []) is Array else []
+    _render_assets(catalog_assets)
     status_label.text = "Collection synced with your game account."
 
 func _render_assets(assets: Array) -> void:
@@ -149,6 +157,9 @@ func _render_assets(assets: Array) -> void:
         var empty := Label.new()
         empty.text = "No %s are configured yet." % ("characters" if category == "character" else "pets")
         assets_list.add_child(empty)
+
+func _on_wallet_received(wallet: Dictionary) -> void:
+    wallet_label.text = "GOLD COINS  •  %s" % _format_amount(int(wallet.get("goldCoins", 0)))
 
 func _purchase(asset_id: String) -> void:
     if not is_instance_valid(backend):
