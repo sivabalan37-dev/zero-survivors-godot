@@ -61,3 +61,12 @@ The admin account must be provisioned through a private operator-only setup proc
 
 ## Status
 Current source status: additive D1 schema, authenticated `GET /v1/wallet`, idempotent `POST /v1/wallet/spend`, and basic API abuse tests are committed. The D1 migration has NOT been applied, and these routes have NOT been deployed or runtime-tested. Godot shop UI, Google Play verification, admin two-step login, production rate limiting/alerts, and full concurrency/replay integration tests remain pending. No Cloudflare resources are changed by a GitHub source commit.
+
+
+## Godot currency shop UI
+
+The Godot client now includes a landscape SHOP overlay. It reads the authenticated wallet and the server-defined `currency_spend_items` catalogue through `GET /v1/wallet`. The response includes `shopItems` (server-controlled item IDs and costs) and `ownedItems` (the signed-in player's persistent quantities). The client sends only an item ID and a fresh idempotency key to `POST /v1/wallet/spend`; it never submits a price, currency amount, or player ID.
+
+The client refreshes the wallet after a successful server response. Purchases are recorded in `player_item_inventory`; this is a persistent ownership record and is not yet wired into the live match equipment/inventory system. The active catalogue is intentionally empty until trusted server-side item definitions and prices are configured. No real-money purchase flow, store receipt verification, refund processing, or admin gifting is enabled by this UI.
+
+Private wallet responses use `Cache-Control: no-store`. The Cloudflare D1 schema still must be applied before these routes can work. Source changes have been committed, but they have not been runtime-tested or deployed.
