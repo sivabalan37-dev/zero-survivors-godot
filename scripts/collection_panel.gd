@@ -1,5 +1,6 @@
 extends Control
 ## Landscape lobby collection: server-authoritative character and cosmetic pet ownership.
+signal loadout_visual_updated(character_id: String, pet_id: String)
 var backend: Node
 var balance_label: Label
 var status_label: Label
@@ -101,6 +102,9 @@ func refresh_collection() -> void:
 
 func _on_collection_received(collection: Dictionary) -> void:
     var equipped: Dictionary = collection.get("equipped", {}) if collection.get("equipped", {}) is Dictionary else {}
+    var equipped_character := str(equipped.get("characterId", "kael_vanguard"))
+    var equipped_pet := str(equipped.get("petId", ""))
+    loadout_visual_updated.emit(equipped_character, equipped_pet)
     balance_label.text = "EQUIPPED  •  %s  |  PET  •  %s" % [
         str(equipped.get("characterId", "kael_vanguard")).replace("_", " ").capitalize(),
         str(equipped.get("petId", "None")).replace("_", " ").capitalize()
