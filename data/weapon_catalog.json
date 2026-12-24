@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "game": "ZERO SURVIVORS",
+  "categories": [
+    {
+      "id": "assault_rifles",
+      "label": "Assault Rifles",
+      "weapons": [
+        "M4A1",
+        "AK47",
+        "SCAR",
+        "Groza",
+        "Groza-X",
+        "FAMAS",
+        "XM8",
+        "AN94",
+        "Plasma",
+        "AUG",
+        "Parafal",
+        "Kingfisher",
+        "G36",
+        "Shield Gun",
+        "M7"
+      ]
+    },
+    {
+      "id": "lmgs",
+      "label": "LMGs",
+      "weapons": [
+        "M249",
+        "M249-X",
+        "M60",
+        "Kord",
+        "RPK"
+      ]
+    },
+    {
+      "id": "smgs",
+      "label": "SMGs",
+      "weapons": [
+        "UMP",
+        "MP5",
+        "VSS",
+        "MP40",
+        "P90",
+        "CG15",
+        "Vector",
+        "MAC10",
+        "Bizon",
+        "Thompson",
+        "Thompson-X",
+        "Skorp"
+      ]
+    },
+    {
+      "id": "shotguns",
+      "label": "Shotguns",
+      "weapons": [
+        "M1014",
+        "SPAS12",
+        "M1887",
+        "M1887-X",
+        "MAG-7",
+        "Charge Buster",
+        "Trogon",
+        "M590"
+      ]
+    },
+    {
+      "id": "snipers",
+      "label": "Snipers",
+      "weapons": [
+        "AWM",
+        "AWM-Y",
+        "Kar98k",
+        "M82B",
+        "M24",
+        "VSK94",
+        "Hawk",
+        "Heal Sniper"
+      ]
+    },
+    {
+      "id": "pistols",
+      "label": "Pistol tab",
+      "weapons": [
+        "USP",
+        "Desert Eagle",
+        "G18",
+        "M1873",
+        "M500",
+        "M1917",
+        "USP-2",
+        "Mini Uzi",
+        "Heal Pistol",
+        "Heal Pistol-Y",
+        "Flamethrower"
+      ]
+    }
+  ],
+  "notes": [
+    "Names are inventory labels only; gameplay tuning and fictional attributes are configured separately.",
+    "Use original ZERO SURVIVORS artwork and UI; do not import third-party game assets."
+  ]
+}
