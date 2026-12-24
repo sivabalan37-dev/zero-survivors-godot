@@ -48,8 +48,12 @@ func build(value: String) -> void:
 func _process(delta: float) -> void:
     if not visible:
         return
-    phase += delta * 2.4
-    position = base_offset + Vector3(0, sin(phase) * 0.045, 0)
+    phase += delta * 1.35
+    position = base_offset + Vector3(
+        sin(phase) * 0.16,
+        sin(phase * 2.0) * 0.045,
+        cos(phase) * 0.14
+    )
     rotation.y = sin(phase * 0.5) * 0.12
 
 func _sphere(label: String, at: Vector3, dimensions: Vector3, color: Color) -> void:
