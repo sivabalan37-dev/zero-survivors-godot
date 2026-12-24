@@ -149,6 +149,12 @@ func play_weapon_visual_action(weapon_id: String) -> void:
     if is_instance_valid(hero_visual):
         hero_visual.play_weapon_action(weapon_id)
 
+func set_server_character_id(character_id: String) -> void:
+    # The ID comes from the authenticated match welcome packet, not local UI state.
+    var safe_id := character_id if character_id in ["kael_vanguard", "nyra_flux", "orion_spark"] else "kael_vanguard"
+    if is_instance_valid(hero_visual):
+        hero_visual.build(safe_id)
+
 func set_selected_character(character: Dictionary) -> void:
     selected_character = character.duplicate(true)
     if is_instance_valid(hero_visual):
