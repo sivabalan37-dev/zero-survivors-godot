@@ -503,6 +503,13 @@ async function spendCurrencyItem(env, uid, body) {
         });
       }
 
+      if (url.pathname === "/v1/admin/currency/gift" && request.method === "POST") {
+        const session = await requireSession(request, env);
+        const body = await readJson(request);
+        const result = await giftCurrency(env, session.sub, body);
+        return jsonResponse(request, { ok: true, ...result }, result.replayed ? 200 : 201);
+      }
+
       if (url.pathname === "/v1/wallet" && request.method === "GET") {
         const session = await requireSession(request, env);
         const wallet = await getCurrencyWallet(env, session.sub);
