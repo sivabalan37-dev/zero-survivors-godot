@@ -139,3 +139,15 @@ CREATE TABLE IF NOT EXISTS player_match_item_grants (
 
 CREATE INDEX IF NOT EXISTS idx_player_match_item_grants_match
   ON player_match_item_grants (match_id, user_id);
+
+
+-- A TOTP time step may authorize only one privileged operation per admin.
+CREATE TABLE IF NOT EXISTS currency_admin_totp_steps (
+  admin_id TEXT NOT NULL,
+  time_step INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (admin_id, time_step)
+);
+
+CREATE INDEX IF NOT EXISTS idx_currency_admin_totp_steps_created
+  ON currency_admin_totp_steps (created_at);
