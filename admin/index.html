@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<title>ZERO SURVIVORS · Admin</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1017;--panel:#141d28;--line:#293747;--gold:#ffc93c;--muted:#9aabba;--green:#55d69e;--red:#ff7777}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#edf3f8;font:15px system-ui,sans-serif}main{max-width:920px;margin:auto;padding:24px 16px 56px}header{margin:10px 0 24px}h1{font-size:25px;margin:0;color:var(--gold)}h2{font-size:18px;margin:0 0 16px}.muted{color:var(--muted);font-size:13px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin:14px 0}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}label{display:block;color:var(--muted);font-size:13px;margin-bottom:6px}input,select,button{width:100%;min-height:44px;border-radius:9px;border:1px solid var(--line);background:#0d151e;color:#edf3f8;padding:10px;font:inherit}button{background:var(--gold);color:#171717;font-weight:700;border:0;cursor:pointer}button.secondary{background:#263648;color:#fff}button:disabled{opacity:.55;cursor:wait}.actions{display:flex;gap:10px;margin-top:14px}.actions>*{flex:1}.status{min-height:22px;margin-top:10px;font-size:13px}.good{color:var(--green)}.bad{color:var(--red)}.entry{padding:12px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}.entry:first-child{border-top:0}.entry strong{color:var(--gold)}code{font-size:12px;color:#c8d5e2;white-space:normal}.hidden{display:none}@media(max-width:560px){.grid{grid-template-columns:1fr}.actions{flex-direction:column}main{padding:18px 12px 40px}}
+</style>
+</head>
+<body><main>
+<header><h1>ZERO SURVIVORS</h1><div class="muted">Currency administration · restricted access</div></header>
+<section class="panel">
+<h2>Admin session</h2>
+<label for="api">Worker API URL</label><input id="api" value="https://zero-survivors-api-v2.kakarotserver.workers.dev" autocomplete="url">
+<label for="token" style="margin-top:12px">Game session token (kept only in this page)</label><input id="token" type="password" autocomplete="off" placeholder="Paste short-lived session token">
+<div class="actions"><button id="connect">Connect & load audit</button><button class="secondary" id="clear">Clear session</button></div>
+<div id="connection" class="status muted">No admin session connected.</div>
+</section>
+<section class="panel">
+<h2>Gift currency</h2>
+<p class="muted">Every gift requires a currently authorized admin account and a fresh authenticator code. The server records the gift in its ledger and audit log.</p>
+<div class="grid">
+<div><label for="target">Player Firebase UID</label><input id="target" maxlength="128" autocomplete="off" placeholder="Target player UID"></div>
+<div><label for="currency">Currency</label><select id="currency"><option value="diamonds">Diamonds</option><option value="gold_coins">Gold Coins</option></select></div>
+<div><label for="amount">Amount (1–100,000)</label><input id="amount" type="number" min="1" max="100000" step="1" inputmode="numeric"></div>
+<div><label for="totp">Authenticator code</label><input id="totp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6 digits"></div>
+</div>
+<div class="actions"><button id="gift">Confirm currency gift</button></div>
+<div id="giftStatus" class="status muted" aria-live="polite"></div>
+</section>
+<section class="panel">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><h2>Admin audit log</h2><button class="secondary" id="refresh" style="width:auto">Refresh</button></div>
+<div id="audit" class="muted">Connect with an allowlisted admin account to view entries.</div>
+</section>
+<p class="muted">Do not use on shared devices. This page does not save your token. Always sign out by clearing the session and closing the tab. No real-money purchase controls are provided.</p>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const api=()=>$("api").value.trim().replace(/\/$/,"");
+const token=()=>$("token").value.trim();
+function status(id,message,kind="muted"){$(id).textContent=message;$(id).className="status "+kind}
+function headers(){return{"authorization":"Bearer "+token(),"content-type":"application/json"}}
+async function request(path,options={}){const response=await fetch(api()+path,{...options,headers:{...headers(),...(options.headers||{})},cache:"no-store"});let data;try{data=await response.json()}catch{throw new Error("Server returned an unreadable response ("+response.status+").")}if(!response.ok||data.ok!==true)throw new Error(data.message||"Request failed ("+response.status+").");return data}
+function renderAudit(entries){const root=$("audit");root.replaceChildren();if(!entries.length){root.textContent="No audit entries yet.";return}for(const item of entries){const row=document.createElement("div");row.className="entry";const heading=document.createElement("strong");heading.textContent=item.action||"Admin action";const meta=document.createElement("div");meta.className="muted";meta.textContent=new Date(Number(item.createdAt)*1000).toLocaleString();const target=document.createElement("div");target.textContent="Target: "+(item.targetUserId||"—");const details=document.createElement("code");try{details.textContent=JSON.stringify(JSON.parse(item.detailsJson||"{}"))}catch{details.textContent="Details unavailable"}row.append(heading,meta,target,details);root.append(row)}}
+async function loadAudit(){const data=await request("/v1/admin/currency/audit?limit=50");renderAudit(data.entries||[])}
+$("connect").addEventListener("click",async()=>{if(!token()){status("connection","Enter a game session token.","bad");return}status("connection","Checking admin access…");try{await loadAudit();status("connection","Admin access verified. Audit log loaded.","good")}catch(e){status("connection",e.message,"bad")}});
+$("clear").addEventListener("click",()=>{$("token").value="";$("totp").value="";$("target").value="";$("amount").value="";$("audit").textContent="Session cleared.";status("connection","Local session token cleared.")});
+$("refresh").addEventListener("click",async()=>{try{await loadAudit();status("connection","Audit log refreshed.","good")}catch(e){status("connection",e.message,"bad")}});
+$("gift").addEventListener("click",async()=>{const targetUserId=$("target").value.trim();const amount=Number($("amount").value);const totpCode=$("totp").value.trim();if(!targetUserId||!Number.isSafeInteger(amount)||amount<1||amount>100000||!/^\d{6}$/.test(totpCode)){status("giftStatus","Enter a player UID, valid amount and six-digit code.","bad");return}const button=$("gift");button.disabled=true;status("giftStatus","Submitting gift securely…");try{const data=await request("/v1/admin/currency/gift",{method:"POST",body:JSON.stringify({targetUserId,currency:$("currency").value,amount,totpCode,idempotencyKey:crypto.randomUUID()})});status("giftStatus","Gift recorded. Transaction: "+data.transaction.transactionId,"good");$("totp").value="";await loadAudit()}catch(e){status("giftStatus",e.message,"bad")}finally{button.disabled=false}});
+</script></body></html>
