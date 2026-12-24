@@ -621,14 +621,14 @@ func _build_currency_shop_panel() -> void:
 
     var shop_toggle := Button.new()
     shop_toggle.text = "SHOP"
-    shop_toggle.anchor_left = 1.0
-    shop_toggle.anchor_right = 1.0
-    shop_toggle.anchor_top = 0.0
-    shop_toggle.anchor_bottom = 0.0
-    shop_toggle.offset_left = -190
-    shop_toggle.offset_right = -105
-    shop_toggle.offset_top = 74
-    shop_toggle.offset_bottom = 116
+    shop_toggle.anchor_left = 0.02
+    shop_toggle.anchor_right = 0.02
+    shop_toggle.anchor_top = 0.02
+    shop_toggle.anchor_bottom = 0.02
+    shop_toggle.offset_left = 420
+    shop_toggle.offset_right = 510
+    shop_toggle.offset_top = 12
+    shop_toggle.offset_bottom = 52
     shop_toggle.z_index = 20
     shop_toggle.pressed.connect(func():
         currency_shop_panel.visible = not currency_shop_panel.visible
