@@ -862,6 +862,18 @@ func _on_energy_wall_state_updated(walls: Array) -> void:
             durability_bar.add_child(bar_fill)
             visual.add_child(durability_bar)
 
+            var lifetime_label := Label3D.new()
+            lifetime_label.name = "Lifetime"
+            lifetime_label.text = "18.0s"
+            lifetime_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+            lifetime_label.font_size = 40
+            lifetime_label.pixel_size = 0.006
+            lifetime_label.outline_size = 8
+            lifetime_label.outline_modulate = Color(0.005, 0.015, 0.03, 1.0)
+            lifetime_label.modulate = Color(0.72, 0.96, 1.0)
+            lifetime_label.position = Vector3(0.0, box.size.y * 0.5 + 0.52, 0.0)
+            visual.add_child(lifetime_label)
+
             add_child(visual)
             energy_wall_visuals[wall_id] = visual
         var position_data: Dictionary = details.get("position", {}) if details.get("position", {}) is Dictionary else {}
@@ -871,6 +883,7 @@ func _on_energy_wall_state_updated(walls: Array) -> void:
             float(position_data.get("z", 0.0))
         )
         visual.rotation.y = float(details.get("facing", 0.0))
+        visual.set_meta("expires_at_ms", int(details.get("expiresAt", 0)))
         if is_new_wall and is_instance_valid(combat_feedback):
             combat_feedback.play_energy_wall_deploy(
                 visual.global_position - Vector3(0.0, 1.4, 0.0),
@@ -916,6 +929,19 @@ func _update_energy_wall_warning() -> void:
         var visual: Node3D = energy_wall_visuals[wall_id]
         if not is_instance_valid(visual) or visual.get_child_count() == 0:
             continue
+
+        var lifetime_label := visual.get_node_or_null("Lifetime") as Label3D
+        if is_instance_valid(lifetime_label):
+            var expires_at_ms := int(visual.get_meta("expires_at_ms", 0))
+            var server_now_ms := backend_client.get_server_time_ms() if is_instance_valid(backend_client) else int(Time.get_unix_time_from_system() * 1000.0)
+            var remaining_ms := maxi(0, expires_at_ms - server_now_ms)
+            lifetime_label.text = "%.1fs" % (float(remaining_ms) / 1000.0)
+            if remaining_ms <= 5000:
+                var timer_pulse := 0.65 + 0.35 * sin(float(Time.get_ticks_msec()) * 0.016)
+                lifetime_label.modulate = Color(1.0, 0.28 + timer_pulse * 0.28, 0.08)
+            else:
+                lifetime_label.modulate = Color(0.72, 0.96, 1.0)
+
         var wall_mesh := visual.get_child(0) as MeshInstance3D
         if not is_instance_valid(wall_mesh) or not wall_mesh.mesh is BoxMesh:
             continue
