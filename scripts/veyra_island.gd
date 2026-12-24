@@ -116,6 +116,7 @@ var poi_root: Node3D
 
 func _ready() -> void:
     _build_ocean_and_land()
+    _build_island_boundary()
     _build_rivers()
     _build_roads()
     _build_locations()
@@ -493,3 +494,50 @@ func _build_reboot_beacons() -> void:
         mast.material_override = _material(Color(0.1,0.85,0.95))
         beacon.add_child(mast)
         add_child(beacon)
+
+func _build_island_boundary() -> void:
+    # Keep players inside the 220 x 220 playable island. The low dark-rock
+    # perimeter is visible from the ground and also provides solid collision.
+    var wall_material := _material(Color(0.12, 0.19, 0.20))
+    var wall_height := 7.0
+    var wall_thickness := 3.0
+    var half_size := ISLAND_SIZE * 0.5
+    var segments := 12
+    var segment_length := ISLAND_SIZE / float(segments)
+
+    for side in range(4):
+        for index in range(segments):
+            var body := StaticBody3D.new()
+            body.name = "CoastBoundary_%d_%02d" % [side, index]
+
+            var center := -half_size + segment_length * (float(index) + 0.5)
+            var dimensions := Vector3(wall_thickness, wall_height, segment_length + 0.5)
+            var position := Vector3.ZERO
+
+            if side == 0:
+                position = Vector3(-half_size, wall_height * 0.5 - 1.0, center)
+            elif side == 1:
+                position = Vector3(half_size, wall_height * 0.5 - 1.0, center)
+            elif side == 2:
+                position = Vector3(center, wall_height * 0.5 - 1.0, -half_size)
+                dimensions = Vector3(segment_length + 0.5, wall_height, wall_thickness)
+            else:
+                position = Vector3(center, wall_height * 0.5 - 1.0, half_size)
+                dimensions = Vector3(segment_length + 0.5, wall_height, wall_thickness)
+
+            body.position = position
+
+            var visual := MeshInstance3D.new()
+            var mesh := BoxMesh.new()
+            mesh.size = dimensions
+            visual.mesh = mesh
+            visual.material_override = wall_material
+            body.add_child(visual)
+
+            var collision := CollisionShape3D.new()
+            var shape := BoxShape3D.new()
+            shape.size = dimensions
+            collision.shape = shape
+            body.add_child(collision)
+            add_child(body)
+
