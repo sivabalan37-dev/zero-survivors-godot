@@ -234,7 +234,7 @@ function decodeBase32(value) {
 }
 
 export async function verifyTotpCode(secretBase32, code, nowMs = Date.now()) {
-  if (typeof code !== "string" || !/^\\d{6}$/.test(code)) return false;
+  if (typeof code !== "string" || !/^[0-9]{6}$/.test(code)) return false;
   const secret = decodeBase32(secretBase32);
   if (!secret || secret.length < 16) return false;
   const counter = Math.floor(nowMs / 30000);
