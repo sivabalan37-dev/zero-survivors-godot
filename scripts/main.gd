@@ -23,6 +23,7 @@ const HUD_EDITOR_SCRIPT := preload("res://scripts/hud_layout_editor.gd")
 const WEAPON_CATALOG_PANEL_SCRIPT := preload("res://scripts/weapon_catalog_panel.gd")
 const CURRENCY_SHOP_PANEL_SCRIPT := preload("res://scripts/currency_shop_panel.gd")
 const COLLECTION_PANEL_SCRIPT := preload("res://scripts/collection_panel.gd")
+const MISSIONS_PANEL_SCRIPT := preload("res://scripts/missions_panel.gd")
 
 var player: CharacterBody3D
 var status_label: Label
@@ -115,6 +116,7 @@ var hud_layout_editor: Node
 var weapon_catalog_panel: Control
 var currency_shop_panel: Control
 var collection_panel: Control
+var missions_panel: Control
 var lobby_hub: Control
 var lobby_wallet_label: Label
 var lobby_status_label: Label
@@ -141,6 +143,7 @@ func _ready() -> void:
     _build_matchmaking_panel()
     _build_currency_shop_panel()
     _build_collection_panel()
+    _build_missions_panel()
     _build_lobby_hub()
     if backend_client.has_signal("currency_wallet_received"):
         backend_client.currency_wallet_received.connect(_on_lobby_wallet_received)
@@ -696,10 +699,21 @@ func _open_lobby_section(section: String) -> void:
             account_panel.visible = true
         "settings":
             settings_menu.visible = true
+        "missions":
+            missions_panel.visible = true
+            missions_panel.call("refresh_missions")
         "play":
             matchmaking_panel.visible = true
-        "missions", "events", "friends":
+        "events", "friends":
             lobby_status_label.text = "%s • NOT AVAILABLE YET" % section.to_upper()
+
+func _build_missions_panel() -> void:
+    missions_panel = MISSIONS_PANEL_SCRIPT.new()
+    missions_panel.name = "MissionsPanel"
+    missions_panel.backend = backend_client
+    missions_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+    missions_panel.visible = false
+    hud_layer.add_child(missions_panel)
 
 func _build_lobby_hub() -> void:
     lobby_hub = Control.new()
