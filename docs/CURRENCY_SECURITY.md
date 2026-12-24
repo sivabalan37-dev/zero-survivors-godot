@@ -70,3 +70,10 @@ The Godot client now includes a landscape SHOP overlay. It reads the authenticat
 The client refreshes the wallet after a successful server response. Purchases are recorded in `player_item_inventory`; this is a persistent ownership record and is not yet wired into the live match equipment/inventory system. The active catalogue is intentionally empty until trusted server-side item definitions and prices are configured. No real-money purchase flow, store receipt verification, refund processing, or admin gifting is enabled by this UI.
 
 Private wallet responses use `Cache-Control: no-store`. The Cloudflare D1 schema still must be applied before these routes can work. Source changes have been committed, but they have not been runtime-tested or deployed.
+
+
+## Persistent shop items entering a match
+
+At match connection, the authoritative MatchInstance checks the authenticated player ID and match ID against D1. Compatible purchased items are transferred from `player_item_inventory` into a match-scoped grant ledger (`player_match_item_grants`), then added to the server-owned live inventory. The unique (user, match, item) key and the Durable Object's `shopItemsProvisioned` marker make reconnect retries idempotent. Only item IDs defined in the server's `GAME_ITEMS` catalog are eligible; client requests cannot select quantities.
+
+This is source implementation only. Apply the additive D1 schema migration before deploying. It has not been run against a live D1 database or tested in a live multiplayer match.
