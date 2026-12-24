@@ -13,6 +13,12 @@ var visible_weapon_names: Array[String] = []
 var catalog: Dictionary = {}
 var categories: Array = []
 var shade: ColorRect
+signal equip_requested(item_id: String)
+var owned_items: Dictionary = {}
+var equipped_tool := "arc_tool"
+var supported_status: Label
+var pulse_equip_button: Button
+var nova_equip_button: Button
 
 func _ready() -> void:
     name = "WeaponCatalogPanel"
@@ -78,9 +84,39 @@ func _build_ui() -> void:
     header.add_child(close_button)
 
     var note := Label.new()
-    note.text = "WEAPON REFERENCE • EQUIPPING IS NOT ENABLED IN THIS PANEL"
+    note.text = "REFERENCE CATALOGUE • SERVER-SUPPORTED EQUIPMENT BELOW"
     note.add_theme_font_size_override("font_size", 11)
     layout.add_child(note)
+
+    var supported_title := Label.new()
+    supported_title.text = "MATCH-READY ENERGY WEAPONS"
+    supported_title.add_theme_font_size_override("font_size", 15)
+    layout.add_child(supported_title)
+
+    supported_status = Label.new()
+    supported_status.text = "Connect to an online match to equip owned weapons."
+    supported_status.add_theme_font_size_override("font_size", 11)
+    layout.add_child(supported_status)
+
+    var supported_row := HBoxContainer.new()
+    layout.add_child(supported_row)
+    var arc_button := Button.new()
+    arc_button.text = "ARC TOOL • DEFAULT"
+    arc_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    arc_button.pressed.connect(func(): equip_requested.emit("arc_tool"))
+    supported_row.add_child(arc_button)
+
+    pulse_equip_button = Button.new()
+    pulse_equip_button.text = "EQUIP PULSE"
+    pulse_equip_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    pulse_equip_button.pressed.connect(func(): equip_requested.emit("pulse_carbine"))
+    supported_row.add_child(pulse_equip_button)
+
+    nova_equip_button = Button.new()
+    nova_equip_button.text = "EQUIP NOVA"
+    nova_equip_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    nova_equip_button.pressed.connect(func(): equip_requested.emit("nova_repeater"))
+    supported_row.add_child(nova_equip_button)
 
     category_picker = OptionButton.new()
     category_picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -149,6 +185,25 @@ func _refresh_weapon_list() -> void:
 func _on_weapon_selected(index: int) -> void:
     if index >= 0 and index < visible_weapon_names.size():
         detail_label.text = "SELECTED: %s\\nReference only. Match equipment is managed separately." % visible_weapon_names[index]
+
+func set_server_inventory(inventory: Dictionary, online: bool) -> void:
+    var items: Variant = inventory.get("items", {})
+    var equipped: Variant = inventory.get("equipped", {})
+    owned_items = items.duplicate(true) if items is Dictionary else {}
+    equipped_tool = str(equipped.get("tool", "arc_tool")) if equipped is Dictionary else "arc_tool"
+    if not is_instance_valid(supported_status):
+        return
+    var pulse_count := int(owned_items.get("pulse_carbine", 0))
+    var nova_count := int(owned_items.get("nova_repeater", 0))
+    supported_status.text = "ONLINE • OWNED: Pulse %d | Nova %d | EQUIPPED: %s" % [
+        pulse_count, nova_count, equipped_tool.replace("_", " ").to_upper()
+    ] if online else "OFFLINE • Join an online match to equip weapons."
+    pulse_equip_button.disabled = not online or pulse_count < 1 or equipped_tool == "pulse_carbine"
+    nova_equip_button.disabled = not online or nova_count < 1 or equipped_tool == "nova_repeater"
+
+func show_equip_result(message: String) -> void:
+    if is_instance_valid(supported_status):
+        supported_status.text = message
 
 func toggle_panel() -> void:
     shade.visible = not shade.visible
