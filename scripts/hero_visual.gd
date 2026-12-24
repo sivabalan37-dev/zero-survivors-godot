@@ -5,6 +5,8 @@ class_name ZeroSurvivorsHeroVisual
 # No external assets or copyrighted character likenesses are used.
 const PALETTES := {
     "kael_vanguard": [Color("#d8e3e8"), Color("#e0a52e"), Color("#263744")],
+    "nyra_flux": [Color("#4bc7d8"), Color("#d9fbff"), Color("#17465b")],
+    "orion_spark": [Color("#e1a84a"), Color("#fff0a8"), Color("#49351d")],
     "mira_tide": [Color("#67c9d5"), Color("#eaf7f5"), Color("#17647b")],
     "ren_sol": [Color("#f1bb42"), Color("#fff0bd"), Color("#9b4b26")],
     "aya_kestrel": [Color("#bb7bdb"), Color("#f0d8ff"), Color("#39264f")],
@@ -73,6 +75,19 @@ func build(character_id: String) -> void:
     _build_energy_tool(primary)
     _part("Left boot", BoxMesh.new(), Vector3(-0.19, 0.10, -0.07), Vector3(0.34, 0.20, 0.48), accent_material)
     _part("Right boot", BoxMesh.new(), Vector3(0.19, 0.10, -0.07), Vector3(0.34, 0.20, 0.48), accent_material)
+
+    # Small silhouette details keep the collection heroes recognizable at mobile scale.
+    match character_id:
+        "nyra_flux":
+            _part("Flux crest", BoxMesh.new(), Vector3(0, 1.98, 0.02), Vector3(0.13, 0.34, 0.18), trim_material)
+            _part("Flux left fin", BoxMesh.new(), Vector3(-0.56, 1.28, 0.08), Vector3(0.22, 0.48, 0.16), primary)
+            _part("Flux right fin", BoxMesh.new(), Vector3(0.56, 1.28, 0.08), Vector3(0.22, 0.48, 0.16), primary)
+            _part("Flux belt core", SphereMesh.new(), Vector3(0, 0.70, -0.30), Vector3(0.18, 0.18, 0.10), trim_material)
+        "orion_spark":
+            _part("Spark crown", BoxMesh.new(), Vector3(0, 1.94, 0), Vector3(0.48, 0.12, 0.20), trim_material)
+            _part("Spark shoulder left", BoxMesh.new(), Vector3(-0.47, 1.38, 0.02), Vector3(0.38, 0.18, 0.38), accent_material)
+            _part("Spark shoulder right", BoxMesh.new(), Vector3(0.47, 1.38, 0.02), Vector3(0.38, 0.18, 0.38), accent_material)
+            _part("Spark back mantle", BoxMesh.new(), Vector3(0, 0.96, 0.42), Vector3(0.72, 0.82, 0.12), dark_material)
     set_equipment(saved_equipment)
 
 func set_equipment(equipment: Dictionary) -> void:
