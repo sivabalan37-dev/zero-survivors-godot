@@ -1881,12 +1881,12 @@ export class MatchInstance {
       if (!player || !player.connected || player.connectionId !== attachment.connectionId) return { code: "PLAYER_NOT_ACTIVE" };
       if (player.eliminated === true) return { code: "PLAYER_ELIMINATED" };
       if (payload.type === "character_select") {
-        if (typeof payload.characterId !== "string" || !Object.hasOwn(CHARACTER_SKILLS, payload.characterId)) {
-          return { code: "INVALID_CHARACTER" };
+        // Equipped characters are fixed by the authenticated D1 loadout at match
+        // authorization. WebSocket clients cannot replace that server-owned choice.
+        if (typeof payload.characterId !== "string" || payload.characterId !== (player.characterId || "kael_vanguard")) {
+          return { code: "CHARACTER_LOADOUT_LOCKED" };
         }
-        const updated = { ...player, characterId: payload.characterId, activeSkill: null };
-        await txn.put(key, updated);
-        return { code: "OK", player: updated, selected: true };
+        return { code: "OK", player, selected: true };
       }
       if (payload.type === "skill_activate") {
         const activated = activateCharacterSkill(player, now);
