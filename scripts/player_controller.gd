@@ -74,7 +74,7 @@ func _ready() -> void:
 
     pet_visual = PET_VISUAL_SCRIPT.new()
     pet_visual.name = "CosmeticPet"
-    hero_visual.add_child(pet_visual)
+    add_child(pet_visual)
     pet_visual.build("")
 
     body_collider = CollisionShape3D.new()
