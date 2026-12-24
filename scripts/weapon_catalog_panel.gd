@@ -7,6 +7,9 @@ const CATALOG_PATH := "res://data/weapon_catalog.json"
 var category_picker: OptionButton
 var weapon_list: ItemList
 var detail_label: Label
+var search_input: LineEdit
+var count_label: Label
+var visible_weapon_names: Array[String] = []
 var catalog: Dictionary = {}
 var categories: Array = []
 var shade: ColorRect
@@ -83,6 +86,16 @@ func _build_ui() -> void:
     category_picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     category_picker.item_selected.connect(_on_category_selected)
     layout.add_child(category_picker)
+
+    search_input = LineEdit.new()
+    search_input.placeholder_text = "Search all weapons in this category..."
+    search_input.clear_button_enabled = true
+    search_input.text_changed.connect(_on_search_changed)
+    layout.add_child(search_input)
+
+    count_label = Label.new()
+    count_label.add_theme_font_size_override("font_size", 11)
+    layout.add_child(count_label)
 
     weapon_list = ItemList.new()
     weapon_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
