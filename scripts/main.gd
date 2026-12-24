@@ -437,6 +437,7 @@ func _on_match_instance_connected(details: Dictionary) -> void:
         _on_storm_state_received(initial_storm)
     if not local_player_ref.is_empty():
         player.set_server_character_id(str(local_info.get("characterId", "kael_vanguard")))
+        player.set_server_pet_id(str(local_info.get("petId", "")))
         player.enter_network_match(local_info)
         player.set_vehicle_occupancy(str(local_info.get("vehicleId", "")), str(local_info.get("vehicleSeat", "")))
         jump_button.disabled = player.vehicle_mode_enabled
@@ -545,6 +546,10 @@ func _apply_remote_player_entry(entry: Dictionary) -> void:
     if is_instance_valid(remote_visual):
         var equipment: Dictionary = entry.get("equipment", {}) if entry.get("equipment", {}) is Dictionary else {}
         remote_visual.set_equipment(equipment)
+    var pet_id := str(entry.get("petId", ""))
+    if pet_id not in ["emberling", "holo_fox", "skyfinch"]:
+        pet_id = ""
+    remote.set_meta("pet_id", pet_id)
     var skill_active: Dictionary = entry.get("skillActive", {}) if entry.get("skillActive", {}) is Dictionary else {}
     var concealed := str(skill_active.get("type", "")) == "stealth" and int(skill_active.get("expiresAt", 0)) > int(Time.get_unix_time_from_system() * 1000.0)
     if eliminated and not was_eliminated and is_instance_valid(remote_visual):
