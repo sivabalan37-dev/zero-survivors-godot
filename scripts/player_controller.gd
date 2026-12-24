@@ -155,6 +155,11 @@ func set_server_character_id(character_id: String) -> void:
     if is_instance_valid(hero_visual):
         hero_visual.build(safe_id)
 
+func set_server_pet_id(_pet_id: String) -> void:
+    # Cosmetic pet visuals are handled by the companion node in the next layer.
+    # Keep the ID server-originated and do not apply client-side gameplay effects.
+    pass
+
 func set_selected_character(character: Dictionary) -> void:
     selected_character = character.duplicate(true)
     if is_instance_valid(hero_visual):
