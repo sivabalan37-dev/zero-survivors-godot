@@ -253,7 +253,95 @@ async function claimUsername(env, uid, value) {
   throw new ApiError("USERNAME_CLAIM_FAILED", "The username could not be reserved. Please try again.", 503);
 }
 
-export default {
+
+async function getCurrencyWallet(env, uid) {
+  if (!env.DB) throw new ApiError("DATABASE_UNAVAILABLE", "Wallet service is not configured.", 503);
+  const now = Math.floor(Date.now() / 1000);
+  await env.DB.prepare(
+    "INSERT OR IGNORE INTO player_wallets (user_id, diamonds, gold_coins, updated_at) VALUES (?, 0, 0, ?)"
+  ).bind(uid, now).run();
+  const wallet = await env.DB.prepare(
+    "SELECT diamonds, gold_coins, updated_at FROM player_wallets WHERE user_id = ? LIMIT 1"
+  ).bind(uid).first();
+  if (!wallet) throw new ApiError("WALLET_UNAVAILABLE", "Your wallet could not be loaded.", 503);
+  const packs = await env.DB.prepare(
+    "SELECT pack_id AS packId, store, store_product_id AS productId, diamonds, gold_coins AS goldCoins FROM currency_shop_packs WHERE active = 1 ORDER BY pack_id"
+  ).all();
+  return {
+    diamonds: Number(wallet.diamonds),
+    goldCoins: Number(wallet.gold_coins),
+    updatedAt: Number(wallet.updated_at),
+    shopPacks: packs.results || []
+  };
+}
+
+async function spendCurrencyItem(env, uid, body) {
+  if (!env.DB) throw new ApiError("DATABASE_UNAVAILABLE", "Wallet service is not configured.", 503);
+  const itemId = body?.itemId;
+  const idempotencyKey = body?.idempotencyKey;
+  if (typeof itemId !== "string" || !/^[a-z0-9_]{2,48}$/.test(itemId)) {
+    throw new ApiError("INVALID_ITEM", "Choose a valid shop item.", 400);
+  }
+  if (typeof idempotencyKey !== "string" || !/^[A-Za-z0-9_-]{16,80}$/.test(idempotencyKey)) {
+    throw new ApiError("INVALID_IDEMPOTENCY_KEY", "A unique purchase request ID is required.", 400);
+  }
+
+  const previous = await env.DB.prepare(
+    "SELECT transaction_id AS transactionId, currency, amount_delta AS amountDelta, balance_after AS balanceAfter, reference_id AS itemId FROM currency_transactions WHERE user_id = ? AND idempotency_key = ? LIMIT 1"
+  ).bind(uid, idempotencyKey).first();
+  if (previous) {
+    return { replayed: true, transaction: previous };
+  }
+
+  const item = await env.DB.prepare(
+    "SELECT item_id AS itemId, currency, cost, active FROM currency_spend_items WHERE item_id = ? LIMIT 1"
+  ).bind(itemId).first();
+  if (!item || Number(item.active) !== 1 || !["diamonds", "gold_coins"].includes(item.currency)
+      || !Number.isSafeInteger(Number(item.cost)) || Number(item.cost) <= 0) {
+    throw new ApiError("ITEM_UNAVAILABLE", "This shop item is not available.", 404);
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  const transactionId = crypto.randomUUID();
+  const balanceColumn = item.currency === "diamonds" ? "diamonds" : "gold_coins";
+  const delta = -Number(item.cost);
+  const statements = [
+    env.DB.prepare(
+      `UPDATE player_wallets SET ${balanceColumn} = ${balanceColumn} - ?, updated_at = ? WHERE user_id = ? AND ${balanceColumn} >= ?`
+    ).bind(Number(item.cost), now, uid, Number(item.cost)),
+    env.DB.prepare(
+      "INSERT INTO currency_transactions (transaction_id, user_id, currency, amount_delta, balance_after, reason, reference_id, idempotency_key, created_at) SELECT ?, ?, ?, ?, " + balanceColumn + ", 'spend', ?, ?, ? FROM player_wallets WHERE user_id = ? AND changes() = 1"
+    ).bind(transactionId, uid, item.currency, delta, itemId, idempotencyKey, now, uid),
+    env.DB.prepare(
+      "INSERT INTO player_item_inventory (user_id, item_id, quantity, updated_at) SELECT ?, ?, 1, ? WHERE EXISTS (SELECT 1 FROM currency_transactions WHERE transaction_id = ?)"
+    ).bind(uid, itemId, now, transactionId)
+  ];
+
+  try {
+    await env.DB.batch(statements);
+  } catch {
+    const replay = await env.DB.prepare(
+      "SELECT transaction_id AS transactionId, currency, amount_delta AS amountDelta, balance_after AS balanceAfter, reference_id AS itemId FROM currency_transactions WHERE user_id = ? AND idempotency_key = ? LIMIT 1"
+    ).bind(uid, idempotencyKey).first();
+    if (replay) return { replayed: true, transaction: replay };
+    throw new ApiError("SPEND_CONFLICT", "This purchase could not be completed. Check your balance and try again.", 409);
+  }
+
+  const transaction = await env.DB.prepare(
+    "SELECT transaction_id AS transactionId, currency, amount_delta AS amountDelta, balance_after AS balanceAfter, reference_id AS itemId FROM currency_transactions WHERE transaction_id = ? AND user_id = ? LIMIT 1"
+  ).bind(transactionId, uid).first();
+  if (!transaction) {
+    const wallet = await env.DB.prepare(
+      "SELECT " + balanceColumn + " AS balance FROM player_wallets WHERE user_id = ? LIMIT 1"
+    ).bind(uid).first();
+    if (!wallet || Number(wallet.balance) < 0) {
+      throw new ApiError("INSUFFICIENT_FUNDS", "You do not have enough currency for this item.", 409);
+    }
+    throw new ApiError("SPEND_FAILED", "The purchase could not be completed.", 503);
+  }
+  return { replayed: false, transaction };
+}
+\nexport default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
@@ -293,6 +381,19 @@ export default {
           expiresAt,
           expiresIn: SESSION_TTL_SECONDS
         });
+      }
+
+      if (url.pathname === "/v1/wallet" && request.method === "GET") {
+        const session = await requireSession(request, env);
+        const wallet = await getCurrencyWallet(env, session.sub);
+        return jsonResponse(request, { ok: true, wallet });
+      }
+
+      if (url.pathname === "/v1/wallet/spend" && request.method === "POST") {
+        const session = await requireSession(request, env);
+        const body = await readJson(request);
+        const result = await spendCurrencyItem(env, session.sub, body);
+        return jsonResponse(request, { ok: true, ...result }, result.replayed ? 200 : 201);
       }
 
       if (url.pathname === "/v1/me" && request.method === "GET") {
