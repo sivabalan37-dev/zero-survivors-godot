@@ -383,9 +383,10 @@ export class MatchInstance {
 
     const {
       grantHash, playerId, playerRef, matchId, instanceId, ticketId,
-      team, spawn, expiresAt
+      characterId, team, spawn, expiresAt
     } = body || {};
-    if (!validText(grantHash, 40, 64) || !/^[A-Za-z0-9_-]+$/.test(grantHash)
+    if (!["kael_vanguard", "nyra_flux", "orion_spark"].includes(characterId)
+      || !validText(grantHash, 40, 64) || !/^[A-Za-z0-9_-]+$/.test(grantHash)
       || !validText(playerId, 1, 128) || !validText(playerRef, 3, 32)
       || !/^zs_[A-Za-z0-9]{10,30}$/.test(matchId || "")
       || !/^zsi_[A-Za-z0-9]{10,30}$/.test(instanceId || "")
@@ -434,6 +435,7 @@ export class MatchInstance {
         matchId,
         instanceId,
         ticketId,
+        characterId,
         team,
         spawn,
         expiresAt,
@@ -518,6 +520,7 @@ export class MatchInstance {
         connectionId,
         playerRef: entry.playerRef,
         ticketId: entry.ticketId,
+        characterId: existing?.characterId || entry.characterId || "kael_vanguard",
         teamId: entry.team.teamId,
         teamIndex: entry.team.teamIndex,
         teamPosition: entry.team.teamPosition,
