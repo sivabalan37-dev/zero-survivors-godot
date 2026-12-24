@@ -27,6 +27,9 @@ signal combat_event_received(details: Dictionary)
 signal request_failed(action: String, message: String)
 signal currency_wallet_received(wallet: Dictionary)
 signal currency_spend_completed(result: Dictionary)
+signal collection_received(collection: Dictionary)
+signal collection_purchase_completed(result: Dictionary)
+signal collection_equip_completed(result: Dictionary)
 
 var base_url := ""
 var session_token := ""
@@ -92,6 +95,34 @@ func spend_currency_item(item_id: String) -> void:
         "itemId": item_id,
         "idempotencyKey": request_id
     }, session_token)
+
+func get_collection() -> void:
+    if not has_valid_session():
+        request_failed.emit("collection", "Sign in to your game account to view characters and pets.")
+        return
+    _send_request("collection", "/v1/collection", {}, session_token, HTTPClient.METHOD_GET)
+
+func purchase_collection_asset(asset_id: String) -> void:
+    if not has_valid_session():
+        request_failed.emit("collection_purchase", "Your game session expired. Sign in again.")
+        return
+    if not _is_valid_currency_item_id(asset_id):
+        request_failed.emit("collection_purchase", "That collection item is invalid.")
+        return
+    var crypto := Crypto.new()
+    _send_request("collection_purchase", "/v1/collection/purchase", {
+        "assetId": asset_id,
+        "idempotencyKey": crypto.generate_random_bytes(16).hex_encode()
+    }, session_token)
+
+func equip_collection_asset(asset_id: String) -> void:
+    if not has_valid_session():
+        request_failed.emit("collection_equip", "Your game session expired. Sign in again.")
+        return
+    if not _is_valid_currency_item_id(asset_id):
+        request_failed.emit("collection_equip", "That collection item is invalid.")
+        return
+    _send_request("collection_equip", "/v1/collection/equip", {"assetId": asset_id}, session_token)
 
 func _is_valid_currency_item_id(value: String) -> bool:
     var validator := RegEx.new()
@@ -490,6 +521,13 @@ func _on_request_completed(_result: int, response_code: int, _headers: PackedStr
             currency_wallet_received.emit(wallet)
         "currency_spend":
             currency_spend_completed.emit(parsed)
+        "collection":
+            var collection: Dictionary = parsed.get("collection", {}) if parsed.get("collection", {}) is Dictionary else {}
+            collection_received.emit(collection)
+        "collection_purchase":
+            collection_purchase_completed.emit(parsed)
+        "collection_equip":
+            collection_equip_completed.emit(parsed)
         "matchmaking":
             var ticket = parsed.get("ticket", {})
             matchmaking_ticket_updated.emit(ticket if ticket is Dictionary else {})
