@@ -110,9 +110,14 @@ export async function equipCollectionAsset(env, uid, body) {
   ).bind(uid, asset.id, asset.type).first();
   if (!owned) throw collectionError("ASSET_NOT_OWNED", "Unlock this item before equipping it.", 403);
   const now = Math.floor(Date.now() / 1000);
+  const current = await env.DB.prepare(
+    "SELECT character_id AS characterId, pet_id AS petId FROM player_collection_loadouts WHERE user_id = ? LIMIT 1"
+  ).bind(uid).first();
+  const characterId = asset.type === "character" ? asset.id : (current?.characterId || "kael_vanguard");
+  const petId = asset.type === "pet" ? asset.id : (current?.petId || null);
   await env.DB.prepare(
     "INSERT INTO player_collection_loadouts (user_id, character_id, pet_id, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET character_id = excluded.character_id, pet_id = excluded.pet_id, updated_at = excluded.updated_at"
-  ).bind(uid, asset.type === "character" ? asset.id : "kael_vanguard", asset.type === "pet" ? asset.id : null, now).run();
+  ).bind(uid, characterId, petId, now).run();
   const equipped = await env.DB.prepare(
     "SELECT character_id AS characterId, pet_id AS petId FROM player_collection_loadouts WHERE user_id = ? LIMIT 1"
   ).bind(uid).first();
