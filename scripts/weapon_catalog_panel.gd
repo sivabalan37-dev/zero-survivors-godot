@@ -1,0 +1,115 @@
+extends Control
+## Lightweight, local-only weapon catalogue browser.
+## This is a reference panel; it does not equip weapons or change match authority.
+
+const CATALOG_PATH := "res://data/weapon_catalog.json"
+
+var category_picker: OptionButton
+var weapon_list: ItemList
+var detail_label: Label
+var catalog: Dictionary = {}
+var categories: Array = []
+
+func _ready() -> void:
+    name = "WeaponCatalogPanel"
+    set_anchors_preset(Control.PRESET_FULL_RECT)
+    mouse_filter = Control.MOUSE_FILTER_IGNORE
+    _load_catalog()
+    _build_ui()
+    visible = false
+
+func _load_catalog() -> void:
+    if not FileAccess.file_exists(CATALOG_PATH):
+        push_warning("Weapon catalogue file is missing.")
+        return
+    var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(CATALOG_PATH))
+    if parsed is Dictionary and parsed.get("categories", []) is Array:
+        catalog = parsed
+        categories = catalog.get("categories", [])
+    else:
+        push_warning("Weapon catalogue JSON is invalid.")
+
+func _build_ui() -> void:
+    var shade := ColorRect.new()
+    shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+    shade.color = Color(0.015, 0.025, 0.045, 0.88)
+    shade.mouse_filter = Control.MOUSE_FILTER_STOP
+    add_child(shade)
+
+    var panel := PanelContainer.new()
+    panel.anchor_left = 0.12
+    panel.anchor_top = 0.10
+    panel.anchor_right = 0.88
+    panel.anchor_bottom = 0.90
+    shade.add_child(panel)
+
+    var layout := VBoxContainer.new()
+    layout.add_theme_constant_override("separation", 8)
+    panel.add_child(layout)
+
+    var header := HBoxContainer.new()
+    layout.add_child(header)
+    var title := Label.new()
+    title.text = "ZERO SURVIVORS  •  ARSENAL"
+    title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    title.add_theme_font_size_override("font_size", 20)
+    header.add_child(title)
+
+    var close_button := Button.new()
+    close_button.text = "CLOSE"
+    close_button.pressed.connect(func(): visible = false)
+    header.add_child(close_button)
+
+    var note := Label.new()
+    note.text = "WEAPON REFERENCE • EQUIPPING IS NOT ENABLED IN THIS PANEL"
+    note.add_theme_font_size_override("font_size", 11)
+    layout.add_child(note)
+
+    category_picker = OptionButton.new()
+    category_picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    category_picker.item_selected.connect(_on_category_selected)
+    layout.add_child(category_picker)
+
+    weapon_list = ItemList.new()
+    weapon_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    weapon_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    weapon_list.columns = 2
+    weapon_list.fixed_column_width = 230
+    weapon_list.item_selected.connect(_on_weapon_selected)
+    layout.add_child(weapon_list)
+
+    detail_label = Label.new()
+    detail_label.text = "Select a category and weapon."
+    detail_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    layout.add_child(detail_label)
+
+    for category in categories:
+        if category is Dictionary:
+            category_picker.add_item(str(category.get("label", "Category")))
+    if category_picker.item_count > 0:
+        category_picker.select(0)
+        _show_category(0)
+
+func _on_category_selected(index: int) -> void:
+    _show_category(index)
+
+func _show_category(index: int) -> void:
+    weapon_list.clear()
+    detail_label.text = "Select a weapon to view its name."
+    if index < 0 or index >= categories.size():
+        return
+    var category: Dictionary = categories[index]
+    var names: Array = category.get("weapons", [])
+    for weapon in names:
+        weapon_list.add_item(str(weapon))
+
+func _on_weapon_selected(index: int) -> void:
+    var category_index := category_picker.selected
+    if category_index < 0 or category_index >= categories.size():
+        return
+    var names: Array = categories[category_index].get("weapons", [])
+    if index >= 0 and index < names.size():
+        detail_label.text = "SELECTED: %s\nGameplay stats and match equipment are configured separately." % str(names[index])
+
+func toggle_panel() -> void:
+    visible = not visible
