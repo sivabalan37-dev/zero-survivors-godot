@@ -328,6 +328,7 @@ function publicPlayer(player) {
       createdAt: player.lootCrate.createdAt
     } : null,
     characterId: player.characterId || "kael_vanguard",
+    petId: player.petId || "",
     shield: Number.isFinite(player.shield) ? player.shield : 0,
     skillCooldownUntil: player.skillCooldownUntil || 0,
     skillActive: player.activeSkill && player.activeSkill.expiresAt > Date.now() ? player.activeSkill : null,
@@ -383,9 +384,10 @@ export class MatchInstance {
 
     const {
       grantHash, playerId, playerRef, matchId, instanceId, ticketId,
-      characterId, team, spawn, expiresAt
+      characterId, petId = "", team, spawn, expiresAt
     } = body || {};
     if (!["kael_vanguard", "nyra_flux", "orion_spark"].includes(characterId)
+      || (petId !== "" && !["emberling", "holo_fox", "skyfinch"].includes(petId))
       || !validText(grantHash, 40, 64) || !/^[A-Za-z0-9_-]+$/.test(grantHash)
       || !validText(playerId, 1, 128) || !validText(playerRef, 3, 32)
       || !/^zs_[A-Za-z0-9]{10,30}$/.test(matchId || "")
@@ -521,6 +523,7 @@ export class MatchInstance {
         playerRef: entry.playerRef,
         ticketId: entry.ticketId,
         characterId: existing?.characterId || entry.characterId || "kael_vanguard",
+        petId: existing?.petId ?? entry.petId ?? "",
         teamId: entry.team.teamId,
         teamIndex: entry.team.teamIndex,
         teamPosition: entry.team.teamPosition,
