@@ -12,6 +12,7 @@ const MATCHMAKING_PANEL_SCRIPT := preload("res://scripts/matchmaking_panel.gd")
 const CHARACTER_ROSTER_SCRIPT := preload("res://scripts/character_roster.gd")
 const HERO_PORTRAIT_SCRIPT := preload("res://scripts/hero_portrait.gd")
 const HERO_VISUAL_SCRIPT := preload("res://scripts/hero_visual.gd")
+const PET_VISUAL_SCRIPT := preload("res://scripts/pet_companion_visual.gd")
 const ONLINE_LOOT_SCRIPT := preload("res://scripts/online_loot_pickup.gd")
 const COMBAT_FEEDBACK_SCRIPT := preload("res://scripts/combat_feedback.gd")
 const MINIMAP_SCRIPT := preload("res://scripts/veyra_minimap.gd")
@@ -550,6 +551,10 @@ func _apply_remote_player_entry(entry: Dictionary) -> void:
     if pet_id not in ["emberling", "holo_fox", "skyfinch"]:
         pet_id = ""
     remote.set_meta("pet_id", pet_id)
+    var remote_pet: Node3D = remote.get_meta("pet_visual")
+    if is_instance_valid(remote_pet) and str(remote.get_meta("pet_visual_id", "")) != pet_id:
+        remote_pet.call("build", pet_id)
+        remote.set_meta("pet_visual_id", pet_id)
     var skill_active: Dictionary = entry.get("skillActive", {}) if entry.get("skillActive", {}) is Dictionary else {}
     var concealed := str(skill_active.get("type", "")) == "stealth" and int(skill_active.get("expiresAt", 0)) > int(Time.get_unix_time_from_system() * 1000.0)
     if eliminated and not was_eliminated and is_instance_valid(remote_visual):
@@ -573,6 +578,13 @@ func _create_remote_player(player_ref: String, team_index: int, at: Vector3) -> 
     remote.add_child(visual)
     visual.build("kael_vanguard")
     remote.set_meta("hero_visual", visual)
+
+    var pet_visual: Node3D = PET_VISUAL_SCRIPT.new()
+    pet_visual.name = "RemoteCosmeticPet"
+    visual.add_child(pet_visual)
+    pet_visual.build("")
+    remote.set_meta("pet_visual", pet_visual)
+    remote.set_meta("pet_id", "")
     add_child(remote)
     return remote
 
