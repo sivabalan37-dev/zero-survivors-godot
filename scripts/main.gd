@@ -436,6 +436,7 @@ func _on_match_instance_connected(details: Dictionary) -> void:
     if not initial_storm.is_empty():
         _on_storm_state_received(initial_storm)
     if not local_player_ref.is_empty():
+        player.set_server_character_id(str(local_info.get("characterId", "kael_vanguard")))
         player.enter_network_match(local_info)
         player.set_vehicle_occupancy(str(local_info.get("vehicleId", "")), str(local_info.get("vehicleSeat", "")))
         jump_button.disabled = player.vehicle_mode_enabled
