@@ -521,6 +521,12 @@ async function spendCurrencyItem(env, uid, body) {
         });
       }
 
+      if (url.pathname === "/v1/admin/currency/audit" && request.method === "GET") {
+        const session = await requireSession(request, env);
+        const result = await getCurrencyAdminAudit(env, session.sub, url.searchParams.get("limit"));
+        return jsonResponse(request, { ok: true, ...result });
+      }
+
       if (url.pathname === "/v1/admin/currency/gift" && request.method === "POST") {
         const session = await requireSession(request, env);
         const body = await readJson(request);
