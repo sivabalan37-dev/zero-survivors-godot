@@ -7,7 +7,7 @@ const SESSION_AUDIENCE = "zero-survivors-client";
 export const SESSION_TTL_SECONDS = 15 * 60;
 const MAX_JSON_BYTES = 4096;
 const FIREBASE_LOOKUP_BASE = "https://identitytoolkit.googleapis.com/v1/accounts:lookup";
-const ALLOWED_BROWSER_ORIGINS = new Set(["https://zero-survivors.pages.dev"]);
+const ALLOWED_BROWSER_ORIGINS = new Set(["https://zero-survivors.pages.dev", "https://zero-survivors-game.pages.dev"]);
 const RESERVED_USERNAMES = new Set(["admin", "administrator", "moderator", "system", "support", "zero_survivors"]);
 
 class ApiError extends Error {
