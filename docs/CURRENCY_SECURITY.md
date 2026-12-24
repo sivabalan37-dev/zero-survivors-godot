@@ -18,13 +18,13 @@ Apply `schema.sql` to the existing `zero-survivors-db` D1 database. It is additi
 - `currency_transactions`: audit ledger for grants, spends, purchases, refunds and reversals.
 - `currency_shop_packs`: trusted store product-to-reward mapping. New packs are inactive by default.
 - `currency_purchase_receipts`: unique store transaction / token records; raw payment tokens are not stored.
-- `currency_admins`, `currency_admin_sessions`, `currency_admin_audit`: admin identity, session and audit storage foundations.
+- `currency_admins`, `currency_admin_sessions`, `currency_admin_audit`: admin identity, session and audit storage foundations.\n- `currency_spend_items`, `player_item_inventory`: server-priced soft-currency shop items and player-owned item quantities.
 
 ## API contract (implementation stages)
 All routes require `Authorization: Bearer <game-session>` except the later isolated admin authentication routes.
 
-- `GET /v1/wallet`: return only the authenticated player's own two balances and active public shop catalogue.
-- `POST /v1/wallet/spend`: accept a server-defined shop item ID and idempotency key. The server looks up the price and performs an atomic non-negative debit. It never accepts a client-supplied price or balance.
+- `GET /v1/wallet`: implemented. Returns only the authenticated player's own two balances and active public purchase-pack catalogue; creates a zero-balance wallet on first access.
+- `POST /v1/wallet/spend`: implemented for server-configured soft-currency items. Accepts only an item ID and idempotency key; price/currency come from `currency_spend_items`. A D1 batch debits the wallet, writes the ledger and increments item inventory together. Client-supplied price, balance, currency, and user ID are ignored.
 - `POST /v1/purchases/google-play/verify`: accept a Google Play purchase token and product ID; verify it with the Google Play Developer API from the Worker; map the verified product ID to an active pack; store a unique receipt; credit only once. Until Google Play Developer API credentials and package/product configuration are set up, this route must fail closed.
 - Admin login requires password plus TOTP (two-step verification). Admin routes additionally require a short-lived admin session and recent step-up verification. The player game session alone must never grant admin access.
 - Admin gifting and pack edits must create audit records and ledger entries. No public or player route can call the grant operation.
@@ -60,4 +60,4 @@ The admin account must be provisioned through a private operator-only setup proc
 12. Disabled admin or expired admin session: reject.
 
 ## Status
-This commit establishes the additive database structure and security contract only. Worker routes, Godot shop UI, Google Play verification, admin two-step login, monitoring alerts, and automated attack tests are still pending. No Cloudflare resources are changed by a GitHub source commit.
+Current source status: additive D1 schema, authenticated `GET /v1/wallet`, idempotent `POST /v1/wallet/spend`, and basic API abuse tests are committed. The D1 migration has NOT been applied, and these routes have NOT been deployed or runtime-tested. Godot shop UI, Google Play verification, admin two-step login, production rate limiting/alerts, and full concurrency/replay integration tests remain pending. No Cloudflare resources are changed by a GitHub source commit.
