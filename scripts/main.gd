@@ -826,6 +826,42 @@ func _on_energy_wall_state_updated(walls: Array) -> void:
             box.material = material
             mesh_instance.mesh = box
             visual.add_child(mesh_instance)
+
+            var bar_width := maxf(0.8, box.size.x * 0.72)
+            var durability_bar := Node3D.new()
+            durability_bar.name = "DurabilityBar"
+            durability_bar.position = Vector3(0.0, box.size.y * 0.5 + 0.22, 0.0)
+            durability_bar.set_meta("width", bar_width)
+
+            var bar_background := MeshInstance3D.new()
+            bar_background.name = "Background"
+            var background_mesh := BoxMesh.new()
+            background_mesh.size = Vector3(bar_width + 0.14, 0.13, 0.12)
+            var background_material := StandardMaterial3D.new()
+            background_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+            background_material.albedo_color = Color(0.015, 0.025, 0.045, 0.96)
+            background_material.emission_enabled = true
+            background_material.emission = Color(0.01, 0.025, 0.05)
+            background_material.emission_energy_multiplier = 0.35
+            background_mesh.material = background_material
+            bar_background.mesh = background_mesh
+            durability_bar.add_child(bar_background)
+
+            var bar_fill := MeshInstance3D.new()
+            bar_fill.name = "Fill"
+            var fill_mesh := BoxMesh.new()
+            fill_mesh.size = Vector3(bar_width, 0.09, 0.14)
+            var fill_material := StandardMaterial3D.new()
+            fill_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+            fill_material.albedo_color = Color(0.12, 0.95, 0.48)
+            fill_material.emission_enabled = true
+            fill_material.emission = Color(0.08, 0.9, 0.38)
+            fill_material.emission_energy_multiplier = 1.2
+            fill_mesh.material = fill_material
+            bar_fill.mesh = fill_mesh
+            durability_bar.add_child(bar_fill)
+            visual.add_child(durability_bar)
+
             add_child(visual)
             energy_wall_visuals[wall_id] = visual
         var position_data: Dictionary = details.get("position", {}) if details.get("position", {}) is Dictionary else {}
@@ -849,6 +885,24 @@ func _on_energy_wall_state_updated(walls: Array) -> void:
                 wall_material.albedo_color = Color(0.12, 0.72, 1.0, 0.22 + durability_ratio * 0.38)
                 wall_material.emission_energy_multiplier = 0.4 + durability_ratio * 0.95
                 visual.set_meta("durability_ratio", durability_ratio)
+
+                var bar_fill := visual.get_node_or_null("DurabilityBar/Fill") as MeshInstance3D
+                if is_instance_valid(bar_fill) and bar_fill.mesh is BoxMesh:
+                    var bar_width := float(visual.get_node("DurabilityBar").get_meta("width", 3.6))
+                    var fill_width := maxf(0.025, bar_width * durability_ratio)
+                    var fill_mesh := bar_fill.mesh as BoxMesh
+                    fill_mesh.size = Vector3(fill_width, 0.09, 0.14)
+                    bar_fill.position.x = -bar_width * 0.5 + fill_width * 0.5
+                    var fill_material := fill_mesh.material as StandardMaterial3D
+                    if is_instance_valid(fill_material):
+                        var fill_color := Color(0.12, 0.95, 0.48)
+                        if durability_ratio <= 0.3:
+                            fill_color = Color(1.0, 0.22, 0.08)
+                        elif durability_ratio <= 0.6:
+                            fill_color = Color(1.0, 0.72, 0.12)
+                        fill_material.albedo_color = fill_color
+                        fill_material.emission = fill_color
+                        fill_material.emission_energy_multiplier = 1.0 + (1.0 - durability_ratio) * 0.8
     for old_id in energy_wall_visuals.keys():
         if not seen.has(old_id):
             var old_visual: Node3D = energy_wall_visuals[old_id]
