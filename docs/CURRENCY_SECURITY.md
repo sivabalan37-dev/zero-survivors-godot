@@ -77,3 +77,10 @@ Private wallet responses use `Cache-Control: no-store`. The Cloudflare D1 schema
 At match connection, the authoritative MatchInstance checks the authenticated player ID and match ID against D1. Compatible purchased items are transferred from `player_item_inventory` into a match-scoped grant ledger (`player_match_item_grants`), then added to the server-owned live inventory. The unique (user, match, item) key and the Durable Object's `shopItemsProvisioned` marker make reconnect retries idempotent. Only item IDs defined in the server's `GAME_ITEMS` catalog are eligible; client requests cannot select quantities.
 
 This is source implementation only. Apply the additive D1 schema migration before deploying. It has not been run against a live D1 database or tested in a live multiplayer match.
+
+
+## Admin currency gifts (two-step authorization)
+
+The Worker includes `POST /v1/admin/currency/gift`. It requires a valid Firebase-backed game session (first factor), an allowlisted Firebase UID, and a current six-digit TOTP authenticator code (second factor). Admin allowlist and per-UID Base32 TOTP secrets are read only from Worker secrets `ADMIN_UIDS` and `ADMIN_TOTP_SECRETS_JSON`; never put these values in the game client, GitHub, or chat. Each TOTP 30-second step can authorize only one privileged request, including concurrent attempts. Gifts are limited to 1–100,000 tokens per request, are idempotent, update only the server wallet, and create both a currency ledger row and admin audit row.
+
+The endpoint is intentionally not exposed in the player UI. It does not implement admin password provisioning, shop-pack editing, account recovery, or a dedicated admin dashboard. Do not configure or use it until an owner has securely provisioned an admin UID and authenticator secret through the Cloudflare secret manager and applied the D1 schema. No real-money currency crediting is included.
