@@ -658,10 +658,16 @@ func _build_currency_shop_panel() -> void:
     )
     hud_layer.add_child(shop_toggle)
 
+func _on_lobby_loadout_visual_updated(character_id: String, pet_id: String) -> void:
+    if is_instance_valid(player) and not player.network_mode_enabled:
+        player.set_server_character_id(character_id)
+        player.set_server_pet_id(pet_id)
+
 func _build_collection_panel() -> void:
     collection_panel = COLLECTION_PANEL_SCRIPT.new()
     collection_panel.name = "CharacterPetCollectionPanel"
     collection_panel.backend = backend_client
+    collection_panel.loadout_visual_updated.connect(_on_lobby_loadout_visual_updated)
     collection_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
     collection_panel.visible = false
     hud_layer.add_child(collection_panel)
