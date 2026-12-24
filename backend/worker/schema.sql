@@ -153,6 +153,22 @@ CREATE INDEX IF NOT EXISTS idx_currency_admin_totp_steps_created
   ON currency_admin_totp_steps (created_at);
 
 
+-- Match results are written only by the MatchInstance after its trusted finalization.
+-- Unique (match_id, user_id) makes settlement retries safe and prevents duplicate mission credit.
+CREATE TABLE IF NOT EXISTS verified_match_results (
+  match_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  placement INTEGER NOT NULL CHECK (placement >= 1),
+  kills INTEGER NOT NULL DEFAULT 0 CHECK (kills >= 0),
+  damage_dealt REAL NOT NULL DEFAULT 0 CHECK (damage_dealt >= 0),
+  survival_seconds INTEGER NOT NULL DEFAULT 0 CHECK (survival_seconds >= 0),
+  winner INTEGER NOT NULL DEFAULT 0 CHECK (winner IN (0, 1)),
+  completed_at INTEGER NOT NULL,
+  PRIMARY KEY (match_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_verified_match_results_user_completed
+  ON verified_match_results (user_id, completed_at DESC);
+
 -- Original character and cosmetic pet collection. Prices are server-owned catalogue data.
 CREATE TABLE IF NOT EXISTS player_collection_ownership (
   user_id TEXT NOT NULL,
