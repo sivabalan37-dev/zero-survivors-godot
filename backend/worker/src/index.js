@@ -679,6 +679,17 @@ async function spendCurrencyItem(env, uid, body) {
           throw new ApiError("MATCH_ASSIGNMENT_INVALID", "The match ticket is invalid.", 503);
         }
 
+        // Resolve the equipped character from the authenticated player's database
+        // record. Never accept a character ID supplied by the game client.
+        let characterId = "kael_vanguard";
+        if (env.DB) {
+          const loadout = await env.DB.prepare(
+            "SELECT character_id AS characterId FROM player_collection_loadouts WHERE user_id = ? LIMIT 1"
+          ).bind(session.sub).first();
+          const candidate = String(loadout?.characterId || "");
+          if (["kael_vanguard", "nyra_flux", "orion_spark"].includes(candidate)) characterId = candidate;
+        }
+
         const instance = env.MATCH_INSTANCES.get(env.MATCH_INSTANCES.idFromName(instanceId));
         const authorizationResponse = await instance.fetch("https://match-instance/authorize", {
           method: "POST",
@@ -690,6 +701,7 @@ async function spendCurrencyItem(env, uid, body) {
             matchId: ticket.matchId,
             instanceId,
             ticketId: ticket.ticketId,
+            characterId,
             team: {
               teamId: ticket.teamId,
               teamIndex: ticket.teamIndex,
