@@ -8,6 +8,7 @@ var region_select: OptionButton
 var status_label: Label
 var connection_stage_label: Label
 var squad_status_label: Label
+var squad_members_container: VBoxContainer
 var squad_ready_button: Button
 var squad_refresh_button: Button
 var squad_create_button: Button
@@ -148,6 +149,9 @@ func _build_ui() -> void:
     squad_status_label.text = "Checking squad roster…"
     squad_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     column.add_child(squad_status_label)
+    squad_members_container = VBoxContainer.new()
+    squad_members_container.add_theme_constant_override("separation", 5)
+    column.add_child(squad_members_container)
     var squad_actions := HBoxContainer.new()
     column.add_child(squad_actions)
     squad_ready_button = Button.new()
@@ -334,6 +338,8 @@ func _on_squad_action_completed(_result: Dictionary) -> void:
 func _on_squad_overview_received(result: Dictionary) -> void:
     squad_roster_loaded = true
     squad_party_ready = false
+    for child in squad_members_container.get_children():
+        child.queue_free()
     squad_member_count = 0
     squad_online_count = 0
     squad_create_button.disabled = false
@@ -409,6 +415,27 @@ func _on_squad_overview_received(result: Dictionary) -> void:
         if bool(member.get("isLeader", false)):
             markers += " • LEADER"
         lines.append("%s — %s" % [str(member.get("username", "Player")), markers])
+        var member_card := PanelContainer.new()
+        var member_row := HBoxContainer.new()
+        member_card.add_child(member_row)
+        var member_name := Label.new()
+        member_name.text = str(member.get("username", "Player"))
+        member_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        member_row.add_child(member_name)
+        var connection_badge := Label.new()
+        connection_badge.text = "ONLINE" if is_online else "OFFLINE"
+        connection_badge.add_theme_color_override("font_color", Color(0.35, 0.85, 0.55) if is_online else Color(0.65, 0.68, 0.72))
+        member_row.add_child(connection_badge)
+        var ready_badge := Label.new()
+        ready_badge.text = "READY" if is_ready else "NOT READY"
+        ready_badge.add_theme_color_override("font_color", Color(0.35, 0.85, 0.55) if is_ready else Color(0.95, 0.7, 0.3))
+        member_row.add_child(ready_badge)
+        if bool(member.get("isLeader", false)):
+            var leader_badge := Label.new()
+            leader_badge.text = "LEADER"
+            leader_badge.add_theme_font_size_override("font_size", 10)
+            member_row.add_child(leader_badge)
+        squad_members_container.add_child(member_card)
     squad_member_count = members.size()
     squad_online_count = online_count
     squad_party_ready = not members.is_empty() and ready_count == members.size() and online_count == members.size() and self_found
