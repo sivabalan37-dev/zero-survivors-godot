@@ -28,6 +28,7 @@ var mastery_bar: ProgressBar
 var mastery_rewards_label: VBoxContainer
 var mastery_claimed_local: Dictionary = {}
 var mastery_claim_history: Array = []
+var equipped_mastery_cosmetics: Dictionary = {}
 var claimed_gifts_list: VBoxContainer
 var pending_mastery_level := 0
 var compare_character_ids: Array[String] = []
@@ -46,6 +47,7 @@ func _ready() -> void:
         backend.collection_purchase_completed.connect(_on_purchase_completed)
         backend.collection_equip_completed.connect(_on_equip_completed)
         backend.mastery_reward_claim_completed.connect(_on_mastery_reward_claim_completed)
+        backend.mastery_cosmetic_equip_completed.connect(_on_mastery_cosmetic_equip_completed)
         backend.request_failed.connect(_on_request_failed)
 
 func _build_ui() -> void:
@@ -257,6 +259,12 @@ func _on_collection_received(collection: Dictionary) -> void:
     catalog_assets = collection.get("assets", []) if collection.get("assets", []) is Array else []
     mastery_claimed_local.clear()
     mastery_claim_history.clear()
+    equipped_mastery_cosmetics.clear()
+    var equipped_gifts: Variant = collection.get("equippedMasteryCosmetics", [])
+    if equipped_gifts is Array:
+        for equipped_reward in equipped_gifts:
+            if equipped_reward is Dictionary:
+                equipped_mastery_cosmetics[str(equipped_reward.get("slot", ""))] = str(equipped_reward.get("rewardId", ""))
     var claimed_rewards: Variant = collection.get("masteryClaimedRewards", [])
     if claimed_rewards is Array:
         mastery_claim_history = claimed_rewards.duplicate(true)
@@ -305,11 +313,32 @@ func _render_claimed_gifts() -> void:
             reward_name = "SPECIAL PROFILE FRAME"
         elif level % 10 == 0:
             reward_name = "RARE PROFILE TITLE"
+        var row := HBoxContainer.new()
+        claimed_gifts_list.add_child(row)
         var item := Label.new()
-        item.text = "✓  %s  •  LV %d  •  %s  •  CLAIM RECORDED" % [reward_name, level, character]
+        item.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        item.text = "✓  %s  •  LV %d  •  %s" % [reward_name, level, character]
         item.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
         item.add_theme_color_override("font_color", Color("#FFD166"))
-        claimed_gifts_list.add_child(item)
+        row.add_child(item)
+        var reward_id := str(reward.get("rewardId", ""))
+        var reward_type := ""
+        if level == 5: reward_type = "skill_aura_bright"
+        elif level == 10: reward_type = "skill_aura_radiant"
+        elif level == 15: reward_type = "skill_aura_prismatic"
+        elif level % 20 == 0: reward_type = "profile_frame"
+        elif level % 10 == 0: reward_type = "profile_title"
+        else: reward_type = "profile_badge"
+        var slot := "skill_aura" if reward_type.begins_with("skill_aura_") else reward_type
+        var equip := Button.new()
+        equip.custom_minimum_size = Vector2(96, 32)
+        if equipped_mastery_cosmetics.get(slot, "") == reward_id:
+            equip.text = "EQUIPPED"
+            equip.disabled = true
+        else:
+            equip.text = "EQUIP"
+            equip.pressed.connect(_equip_mastery_gift.bind(reward_id))
+        row.add_child(equip)
 
 func _set_ownership_filter(filter_id: String) -> void:
     if filter_id not in ["all", "owned", "locked"]:
@@ -675,6 +704,16 @@ func _selected_character_mastery_level() -> int:
         if value is Dictionary and str(value.get("id", "")) == previewing_asset_id:
             return int(value.get("abilityLevel", 0))
     return 0
+
+func _equip_mastery_gift(reward_id: String) -> void:
+    if not is_instance_valid(backend):
+        return
+    status_label.text = "Verifying ownership and equipping gift…"
+    backend.equip_mastery_cosmetic(reward_id)
+
+func _on_mastery_cosmetic_equip_completed(result: Dictionary) -> void:
+    status_label.text = "Equipped mastery cosmetic: %s" % str(result.get("rewardType", "COSMETIC")).replace("_", " ").to_upper()
+    refresh_collection()
 
 func _on_mastery_reward_claim_completed(result: Dictionary) -> void:
     var character_id := str(result.get("characterId", previewing_asset_id))
