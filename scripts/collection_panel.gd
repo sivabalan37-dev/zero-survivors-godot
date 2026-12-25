@@ -25,6 +25,7 @@ var preview_name_label: Label
 var detail_label: Label
 var mastery_label: Label
 var mastery_bar: ProgressBar
+var mastery_rewards_label: Label
 var compare_character_ids: Array[String] = []
 var equipped_pet_id := ""
 var equipped_character_id := "kael_vanguard"
@@ -150,6 +151,11 @@ func _build_ui() -> void:
     mastery_bar.custom_minimum_size.y = 8
     mastery_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     preview_details.add_child(mastery_bar)
+    mastery_rewards_label = Label.new()
+    mastery_rewards_label.text = "MASTERY REWARDS  •  SYNCING"
+    mastery_rewards_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    mastery_rewards_label.add_theme_font_size_override("font_size", 12)
+    preview_details.add_child(mastery_rewards_label)
 
     var tabs := HBoxContainer.new()
     column.add_child(tabs)
@@ -468,6 +474,8 @@ func _update_asset_details(asset_id: String) -> void:
         mastery_label.text = "ABILITY MASTERY  •  SERVER DATA NOT AVAILABLE"
     if is_instance_valid(mastery_bar):
         mastery_bar.value = 0
+    if is_instance_valid(mastery_rewards_label):
+        mastery_rewards_label.text = "MASTERY REWARDS  •  SELECT A CHARACTER"
     if asset_id.is_empty():
         detail_label.text = "No pet equipped."
         return
@@ -496,6 +504,7 @@ func _update_asset_details(asset_id: String) -> void:
         else:
             lines.append("COOLDOWN  •  NOT CONFIGURED")
         var mastery_level := int(asset.get("abilityLevel", 0))
+        _update_mastery_rewards(mastery_level)
         var mastery_xp := int(asset.get("abilityXp", 0))
         var mastery_next := int(asset.get("abilityXpToNextLevel", 0))
         if mastery_level > 0 and mastery_next > 0:
@@ -525,6 +534,26 @@ func _update_asset_details(asset_id: String) -> void:
         detail_label.text = "\n".join(PackedStringArray(lines))
         return
     detail_label.text = "Details will appear when this item is available in your collection."
+
+func _update_mastery_rewards(level: int) -> void:
+    if not is_instance_valid(mastery_rewards_label):
+        return
+    if level <= 0:
+        mastery_rewards_label.text = "MASTERY REWARDS  •  SERVER PROGRESS NOT AVAILABLE"
+        return
+    var reward_rows := [
+        {"tier": "NOVICE", "min": 1, "reward": "STANDARD SKILL AURA", "color": "#63C7FF"},
+        {"tier": "SKILLED", "min": 5, "reward": "BRIGHT SKILL AURA", "color": "#55D6A0"},
+        {"tier": "EXPERT", "min": 10, "reward": "RADIANT SKILL AURA", "color": "#B58BFF"},
+        {"tier": "ELITE", "min": 15, "reward": "PRISMATIC SKILL AURA", "color": "#FFD166"}
+    ]
+    var lines: Array[String] = ["MASTERY COSMETIC REWARDS"]
+    for reward in reward_rows:
+        var unlocked := level >= int(reward.min)
+        var state := "UNLOCKED" if unlocked else "LOCKED • LV %d" % int(reward.min)
+        lines.append("%s  •  %s  •  %s" % [str(reward.tier), str(reward.reward), state])
+    lines.append("Cosmetic effects only • no gameplay stat bonuses")
+    mastery_rewards_label.text = "\n".join(PackedStringArray(lines))
 
 func _on_wallet_received(wallet: Dictionary) -> void:
     wallet_label.text = "GOLD COINS  •  %s" % _format_amount(int(wallet.get("goldCoins", 0)))
