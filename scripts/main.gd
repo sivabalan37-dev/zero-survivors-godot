@@ -150,6 +150,7 @@ var lobby_notification_panel: PanelContainer
 var lobby_notification_summary: Label
 var lobby_friend_request_count := 0
 var lobby_squad_invite_count := 0
+var lobby_nav_buttons: Dictionary = {}
 var lobby_hero_title: Label
 var lobby_hero_role: Label
 var lobby_hero_portrait: Control
@@ -1086,6 +1087,7 @@ func _build_lobby_hub() -> void:
         button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         button.pressed.connect(_open_lobby_section.bind(str(item.id)))
         nav_col.add_child(button)
+        lobby_nav_buttons[str(item.id)] = button
 
     var feature_card := PanelContainer.new()
     feature_card.anchor_left = 0.205
@@ -1450,6 +1452,13 @@ func _refresh_lobby_notification_summary() -> void:
         lobby_notification_summary.text = "FRIEND REQUESTS  •  %d\nSQUAD INVITATIONS  •  %d\nTOTAL PENDING  •  %d" % [
             lobby_friend_request_count, lobby_squad_invite_count, total
         ]
+
+    var friends_button: Button = lobby_nav_buttons.get("friends")
+    if is_instance_valid(friends_button):
+        friends_button.text = "FRIENDS" if lobby_friend_request_count == 0 else "FRIENDS  •  %d" % lobby_friend_request_count
+    var squad_button: Button = lobby_nav_buttons.get("squad")
+    if is_instance_valid(squad_button):
+        squad_button.text = "SQUAD" if lobby_squad_invite_count == 0 else "SQUAD  •  %d" % lobby_squad_invite_count
 
 func _on_lobby_mission_claim_completed(_result: Dictionary) -> void:
     # Keep the lobby preview and wallet in sync after a server-confirmed claim.
