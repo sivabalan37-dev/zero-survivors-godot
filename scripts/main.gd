@@ -62,6 +62,9 @@ var player_outside_storm := false
 var server_storm_state: Dictionary = {}
 var server_storm_received_at_ms := 0
 var storm_warning_audio: AudioStreamPlayer
+var poor_ping_streak := 0
+var stable_ping_streak := 0
+var network_quality_warning := false
 var last_storm_warning_sound_ms := 0
 var hud_layer: CanvasLayer
 var inventory_label: Label
@@ -520,8 +523,25 @@ func _on_match_ping_updated(ping_ms: int, quality: String) -> void:
         network_status_label.text = "ONLINE • PING --"
         network_status_label.add_theme_color_override("font_color", Color("#F4C66A"))
         return
+
+    if quality == "poor":
+        poor_ping_streak += 1
+        stable_ping_streak = 0
+        if poor_ping_streak >= 3:
+            network_quality_warning = true
+    else:
+        poor_ping_streak = 0
+        stable_ping_streak += 1
+        if stable_ping_streak >= 2:
+            network_quality_warning = false
+
+    if network_quality_warning:
+        network_status_label.text = "UNSTABLE • %d ms" % ping_ms
+        network_status_label.add_theme_color_override("font_color", Color("#FF7777"))
+        return
+
     network_status_label.text = "ONLINE • %d ms" % ping_ms
-    var ping_color := Color("#65D6A5") if quality == "good" else (Color("#F4C66A") if quality == "fair" else Color("#FF7777"))
+    var ping_color := Color("#65D6A5") if quality == "good" else Color("#F4C66A")
     network_status_label.add_theme_color_override("font_color", ping_color)
 
 func _on_match_instance_connecting() -> void:
@@ -531,6 +551,9 @@ func _on_match_instance_connecting() -> void:
         network_status_label.add_theme_color_override("font_color", Color("#F4C66A"))
 
 func _on_match_instance_connected(details: Dictionary) -> void:
+    poor_ping_streak = 0
+    stable_ping_streak = 0
+    network_quality_warning = false
     if is_instance_valid(network_status_label):
         network_status_label.visible = true
         network_status_label.text = "ONLINE • PING --"
