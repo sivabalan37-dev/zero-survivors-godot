@@ -2870,7 +2870,15 @@ func _on_match_results_received(results: Dictionary) -> void:
     if not my_entry.is_empty():
         results_subtitle.text += "  •  YOUR PLACE #%d" % int(my_entry.get("placement", 0))
 
-    for entry_value in entries:
+    # Sort a local copy so the results screen always presents best placement first,
+    # even if the server response arrives in a different order.
+    var sorted_entries: Array = entries.duplicate()
+    sorted_entries.sort_custom(func(a: Variant, b: Variant) -> bool:
+        var place_a := int(a.get("placement", 999999)) if a is Dictionary else 999999
+        var place_b := int(b.get("placement", 999999)) if b is Dictionary else 999999
+        return place_a < place_b
+    )
+    for entry_value in sorted_entries:
         if not entry_value is Dictionary:
             continue
         var entry: Dictionary = entry_value
