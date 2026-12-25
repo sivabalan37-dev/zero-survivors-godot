@@ -259,7 +259,20 @@ func _render_assets(assets: Array) -> void:
             continue
         visible_count += 1
         var price := int(asset.get("price", 0))
+        var rarity := str(asset.get("rarity", "common")).to_lower()
+        var rarity_color := _rarity_color(rarity)
         var row := PanelContainer.new()
+        row.custom_minimum_size.y = 126
+        var card_style := StyleBoxFlat.new()
+        card_style.bg_color = Color(0.025, 0.045, 0.075, 0.96)
+        card_style.border_color = rarity_color
+        card_style.set_border_width_all(2)
+        card_style.set_corner_radius_all(10)
+        card_style.content_margin_left = 10
+        card_style.content_margin_right = 10
+        card_style.content_margin_top = 7
+        card_style.content_margin_bottom = 7
+        row.add_theme_stylebox_override("panel", card_style)
         assets_list.add_child(row)
         var line := HBoxContainer.new()
         line.add_theme_constant_override("separation", 14)
@@ -275,8 +288,9 @@ func _render_assets(assets: Array) -> void:
         var is_equipped := asset_id == (equipped_character_id if category == "character" else equipped_pet_id)
         var is_previewing := asset_id == previewing_asset_id
         var name := Label.new()
-        name.text = "%s  •  %s" % [str(asset.get("name", asset_id)), str(asset.get("rarity", "common")).to_upper()]
+        name.text = "%s  •  %s" % [str(asset.get("name", asset_id)), rarity.to_upper()]
         name.add_theme_font_size_override("font_size", 18)
+        name.add_theme_color_override("font_color", rarity_color)
         details.add_child(name)
         var description := Label.new()
         var state_text := "EQUIPPED" if is_equipped else ("OWNED" if owned else ("%s GOLD COINS" % _format_amount(price)))
@@ -445,6 +459,23 @@ func _set_actions_disabled(disabled: bool) -> void:
     for button in action_buttons:
         if is_instance_valid(button):
             button.disabled = disabled
+
+func _rarity_color(rarity: String) -> Color:
+    match rarity:
+        "common":
+            return Color("#AAB4C0")
+        "uncommon":
+            return Color("#58C98B")
+        "rare":
+            return Color("#58A6FF")
+        "epic":
+            return Color("#B58AFF")
+        "legendary":
+            return Color("#FFD166")
+        "mythic":
+            return Color("#FF8A65")
+        _:
+            return Color("#AAB4C0")
 
 func _valid_id(value: String) -> bool:
     var validator := RegEx.new()
