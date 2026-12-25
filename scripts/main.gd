@@ -868,6 +868,67 @@ func _build_lobby_hub() -> void:
         button.pressed.connect(_open_lobby_section.bind(str(item.id)))
         nav_col.add_child(button)
 
+    var feature_card := PanelContainer.new()
+    feature_card.anchor_left = 0.205
+    feature_card.anchor_right = 0.785
+    feature_card.anchor_top = 0.17
+    feature_card.anchor_bottom = 0.80
+    feature_card.offset_left = 0
+    feature_card.offset_right = 0
+    feature_card.offset_top = 0
+    feature_card.offset_bottom = 0
+    feature_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    lobby_hub.add_child(feature_card)
+    var feature_column := VBoxContainer.new()
+    feature_column.add_theme_constant_override("separation", 12)
+    feature_card.add_child(feature_column)
+
+    var eyebrow := Label.new()
+    eyebrow.text = "VEYRA ISLAND  /  SEASON ZERO"
+    eyebrow.add_theme_font_size_override("font_size", 13)
+    eyebrow.add_theme_color_override("font_color", Color("#8EC7FF"))
+    feature_column.add_child(eyebrow)
+
+    var welcome := Label.new()
+    welcome.text = "YOUR NEXT\nSURVIVAL STORY"
+    welcome.add_theme_font_size_override("font_size", 38)
+    welcome.add_theme_color_override("font_color", Color("#FFFFFF"))
+    feature_column.add_child(welcome)
+
+    var description := Label.new()
+    description.text = "Drop into Veyra Island. Build your squad, choose your hero, and be the last team standing."
+    description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    description.custom_minimum_size = Vector2(480, 44)
+    description.add_theme_color_override("font_color", Color("#B7C6D8"))
+    feature_column.add_child(description)
+
+    var divider := HSeparator.new()
+    feature_column.add_child(divider)
+    var highlights := HBoxContainer.new()
+    highlights.add_theme_constant_override("separation", 12)
+    feature_column.add_child(highlights)
+    for stat in [
+        {"value":"10 MIN", "caption":"MATCH"},
+        {"value":"50", "caption":"SURVIVORS"},
+        {"value":"3 MODES", "caption":"SOLO • DUO • SQUAD"}
+    ]:
+        var stat_panel := PanelContainer.new()
+        stat_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        highlights.add_child(stat_panel)
+        var stat_col := VBoxContainer.new()
+        stat_col.add_theme_constant_override("separation", 2)
+        stat_panel.add_child(stat_col)
+        var stat_value := Label.new()
+        stat_value.text = str(stat.value)
+        stat_value.add_theme_font_size_override("font_size", 21)
+        stat_value.add_theme_color_override("font_color", Color("#FFFFFF"))
+        stat_col.add_child(stat_value)
+        var stat_caption := Label.new()
+        stat_caption.text = str(stat.caption)
+        stat_caption.add_theme_font_size_override("font_size", 11)
+        stat_caption.add_theme_color_override("font_color", Color("#8FA5BE"))
+        stat_col.add_child(stat_caption)
+
     var play := Button.new()
     play.text = "PLAY  •  SOLO / DUO / SQUAD"
     play.anchor_left = 0.5
@@ -1645,6 +1706,79 @@ func _build_player() -> void:
 func _build_hud() -> void:
     hud_layer = CanvasLayer.new()
     add_child(hud_layer)
+    _apply_apple_ui_theme()
+
+func _apply_apple_ui_theme() -> void:
+    # Original clean, premium glass-inspired visual language; not an Apple UI copy.
+    var theme := Theme.new()
+    theme.default_font_size = 16
+    theme.set_color("font_color", "Label", Color("#F4F7FB"))
+    theme.set_color("font_shadow_color", "Label", Color(0.0, 0.0, 0.0, 0.22))
+    theme.set_color("font_color", "Button", Color("#F7FAFF"))
+    theme.set_color("font_hover_color", "Button", Color("#FFFFFF"))
+    theme.set_color("font_pressed_color", "Button", Color("#DDEBFF"))
+    theme.set_color("font_disabled_color", "Button", Color("#718096"))
+    theme.set_color("font_color", "LineEdit", Color("#F4F7FB"))
+    theme.set_color("font_placeholder_color", "LineEdit", Color("#8998AB"))
+    theme.set_color("font_color", "OptionButton", Color("#F4F7FB"))
+    theme.set_color("font_color", "CheckBox", Color("#E8EEF7"))
+    theme.set_color("font_color", "ProgressBar", Color("#FFFFFF"))
+
+    var panel_style := StyleBoxFlat.new()
+    panel_style.bg_color = Color("#101B2A", 0.91)
+    panel_style.border_color = Color("#91A8C4", 0.20)
+    panel_style.set_border_width_all(1)
+    panel_style.set_corner_radius_all(18)
+    panel_style.content_margin_left = 16
+    panel_style.content_margin_right = 16
+    panel_style.content_margin_top = 12
+    panel_style.content_margin_bottom = 12
+    theme.set_stylebox("panel", "PanelContainer", panel_style)
+
+    var button_normal := StyleBoxFlat.new()
+    button_normal.bg_color = Color("#24364B", 0.96)
+    button_normal.border_color = Color("#7894B5", 0.32)
+    button_normal.set_border_width_all(1)
+    button_normal.set_corner_radius_all(12)
+    button_normal.content_margin_left = 14
+    button_normal.content_margin_right = 14
+    button_normal.content_margin_top = 9
+    button_normal.content_margin_bottom = 9
+    var button_hover := button_normal.duplicate() as StyleBoxFlat
+    button_hover.bg_color = Color("#314B68", 1.0)
+    button_hover.border_color = Color("#83B8F2", 0.78)
+    var button_pressed := button_normal.duplicate() as StyleBoxFlat
+    button_pressed.bg_color = Color("#182A3D", 1.0)
+    var button_disabled := button_normal.duplicate() as StyleBoxFlat
+    button_disabled.bg_color = Color("#182331", 0.8)
+    button_disabled.border_color = Color("#45566B", 0.25)
+    theme.set_stylebox("normal", "Button", button_normal)
+    theme.set_stylebox("hover", "Button", button_hover)
+    theme.set_stylebox("pressed", "Button", button_pressed)
+    theme.set_stylebox("disabled", "Button", button_disabled)
+    theme.set_stylebox("focus", "Button", button_hover)
+
+    var input_style := StyleBoxFlat.new()
+    input_style.bg_color = Color("#0A1421", 0.96)
+    input_style.border_color = Color("#607A98", 0.45)
+    input_style.set_border_width_all(1)
+    input_style.set_corner_radius_all(10)
+    input_style.content_margin_left = 10
+    input_style.content_margin_right = 10
+    input_style.content_margin_top = 8
+    input_style.content_margin_bottom = 8
+    theme.set_stylebox("normal", "LineEdit", input_style)
+    theme.set_stylebox("focus", "LineEdit", button_hover)
+
+    var progress_bg := StyleBoxFlat.new()
+    progress_bg.bg_color = Color("#26384D", 1.0)
+    progress_bg.set_corner_radius_all(6)
+    var progress_fill := StyleBoxFlat.new()
+    progress_fill.bg_color = Color("#54C7A4", 1.0)
+    progress_fill.set_corner_radius_all(6)
+    theme.set_stylebox("background", "ProgressBar", progress_bg)
+    theme.set_stylebox("fill", "ProgressBar", progress_fill)
+    hud_layer.theme = theme
 
     var panel := PanelContainer.new()
     panel.anchor_left = 0.02
