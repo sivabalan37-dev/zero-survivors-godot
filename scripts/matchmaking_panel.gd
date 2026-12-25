@@ -55,6 +55,13 @@ func _ready() -> void:
         detail_label.text = "Choose Solo, Duo or Squad and your region."
     _refresh_controls()
 
+func _process(_delta: float) -> void:
+    if is_instance_valid(reconnect_timer) and reconnect_timer.time_left > 0.0 and reconnect_enabled and not match_finished:
+        var seconds_left := ceili(reconnect_timer.time_left)
+        detail_label.text = "Reconnect attempt %d of %d starts in %d seconds. Your match assignment is being kept." % [
+            reconnect_attempt, MAX_RECONNECT_ATTEMPTS, seconds_left
+        ]
+
 func _build_ui() -> void:
     var shade := ColorRect.new()
     shade.color = Color(0.015, 0.025, 0.04, 0.82)
