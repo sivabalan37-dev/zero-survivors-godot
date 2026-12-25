@@ -18,7 +18,8 @@
     {
       "binding": "DB",
       "database_name": "zero-survivors-db",
-      "database_id": "e79fe213-b58d-4190-b8f6-1b80074ddf6a"
+      "database_id": "e79fe213-b58d-4190-b8f6-1b80074ddf6a",
+      "migrations_dir": "migrations"
     }
   ],
   "durable_objects": {
