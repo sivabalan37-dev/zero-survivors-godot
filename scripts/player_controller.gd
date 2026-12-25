@@ -151,6 +151,10 @@ func set_authoritative_equipment(equipment: Dictionary) -> void:
     if is_instance_valid(hero_visual):
         hero_visual.set_equipment(equipment)
 
+func play_mastery_skill_visual(effect_id: String) -> void:
+    if is_instance_valid(hero_visual):
+        hero_visual.play_mastery_skill_visual(effect_id)
+
 func play_visual_action(action_name: String, duration: float = 0.35) -> void:
     if is_instance_valid(hero_visual):
         hero_visual.play_action(action_name, duration)
