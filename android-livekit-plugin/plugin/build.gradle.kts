@@ -32,6 +32,6 @@ android {
 
 dependencies {
     // Match the game's current Godot 4.3 project version.
-    compileOnly("org.godotengine:godot:4.3.0.stable")
+    implementation("org.godotengine:godot:4.3.0.stable")
     implementation("io.livekit:livekit-android:2.32.0")
 }
