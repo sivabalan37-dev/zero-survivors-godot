@@ -27,6 +27,8 @@ var mastery_label: Label
 var mastery_bar: ProgressBar
 var mastery_rewards_label: VBoxContainer
 var mastery_title_preview_label: Label
+var mastery_title_card: PanelContainer
+var mastery_title_card_badge: Label
 var mastery_claimed_local: Dictionary = {}
 var mastery_claim_history: Array = []
 var equipped_mastery_cosmetics: Dictionary = {}
@@ -167,6 +169,33 @@ func _build_ui() -> void:
     mastery_title_preview_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     mastery_title_preview_label.add_theme_color_override("font_color", Color("#FFD166"))
     preview_details.add_child(mastery_title_preview_label)
+
+    mastery_title_card = PanelContainer.new()
+    mastery_title_card.custom_minimum_size = Vector2(0, 62)
+    var title_card_style := StyleBoxFlat.new()
+    title_card_style.bg_color = Color("#111A24")
+    title_card_style.border_color = Color("#80652E")
+    title_card_style.set_border_width_all(1)
+    title_card_style.set_corner_radius_all(10)
+    title_card_style.content_margin_left = 12
+    title_card_style.content_margin_right = 12
+    title_card_style.content_margin_top = 7
+    title_card_style.content_margin_bottom = 7
+    mastery_title_card.add_theme_stylebox_override("panel", title_card_style)
+    preview_details.add_child(mastery_title_card)
+    var title_card_content := VBoxContainer.new()
+    title_card_content.add_theme_constant_override("separation", 2)
+    mastery_title_card.add_child(title_card_content)
+    var title_card_player := Label.new()
+    title_card_player.text = "SURVIVOR  •  PLAYER CARD PREVIEW"
+    title_card_player.add_theme_font_size_override("font_size", 11)
+    title_card_player.add_theme_color_override("font_color", Color("#AAB4C0"))
+    title_card_content.add_child(title_card_player)
+    mastery_title_card_badge = Label.new()
+    mastery_title_card_badge.text = "NO MASTERY TITLE SELECTED"
+    mastery_title_card_badge.add_theme_font_size_override("font_size", 15)
+    mastery_title_card_badge.add_theme_color_override("font_color", Color("#FFD166"))
+    title_card_content.add_child(mastery_title_card_badge)
 
     var tabs := HBoxContainer.new()
     column.add_child(tabs)
@@ -746,7 +775,9 @@ func _preview_mastery_title(reward_id: String) -> void:
     if level < 5 or level > 100 or level % 5 != 0:
         return
     mastery_title_preview_label.text = "TITLE PREVIEW  •  MASTERY LV %d" % level
-    status_label.text = "Previewing the Level %d mastery title. Preview only — not equipped." % level
+    if is_instance_valid(mastery_title_card_badge):
+        mastery_title_card_badge.text = "✦  MASTERY LV %d" % level
+    status_label.text = "Previewing the Level %d title on a sample player card. Preview only — not equipped or published." % level
 
 func _equip_mastery_gift(reward_id: String) -> void:
     if not is_instance_valid(backend):
