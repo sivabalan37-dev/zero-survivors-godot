@@ -215,7 +215,8 @@ func _process(delta: float) -> void:
             var remaining_ms := maxi(0, int(server_storm_state.get("remainingMs", 600000)) - elapsed_since_update)
             _update_day_night(600.0 - float(remaining_ms) / 1000.0)
             timer_label.text = "MATCH  %02d:%02d" % [remaining_ms / 60000, (remaining_ms / 1000) % 60]
-            storm_label.text = "NULL STORM • %s • %.0f m" % [
+            timer_label.add_theme_color_override("font_color", Color("#FF9B83") if remaining_ms <= 60000 else Color("#FFFFFF"))
+            storm_label.text = "SAFE ZONE  •  %s  •  %.0f m" % [
                 str(server_storm_state.get("phaseName", "SIGNAL")),
                 float(server_storm_state.get("radius", 95.0))
             ]
@@ -250,11 +251,16 @@ func _process(delta: float) -> void:
         current_storm_radius = match_rules.storm_radius
     if active_storm and is_instance_valid(player):
         var player_xz := Vector2(player.global_position.x, player.global_position.z)
-        var outside_now := player_xz.distance_to(current_storm_center) > current_storm_radius
+        var distance_from_center := player_xz.distance_to(current_storm_center)
+        var outside_now := distance_from_center > current_storm_radius
         if is_instance_valid(storm_warning):
             storm_warning.visible = outside_now
             if outside_now:
+                var outside_distance := distance_from_center - current_storm_radius
+                storm_warning.text = "⚠ OUTSIDE SAFE ZONE  •  %dm BEYOND EDGE" % roundi(outside_distance)
                 storm_warning.modulate.a = 0.68 + 0.32 * absf(sin(Time.get_ticks_msec() / 230.0))
+            else:
+                storm_warning.text = "SAFE ZONE • YOU ARE INSIDE"
         if outside_now and not player_outside_storm:
             pickup_notice.text = "WARNING • NULL STORM DAMAGE ACTIVE"
             notice_time = 3.5
@@ -1900,12 +1906,15 @@ func _apply_apple_ui_theme() -> void:
     column.add_child(status_label)
 
     timer_label = Label.new()
-    timer_label.text = "SIMULATION  10:00"
+    timer_label.text = "MATCH  10:00"
+    timer_label.add_theme_font_size_override("font_size", 19)
+    timer_label.add_theme_color_override("font_color", Color("#FFFFFF"))
     column.add_child(timer_label)
 
     storm_label = Label.new()
-    storm_label.text = "NULL STORM  •  STABLE"
-    storm_label.add_theme_font_size_override("font_size", 14)
+    storm_label.text = "SAFE ZONE  •  STABLE"
+    storm_label.add_theme_font_size_override("font_size", 13)
+    storm_label.add_theme_color_override("font_color", Color("#8EC7FF"))
     column.add_child(storm_label)
 
     health_text = Label.new()
