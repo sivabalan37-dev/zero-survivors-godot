@@ -540,10 +540,10 @@ func _on_request_completed(_result: int, response_code: int, _headers: PackedStr
             currency_spend_completed.emit(parsed)
         "missions":
             missions_received.emit(parsed)
+            get_currency_wallet()
         "mission_claim":
             mission_claim_completed.emit(parsed)
             get_missions()
-            get_currency_wallet()
         "collection":
             var collection: Dictionary = parsed.get("collection", {}) if parsed.get("collection", {}) is Dictionary else {}
             collection_received.emit(collection)
