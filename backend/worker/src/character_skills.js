@@ -21,6 +21,25 @@ export const CHARACTER_SKILLS = Object.freeze({
   rhea_comet: { type: "balanced", durationMs: 6000, cooldownMs: 45000, value: 1.18 }
 });
 
+const MASTERY_VISUAL_TIERS = Object.freeze([
+  Object.freeze({ minLevel: 15, tier: "ELITE", accent: "prismatic" }),
+  Object.freeze({ minLevel: 10, tier: "EXPERT", accent: "radiant" }),
+  Object.freeze({ minLevel: 5, tier: "SKILLED", accent: "bright" }),
+  Object.freeze({ minLevel: 1, tier: "NOVICE", accent: "standard" })
+]);
+
+// Cosmetic metadata only. Combat duration, cooldown and skill values never change.
+export function getMasterySkillVisual(skillType, masteryLevel = 1) {
+  const supportedTypes = new Set(["speed", "heal", "jump", "dash", "shield", "stealth", "mp", "scan", "team_speed", "balanced"]);
+  if (!supportedTypes.has(skillType)) return null;
+  const level = Number.isSafeInteger(masteryLevel) ? Math.max(1, Math.min(100, masteryLevel)) : 1;
+  const tier = MASTERY_VISUAL_TIERS.find((entry) => level >= entry.minLevel) || MASTERY_VISUAL_TIERS[3];
+  return {
+    masteryTier: tier.tier,
+    visualEffect: skillType + "_" + tier.accent
+  };
+}
+
 export function activateCharacterSkill(player, now = Date.now()) {
   const characterId = player?.characterId;
   const skill = CHARACTER_SKILLS[characterId];
@@ -52,7 +71,17 @@ export function activateCharacterSkill(player, now = Date.now()) {
     default:
       return { ok: false, code: "SKILL_UNAVAILABLE" };
   }
-  return { ok: true, player: updated, skill: { type: skill.type, cooldownUntil: updated.skillCooldownUntil, activeUntil: updated.skillActiveUntil } };
+  const masteryVisual = getMasterySkillVisual(skill.type, player.masteryLevel);
+  return {
+    ok: true,
+    player: updated,
+    skill: {
+      type: skill.type,
+      cooldownUntil: updated.skillCooldownUntil,
+      activeUntil: updated.skillActiveUntil,
+      ...(masteryVisual || {})
+    }
+  };
 }
 
 export function absorbShieldDamage(player, amount) {
