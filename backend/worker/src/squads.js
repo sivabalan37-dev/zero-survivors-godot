@@ -137,3 +137,20 @@ export async function leaveSquad(env, userId, targetUserId = null) {
   ]);
   return { left: true, newLeader: remaining ? true : false };
 }
+
+export async function removeSquadMember(env, userId, username) {
+  if (typeof username !== "string" || !/^[A-Za-z0-9_]{2,20}$/.test(username.trim())) {
+    throw squadError("INVALID_USERNAME", "Enter a valid squad member username.");
+  }
+  const squad = await currentSquad(env, userId);
+  if (!squad || squad.leaderUserId !== userId) throw squadError("LEADER_ONLY", "Only the squad leader can remove members.", 403);
+  const target = await env.DB.prepare(
+    "SELECT user_id AS userId FROM player_usernames WHERE normalized_username = ? LIMIT 1"
+  ).bind(username.trim().toLowerCase()).first();
+  if (!target || target.userId === userId) throw squadError("MEMBER_NOT_FOUND", "That squad member was not found.", 404);
+  const result = await env.DB.prepare(
+    "DELETE FROM player_squad_members WHERE squad_id = ? AND user_id = ?"
+  ).bind(squad.squadId, target.userId).run();
+  if (!result.meta?.changes) throw squadError("MEMBER_NOT_FOUND", "That player is not in your squad.", 404);
+  return { removed: true };
+}
