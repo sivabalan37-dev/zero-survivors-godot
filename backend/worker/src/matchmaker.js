@@ -198,7 +198,14 @@ export class Matchmaker {
     let body;
     try { body = await request.json(); } catch { return json({ ok: false, code: "INVALID_JSON" }, 400); }
     const { playerId, mode, region } = body || {};
-    if (!validIdentity(playerId) || !MODES.has(mode) || !REGIONS.has(region)) {
+    const playerIds = Array.isArray(body?.playerIds) ? body.playerIds : [playerId];
+    const partyId = typeof body?.partyId === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(body.partyId)
+      ? body.partyId : "party_" + crypto.randomUUID().replace(/-/g, "").slice(0, 20);
+    const capacity = teamCapacityFor(mode);
+    if (!validIdentity(playerId) || !MODES.has(mode) || !REGIONS.has(region)
+      || !Array.isArray(playerIds) || playerIds.length < 1 || playerIds.length > capacity
+      || new Set(playerIds).size !== playerIds.length || !playerIds.includes(playerId)
+      || !playerIds.every(validIdentity)) {
       return json({ ok: false, code: "INVALID_QUEUE_REQUEST" }, 400);
     }
 
@@ -206,89 +213,100 @@ export class Matchmaker {
     try {
       const ticket = await this.storage.transaction(async (txn) => {
         await this.pruneExpired(txn, now);
-        const ticketKey = `ticket:${playerId}`;
-        const existing = await txn.get(ticketKey);
-        if (existing && (existing.status === "queued" || existing.status === "matched")) return existing;
-
-        const waitingKey = `waiting:${String(now).padStart(13, "0")}:${playerId}`;
-        const current = await txn.list({ prefix: "waiting:", limit: MAX_WAITING_PER_QUEUE + 1 });
-        if (current.size >= MAX_WAITING_PER_QUEUE) {
-          throw new QueueCapacityError();
+        const existingTickets = [];
+        for (const memberId of playerIds) {
+          const existing = await txn.get("ticket:" + memberId);
+          if (existing && (existing.status === "queued" || existing.status === "matched")) {
+            existingTickets.push(existing);
+          }
+        }
+        if (existingTickets.length) {
+          if (existingTickets.length === playerIds.length
+            && existingTickets.every((entry) => entry.partyId === partyId && entry.mode === mode && entry.region === region)) {
+            return txn.get("ticket:" + playerId);
+          }
+          throw new QueueCapacityError("One or more squad members already have an active queue ticket.");
         }
 
-        const created = {
-          ticketId: crypto.randomUUID(),
-          playerId,
-          mode,
-          region,
-          status: "queued",
-          queuedAt: now,
-          matchId: null,
-          playersPerMatch: PLAYERS_PER_MATCH
-        };
-        await txn.put(ticketKey, created);
-        await txn.put(waitingKey, { playerId, ticketKey, queuedAt: now });
+        const current = await txn.list({ prefix: "waiting:", limit: MAX_WAITING_PER_QUEUE + 1 });
+        if (current.size + playerIds.length > MAX_WAITING_PER_QUEUE) throw new QueueCapacityError();
+        const createdTickets = [];
+        for (let index = 0; index < playerIds.length; index++) {
+          const memberId = playerIds[index];
+          const ticketKey = "ticket:" + memberId;
+          const waitingKey = "waiting:" + String(now + index).padStart(13, "0") + ":" + memberId;
+          const created = {
+            ticketId: crypto.randomUUID(), playerId: memberId, partyId,
+            partySize: playerIds.length, partyLeaderId: playerId,
+            mode, region, status: "queued", queuedAt: now + index,
+            matchId: null, playersPerMatch: PLAYERS_PER_MATCH
+          };
+          await txn.put(ticketKey, created);
+          await txn.put(waitingKey, { playerId: memberId, ticketKey, partyId, partySize: playerIds.length, queuedAt: now + index });
+          createdTickets.push(created);
+        }
 
         const waiting = await txn.list({ prefix: "waiting:", limit: MAX_WAITING_PER_QUEUE });
-        if (waiting.size < PLAYERS_PER_MATCH) {
-          return { ...created, position: waiting.size };
+        const ordered = [...waiting.entries()].sort((a, b) => a[1].queuedAt - b[1].queuedAt || a[0].localeCompare(b[0]));
+        const groups = new Map();
+        for (const entry of ordered) {
+          const value = entry[1];
+          const key = value.partyId || "solo_" + value.playerId;
+          if (!groups.has(key)) groups.set(key, []);
+          groups.get(key).push(entry);
+        }
+        const selected = [];
+        let selectedCount = 0;
+        for (const group of groups.values()) {
+          const groupSize = group.length;
+          if (groupSize > capacity || selectedCount + groupSize > PLAYERS_PER_MATCH) continue;
+          selected.push(...group);
+          selectedCount += groupSize;
+          if (selectedCount === PLAYERS_PER_MATCH) break;
+        }
+        if (selectedCount !== PLAYERS_PER_MATCH) {
+          const ownTicket = await txn.get("ticket:" + playerId);
+          return { ...ownTicket, position: ordered.findIndex(([, value]) => value.playerId === playerId) + 1 };
         }
 
-        const selected = [...waiting.entries()]
-          .sort((a, b) => a[1].queuedAt - b[1].queuedAt || a[0].localeCompare(b[0]))
-          .slice(0, PLAYERS_PER_MATCH);
-        const matchId = `zs_${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`;
-        const playerIds = selected.map(([, value]) => value.playerId);
-        const teams = buildTeams(matchId, playerIds, mode);
-        const instance = buildInstance(matchId, region, playerIds.length, now);
+        const matchId = "zs_" + crypto.randomUUID().replace(/-/g, "").slice(0, 20);
+        const matchedPlayerIds = selected.map(([, value]) => value.playerId);
+        const teams = buildTeams(matchId, matchedPlayerIds, mode);
+        const instance = buildInstance(matchId, region, matchedPlayerIds.length, now);
         const spawnSlots = buildSpawnSlots(instance.instanceId, teams.length);
         const playerAssignments = new Map();
-
         for (let teamIndex = 0; teamIndex < teams.length; teamIndex++) {
           const team = teams[teamIndex];
           const slot = spawnSlots[teamIndex];
           team.spawnZoneId = slot.zoneId;
           team.spawnCenter = slot.center;
-          team.playerIds.forEach((playerId, memberIndex) => {
-            playerAssignments.set(playerId, makePlayerHandoff(instance, team, memberIndex, slot));
+          team.playerIds.forEach((memberId, memberIndex) => {
+            playerAssignments.set(memberId, makePlayerHandoff(instance, team, memberIndex, slot));
           });
         }
-
         const match = {
-          matchId,
-          mode,
-          region,
-          status: "assembled",
-          playerCount: playerIds.length,
-          playersPerMatch: PLAYERS_PER_MATCH,
-          teamCount: teams.length,
-          teamCapacity: teamCapacityFor(mode),
-          instance,
-          createdAt: now,
-          playerIds,
-          teams
+          matchId, mode, region, status: "assembled",
+          playerCount: matchedPlayerIds.length, playersPerMatch: PLAYERS_PER_MATCH,
+          teamCount: teams.length, teamCapacity: capacity, instance,
+          createdAt: now, playerIds: matchedPlayerIds, teams
         };
-        await txn.put(`match:${matchId}`, match);
+        await txn.put("match:" + matchId, match);
         for (const [key, value] of selected) {
           await txn.delete(key);
           const oldTicket = await txn.get(value.ticketKey);
           if (oldTicket) {
             await txn.put(value.ticketKey, {
-              ...oldTicket,
-              status: "matched",
-              matchId,
-              matchedAt: now,
-              position: null,
-              ...(playerAssignments.get(value.playerId) || {})
+              ...oldTicket, status: "matched", matchId, matchedAt: now,
+              position: null, ...(playerAssignments.get(value.playerId) || {})
             });
           }
         }
-        return await txn.get(ticketKey);
+        return await txn.get("ticket:" + playerId);
       });
       return json({ ok: true, ticket });
     } catch (error) {
       if (error instanceof QueueCapacityError) {
-        return json({ ok: false, code: "QUEUE_FULL", message: "This matchmaking queue is full. Try again shortly." }, 429);
+        return json({ ok: false, code: "QUEUE_FULL", message: error.message || "This matchmaking queue is full. Try again shortly." }, 429);
       }
       throw error;
     }
@@ -299,19 +317,25 @@ export class Matchmaker {
     try { body = await request.json(); } catch { return json({ ok: false, code: "INVALID_JSON" }, 400); }
     const playerId = body?.playerId;
     if (!validIdentity(playerId)) return json({ ok: false, code: "INVALID_QUEUE_REQUEST" }, 400);
-
     const result = await this.storage.transaction(async (txn) => {
-      await this.pruneExpired(txn, Date.now());
-      const ticketKey = `ticket:${playerId}`;
+      const now = Date.now();
+      await this.pruneExpired(txn, now);
+      const ticketKey = "ticket:" + playerId;
       const ticket = await txn.get(ticketKey);
       if (!ticket || ticket.status !== "queued") return ticket || null;
       const waiting = await txn.list({ prefix: "waiting:", limit: MAX_WAITING_PER_QUEUE });
-      for (const [key, value] of waiting) {
-        if (value.playerId === playerId) await txn.delete(key);
+      const partyMembers = waiting.filter(([, value]) => value.partyId === ticket.partyId);
+      let ownResult = null;
+      for (const [key, value] of partyMembers) {
+        await txn.delete(key);
+        const memberTicket = await txn.get(value.ticketKey);
+        if (memberTicket && memberTicket.status === "queued") {
+          const cancelled = { ...memberTicket, status: "cancelled", cancelledAt: now, position: null };
+          await txn.put(value.ticketKey, cancelled);
+          if (value.playerId === playerId) ownResult = cancelled;
+        }
       }
-      const cancelled = { ...ticket, status: "cancelled", cancelledAt: Date.now(), position: null };
-      await txn.put(ticketKey, cancelled);
-      return cancelled;
+      return ownResult || { ...ticket, status: "cancelled", cancelledAt: now, position: null };
     });
     return json({ ok: true, ticket: result });
   }
