@@ -565,7 +565,7 @@ func _update_mastery_rewards(level: int) -> void:
         lines.append("LV %d%s  •  %s  •  %s" % [milestone, tier_note, reward_name, state])
     lines.append("Milestone gift roadmap • cosmetic-only concepts")
     lines.append("Rewards are previews; automatic granting and claiming are not enabled yet.")
-    mastery_rewards_label.text = "\\n".join(PackedStringArray(lines))
+    mastery_rewards_label.text = "\n".join(PackedStringArray(lines))
 
 func _on_wallet_received(wallet: Dictionary) -> void:
     wallet_label.text = "GOLD COINS  •  %s" % _format_amount(int(wallet.get("goldCoins", 0)))
