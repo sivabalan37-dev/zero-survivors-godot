@@ -1,0 +1,46 @@
+name: LiveKit Android plugin checks
+
+on:
+  push:
+    paths:
+      - "android-livekit-plugin/**"
+      - "addons/zero_survivors_livekit/**"
+      - ".github/workflows/livekit-plugin-checks.yml"
+  pull_request:
+    paths:
+      - "android-livekit-plugin/**"
+      - "addons/zero_survivors_livekit/**"
+      - ".github/workflows/livekit-plugin-checks.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-plugin:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Build debug and release AARs
+        working-directory: android-livekit-plugin
+        run: gradle :plugin:assembleDebug :plugin:assembleRelease
+
+      - name: Upload plugin AARs
+        uses: actions/upload-artifact@v4
+        with:
+          name: zero-survivors-livekit-android-aar
+          path: android-livekit-plugin/plugin/build/outputs/aar/*.aar
+          if-no-files-found: error
