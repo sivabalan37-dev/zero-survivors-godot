@@ -2275,3 +2275,41 @@ test("Energy Wall deployment rejects players without the equipped gadget", async
   assert.equal((await storage.get("player:" + playerId)).inventory.items.barrier_pod, 1);
   assert.equal((await instance.getEnergyWallSnapshot()).length, 0);
 });
+
+test("failed LiveKit room cleanup remains pending for the Durable Object alarm retry", async () => {
+  const { instance, storage } = makeInstance();
+  instance.env = {
+    LIVEKIT_URL: "ws://invalid-provider.example.test",
+    LIVEKIT_API_KEY: "LK_test_key",
+    LIVEKIT_API_SECRET: "x".repeat(40)
+  };
+  const matchId = "zs_0123456789abcdefabcd";
+  const teamId = matchId + "_team_01";
+  await storage.put("meta", {
+    matchId,
+    runtimeStatus: "results",
+    matchResults: { matchId },
+    voiceCleanupPending: [teamId],
+    voiceCleanupCompletedAt: 0
+  });
+  await storage.put("player:firebase-user-001", {
+    playerId: "firebase-user-001",
+    teamId
+  });
+  const complete = await instance.cleanupLiveKitRooms(matchId);
+  const meta = await storage.get("meta");
+  assert.equal(complete, false);
+  assert.deepEqual(meta.voiceCleanupPending, [teamId]);
+  assert.equal(meta.voiceCleanupCompletedAt, 0);
+});
+
+test("LiveKit cleanup refuses to act on a different match record", async () => {
+  const { instance, storage } = makeInstance();
+  instance.env = {
+    LIVEKIT_URL: "ws://invalid-provider.example.test",
+    LIVEKIT_API_KEY: "LK_test_key",
+    LIVEKIT_API_SECRET: "x".repeat(40)
+  };
+  await storage.put("meta", { matchId: "zs_0123456789abcdefabcd", matchResults: {} });
+  assert.equal(await instance.cleanupLiveKitRooms("zs_abcdef0123456789abcd"), false);
+});
