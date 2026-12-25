@@ -896,6 +896,23 @@ func _build_lobby_hub() -> void:
     lobby_hub.z_index = 15
     hud_layer.add_child(lobby_hub)
 
+    var backdrop := Control.new()
+    backdrop.name = "VeyraLobbyAtmosphere"
+    backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+    backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    backdrop.draw.connect(func():
+        var w := backdrop.size.x
+        var h := backdrop.size.y
+        backdrop.draw_rect(Rect2(Vector2.ZERO, backdrop.size), Color("#081522"), true)
+        backdrop.draw_rect(Rect2(0, h * 0.56, w, h * 0.44), Color("#0b2030"), true)
+        backdrop.draw_colored_polygon(PackedVector2Array([Vector2(0, h * 0.66), Vector2(w * 0.16, h * 0.48), Vector2(w * 0.31, h * 0.64), Vector2(w * 0.47, h * 0.45), Vector2(w * 0.66, h * 0.63), Vector2(w * 0.82, h * 0.50), Vector2(w, h * 0.65), Vector2(w, h), Vector2(0, h)]), Color("#102b3b"))
+        backdrop.draw_arc(Vector2(w * 0.69, h * 0.42), minf(w, h) * 0.19, -2.8, 2.4, 48, Color("#4b8fb0", 0.22), 1.5, true)
+        backdrop.draw_arc(Vector2(w * 0.69, h * 0.42), minf(w, h) * 0.23, -2.6, 2.2, 48, Color("#8ec7ff", 0.12), 1.0, true)
+        for point in [Vector2(0.12, 0.18), Vector2(0.28, 0.29), Vector2(0.49, 0.14), Vector2(0.77, 0.19), Vector2(0.91, 0.31)]:
+            backdrop.draw_circle(Vector2(point.x * w, point.y * h), 1.4, Color("#c9e7ff", 0.55))
+    )
+    lobby_hub.add_child(backdrop)
+
     var top := PanelContainer.new()
     top.anchor_left = 0.015
     top.anchor_right = 0.985
