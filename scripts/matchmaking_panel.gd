@@ -439,7 +439,7 @@ func _on_squad_overview_received(result: Dictionary) -> void:
     squad_member_count = members.size()
     squad_online_count = online_count
     squad_party_ready = not members.is_empty() and ready_count == members.size() and online_count == members.size() and self_found
-    squad_status_label.text = "SQUAD SUMMARY • %d/%d READY • %d/%d ONLINE\\n%s" % [ready_count, members.size(), online_count, members.size(), "\\n".join(lines)]
+    squad_status_label.text = "SQUAD SUMMARY • %d/%d READY • %d/%d ONLINE\n%s" % [ready_count, members.size(), online_count, members.size(), "\n".join(lines)]
     squad_ready_button.text = "SET NOT READY" if squad_ready_state else "SET READY"
     squad_ready_button.disabled = not self_found or members.is_empty()
     squad_refresh_button.disabled = false
@@ -447,9 +447,9 @@ func _on_squad_overview_received(result: Dictionary) -> void:
     squad_invite_input.editable = squad_is_leader
     squad_invite_button.disabled = not squad_is_leader
     if squad_party_ready:
-        squad_status_label.text += "\\nALL MEMBERS READY • ONLINE • ELIGIBLE"
+        squad_status_label.text += "\nALL MEMBERS READY • ONLINE • ELIGIBLE"
     else:
-        squad_status_label.text += "\\nWAITING • EVERY MEMBER MUST BE READY AND ONLINE"
+        squad_status_label.text += "\nWAITING • EVERY MEMBER MUST BE READY AND ONLINE"
     _refresh_controls()
 
 func _add_field(parent: VBoxContainer, caption: String, selector: OptionButton) -> void:
@@ -482,7 +482,8 @@ func _party_readiness_message() -> String:
         return "Only the squad leader can start party matchmaking."
     return ""
 
-func _selected_mode() -> String:\n    return mode_select.get_item_text(mode_select.selected).to_lower()
+func _selected_mode() -> String:
+    return mode_select.get_item_text(mode_select.selected).to_lower()
 
 func _selected_region() -> String:
     return str(region_select.get_item_metadata(region_select.selected))
