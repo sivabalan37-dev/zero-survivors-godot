@@ -23,6 +23,8 @@ var preview_hero: Node3D
 var preview_pet: Node3D
 var preview_name_label: Label
 var detail_label: Label
+var mastery_label: Label
+var mastery_bar: ProgressBar
 var compare_character_ids: Array[String] = []
 var equipped_pet_id := ""
 var equipped_character_id := "kael_vanguard"
@@ -136,6 +138,18 @@ func _build_ui() -> void:
     detail_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     detail_label.add_theme_font_size_override("font_size", 14)
     preview_details.add_child(detail_label)
+    mastery_label = Label.new()
+    mastery_label.text = "ABILITY MASTERY  •  SERVER DATA NOT AVAILABLE"
+    mastery_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    preview_details.add_child(mastery_label)
+    mastery_bar = ProgressBar.new()
+    mastery_bar.min_value = 0
+    mastery_bar.max_value = 100
+    mastery_bar.value = 0
+    mastery_bar.show_percentage = false
+    mastery_bar.custom_minimum_size.y = 8
+    mastery_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    preview_details.add_child(mastery_bar)
 
     var tabs := HBoxContainer.new()
     column.add_child(tabs)
@@ -450,6 +464,10 @@ func _show_character_comparison() -> void:
 func _update_asset_details(asset_id: String) -> void:
     if not is_instance_valid(detail_label):
         return
+    if is_instance_valid(mastery_label):
+        mastery_label.text = "ABILITY MASTERY  •  SERVER DATA NOT AVAILABLE"
+    if is_instance_valid(mastery_bar):
+        mastery_bar.value = 0
     if asset_id.is_empty():
         detail_label.text = "No pet equipped."
         return
@@ -477,6 +495,18 @@ func _update_asset_details(asset_id: String) -> void:
             lines.append("COOLDOWN  •  %s SECONDS" % str(cooldown_value))
         else:
             lines.append("COOLDOWN  •  NOT CONFIGURED")
+        var mastery_level := int(asset.get("abilityLevel", 0))
+        var mastery_xp := int(asset.get("abilityXp", 0))
+        var mastery_next := int(asset.get("abilityXpToNextLevel", 0))
+        if mastery_level > 0 and mastery_next > 0:
+            var mastery_percent := clampf(float(mastery_xp) / float(mastery_next) * 100.0, 0.0, 100.0)
+            if is_instance_valid(mastery_label):
+                mastery_label.text = "ABILITY MASTERY  •  LEVEL %d  •  %d / %d XP" % [mastery_level, mastery_xp, mastery_next]
+            if is_instance_valid(mastery_bar):
+                mastery_bar.value = mastery_percent
+        else:
+            if is_instance_valid(mastery_label):
+                mastery_label.text = "ABILITY MASTERY  •  NOT TRACKED BY SERVER YET"
         var stat_names := {
             "health": "HEALTH",
             "speed": "SPEED",
