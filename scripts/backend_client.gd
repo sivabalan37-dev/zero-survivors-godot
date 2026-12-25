@@ -34,6 +34,9 @@ signal missions_received(result: Dictionary)
 signal mission_claim_completed(result: Dictionary)
 signal match_history_received(result: Dictionary)
 signal player_profile_received(profile: Dictionary)
+signal friends_overview_received(result: Dictionary)
+signal friend_search_received(result: Dictionary)
+signal friend_action_completed(result: Dictionary)
 
 var base_url := ""
 var session_token := ""
@@ -99,6 +102,34 @@ func spend_currency_item(item_id: String) -> void:
         "itemId": item_id,
         "idempotencyKey": request_id
     }, session_token)
+
+func get_friends() -> void:
+    if not has_valid_session():
+        request_failed.emit("friends", "Sign in to view your friends.")
+        return
+    _send_request("friends", "/v1/friends", {}, session_token, HTTPClient.METHOD_GET)
+
+func search_friends(query: String) -> void:
+    if not has_valid_session():
+        request_failed.emit("friend_search", "Sign in to search players.")
+        return
+    var clean := query.strip_edges()
+    if clean.length() < 3 or clean.length() > 20:
+        request_failed.emit("friend_search", "Enter at least 3 characters.")
+        return
+    _send_request("friend_search", "/v1/friends?q=" + clean.uri_encode(), {}, session_token, HTTPClient.METHOD_GET)
+
+func send_friend_request(username: String) -> void:
+    if not has_valid_session():
+        request_failed.emit("friend_action", "Sign in to send friend requests.")
+        return
+    _send_request("friend_action", "/v1/friends/request", {"username": username}, session_token)
+
+func respond_friend_request(request_id: String, accept: bool) -> void:
+    if not has_valid_session():
+        request_failed.emit("friend_action", "Sign in to respond to friend requests.")
+        return
+    _send_request("friend_action", "/v1/friends/respond", {"requestId": request_id, "accept": accept}, session_token)
 
 func get_player_profile() -> void:
     if not has_valid_session():
@@ -560,6 +591,13 @@ func _on_request_completed(_result: int, response_code: int, _headers: PackedStr
         "player_profile":
             var profile: Dictionary = parsed.get("profile", {}) if parsed.get("profile", {}) is Dictionary else {}
             player_profile_received.emit(profile)
+        "friends":
+            friends_overview_received.emit(parsed)
+        "friend_search":
+            friend_search_received.emit(parsed)
+        "friend_action":
+            friend_action_completed.emit(parsed)
+            get_friends()
         "mission_claim":
             mission_claim_completed.emit(parsed)
             get_missions()
