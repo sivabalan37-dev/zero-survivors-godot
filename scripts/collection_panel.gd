@@ -300,6 +300,13 @@ func _on_collection_received(collection: Dictionary) -> void:
         for equipped_reward in equipped_gifts:
             if equipped_reward is Dictionary:
                 equipped_mastery_cosmetics[str(equipped_reward.get("slot", ""))] = str(equipped_reward.get("rewardId", ""))
+    var saved_title_id := str(equipped_mastery_cosmetics.get("profile_title", ""))
+    if not saved_title_id.is_empty():
+        _preview_mastery_title(saved_title_id)
+    else:
+        mastery_title_preview_label.text = "TITLE PREVIEW  •  NO TITLE EQUIPPED"
+        if is_instance_valid(mastery_title_card_badge):
+            mastery_title_card_badge.text = "NO MASTERY TITLE EQUIPPED"
     var claimed_rewards: Variant = collection.get("masteryClaimedRewards", [])
     if claimed_rewards is Array:
         mastery_claim_history = claimed_rewards.duplicate(true)
@@ -774,10 +781,21 @@ func _preview_mastery_title(reward_id: String) -> void:
     var level := int(parts[1])
     if level < 5 or level > 100 or level % 5 != 0:
         return
-    mastery_title_preview_label.text = "TITLE PREVIEW  •  MASTERY LV %d" % level
+    var is_equipped := str(equipped_mastery_cosmetics.get("profile_title", "")) == reward_id
+    mastery_title_preview_label.text = ("EQUIPPED TITLE  •  MASTERY LV %d" if is_equipped else "TITLE PREVIEW  •  MASTERY LV %d") % level
     if is_instance_valid(mastery_title_card_badge):
-        mastery_title_card_badge.text = "✦  MASTERY LV %d" % level
-    status_label.text = "Previewing the Level %d title on a sample player card. Preview only — not equipped or published." % level
+        mastery_title_card_badge.text = ("✦  EQUIPPED  •  MASTERY LV %d" if is_equipped else "✦  PREVIEW  •  MASTERY LV %d") % level
+        var badge_style := StyleBoxFlat.new()
+        badge_style.bg_color = Color("#292315") if is_equipped else Color("#142638")
+        badge_style.border_color = Color("#FFD166") if is_equipped else Color("#63C7FF")
+        badge_style.set_border_width_all(1)
+        badge_style.set_corner_radius_all(6)
+        badge_style.content_margin_left = 7
+        badge_style.content_margin_right = 7
+        badge_style.content_margin_top = 3
+        badge_style.content_margin_bottom = 3
+        mastery_title_card_badge.add_theme_stylebox_override("normal", badge_style)
+    status_label.text = "This title is equipped on your account." if is_equipped else "Preview only — this title is not equipped or published."
 
 func _equip_mastery_gift(reward_id: String) -> void:
     if not is_instance_valid(backend):
