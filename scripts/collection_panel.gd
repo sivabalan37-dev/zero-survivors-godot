@@ -331,7 +331,8 @@ func _on_collection_received(collection: Dictionary) -> void:
                     mastery_claimed_local[reward_character + ":" + str(reward_level)] = true
     _render_claimed_gifts()
     _render_assets(catalog_assets)
-    status_label.text = "Collection synced with your game account."
+    var refreshed_at := Time.get_time_string_from_system()
+    status_label.text = "Collection synced with your game account  •  DEVICE TIME %s" % refreshed_at
     if is_instance_valid(backend):
         backend.get_currency_wallet()
 
