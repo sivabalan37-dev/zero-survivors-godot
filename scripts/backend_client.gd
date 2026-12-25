@@ -15,6 +15,7 @@ signal vehicle_action_updated(details: Dictionary)
 signal vehicle_impact_received(details: Dictionary)
 signal vehicle_horn_received(details: Dictionary)
 signal squad_ping_received(ping: Dictionary)
+signal team_chat_received(message: Dictionary)
 signal match_instance_disconnected(code: int, reason: String)
 signal character_action_updated(action: String, details: Dictionary)
 signal match_scan_results(details: Dictionary)
@@ -353,6 +354,15 @@ func equip_online_item(item_id: String) -> bool:
         "itemId": item_id
     })) == OK
 
+func send_team_chat_message(message: String) -> bool:
+    var clean := message.strip_edges()
+    if not is_match_connected() or clean.is_empty() or clean.length() > 120:
+        return false
+    return match_socket.send_text(JSON.stringify({
+        "type": "team_chat",
+        "text": clean
+    })) == OK
+
 func send_squad_ping(world_position: Vector2, ping_type: String = "location") -> bool:
     if not is_match_connected():
         return false
@@ -525,6 +535,8 @@ func _handle_match_socket_message(raw: String) -> void:
                 airdrop_state_updated.emit(parsed.get("airdrops", []))
         "squad_ping":
             squad_ping_received.emit(parsed.get("ping", {}))
+        "team_chat":
+            team_chat_received.emit(parsed.get("message", {}))
         "player_update":
             match_instance_state_updated.emit(parsed)
         "character_selected":
