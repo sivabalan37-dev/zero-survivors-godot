@@ -388,7 +388,8 @@ export class MatchInstance {
     const matchId = body?.matchId;
     const teamId = body?.teamId;
     if (!validText(userId, 1, 128) || !/^zs_[A-Za-z0-9]{10,30}$/.test(matchId || "")
-      || !validText(teamId, 8, 128)) {
+      || !/^zs_[A-Za-z0-9]{10,30}_team_\\d{2}$/.test(teamId || "")
+      || !teamId.startsWith(matchId + "_team_")) {
       return json({ ok: false, eligible: false }, 400);
     }
     const meta = await this.storage.get("meta");
