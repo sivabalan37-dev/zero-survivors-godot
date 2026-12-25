@@ -870,6 +870,8 @@ func _build_missions_panel() -> void:
     missions_panel = MISSIONS_PANEL_SCRIPT.new()
     missions_panel.name = "MissionsPanel"
     missions_panel.backend = backend_client
+    if backend_client.has_signal("mission_claim_completed"):
+        backend_client.mission_claim_completed.connect(_on_lobby_mission_claim_completed)
     missions_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
     missions_panel.visible = false
     hud_layer.add_child(missions_panel)
@@ -1234,6 +1236,13 @@ func _build_lobby_hub() -> void:
         backend_client.get_currency_wallet()
         backend_client.get_player_profile()
         backend_client.get_missions()
+
+func _on_lobby_mission_claim_completed(_result: Dictionary) -> void:
+    # Keep the lobby preview and wallet in sync after a server-confirmed claim.
+    if is_instance_valid(backend_client) and backend_client.has_valid_session():
+        backend_client.get_missions()
+    if is_instance_valid(currency_shop_panel):
+        currency_shop_panel.call("refresh_wallet")
 
 func _on_lobby_missions_received(result: Dictionary) -> void:
     if not is_instance_valid(lobby_missions_label) or not is_instance_valid(lobby_missions_list):
