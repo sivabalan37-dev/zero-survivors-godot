@@ -1831,7 +1831,7 @@ export class MatchInstance {
   async handleTeamChat(ws, attachment, payload) {
     const now = Date.now();
     const rawText = typeof payload.text === "string" ? payload.text : "";
-    const message = rawText.replace(/[\\u0000-\\u001f\\u007f]/g, " ").replace(/\\s+/g, " ").trim();
+    const message = rawText.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
     if (!message || message.length > 120) {
       ws.send(JSON.stringify({ type: "error", code: "INVALID_CHAT_MESSAGE" }));
       return;
