@@ -150,6 +150,8 @@ var lobby_notification_panel: PanelContainer
 var lobby_notification_summary: Label
 var lobby_friend_request_count := 0
 var lobby_squad_invite_count := 0
+var lobby_friend_invite_previews: Array[String] = []
+var lobby_squad_invite_previews: Array[String] = []
 var lobby_nav_buttons: Dictionary = {}
 var lobby_hero_title: Label
 var lobby_hero_role: Label
@@ -1420,6 +1422,13 @@ func _on_lobby_friends_updated(result: Dictionary) -> void:
     lobby_social_status_label.text = "%d FRIENDS  •  %d ONLINE" % [friends.size(), online_count]
     var requests: Array = result.get("incomingRequests", []) if result.get("incomingRequests", []) is Array else []
     lobby_friend_request_count = requests.size()
+    lobby_friend_invite_previews.clear()
+    for request in requests:
+        if request is Dictionary:
+            var sender := str(request.get("username", "PLAYER")).strip_edges()
+            if sender.is_empty():
+                sender = "PLAYER"
+            lobby_friend_invite_previews.append(sender)
     _refresh_lobby_notification_summary()
 
 func _on_lobby_squad_updated(result: Dictionary) -> void:
@@ -1428,6 +1437,13 @@ func _on_lobby_squad_updated(result: Dictionary) -> void:
     var squad: Dictionary = result.get("squad", {}) if result.get("squad", {}) is Dictionary else {}
     var incoming: Array = result.get("incomingInvites", []) if result.get("incomingInvites", []) is Array else []
     lobby_squad_invite_count = incoming.size()
+    lobby_squad_invite_previews.clear()
+    for invite in incoming:
+        if invite is Dictionary:
+            var sender := str(invite.get("username", "PLAYER")).strip_edges()
+            if sender.is_empty():
+                sender = "PLAYER"
+            lobby_squad_invite_previews.append(sender)
     _refresh_lobby_notification_summary()
     if squad.is_empty():
         lobby_social_status_label.text += "\nNO ACTIVE SQUAD"
@@ -1449,9 +1465,25 @@ func _refresh_lobby_notification_summary() -> void:
     if is_instance_valid(lobby_notification_button):
         lobby_notification_button.text = "INBOX  •  %d" % total
     if is_instance_valid(lobby_notification_summary):
-        lobby_notification_summary.text = "FRIEND REQUESTS  •  %d\nSQUAD INVITATIONS  •  %d\nTOTAL PENDING  •  %d" % [
-            lobby_friend_request_count, lobby_squad_invite_count, total
-        ]
+        var preview_lines := PackedStringArray()
+        preview_lines.append("FRIEND REQUESTS  •  %d" % lobby_friend_request_count)
+        if lobby_friend_invite_previews.is_empty():
+            preview_lines.append("  No pending friend requests")
+        else:
+            for index in range(mini(3, lobby_friend_invite_previews.size())):
+                preview_lines.append("  • %s" % lobby_friend_invite_previews[index])
+            if lobby_friend_invite_previews.size() > 3:
+                preview_lines.append("  +%d more" % (lobby_friend_invite_previews.size() - 3))
+        preview_lines.append("SQUAD INVITATIONS  •  %d" % lobby_squad_invite_count)
+        if lobby_squad_invite_previews.is_empty():
+            preview_lines.append("  No pending squad invitations")
+        else:
+            for index in range(mini(3, lobby_squad_invite_previews.size())):
+                preview_lines.append("  • %s" % lobby_squad_invite_previews[index])
+            if lobby_squad_invite_previews.size() > 3:
+                preview_lines.append("  +%d more" % (lobby_squad_invite_previews.size() - 3))
+        preview_lines.append("TOTAL PENDING  •  %d" % total)
+        lobby_notification_summary.text = "\n".join(preview_lines)
 
     var friends_button: Button = lobby_nav_buttons.get("friends")
     if is_instance_valid(friends_button):
