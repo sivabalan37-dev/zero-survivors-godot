@@ -92,7 +92,7 @@ func _build_ui() -> void:
     _add_field(column, "REGION", region_select)
 
     var team_note := Label.new()
-    team_note.text = "Teams and spawn zones are assigned automatically. Party invites are a future feature."
+    team_note.text = "Ready squad members queue together. Duo supports up to 2 players; Squad supports up to 4. All party members must be READY."
     team_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     team_note.add_theme_font_size_override("font_size", 12)
     column.add_child(team_note)
@@ -169,7 +169,7 @@ func _join_queue() -> void:
         return
     last_match_id = ""
     status_label.text = "Connecting to the matchmaking queue…"
-    detail_label.text = "Mode: %s • Region: %s" % [mode_select.get_item_text(mode_select.selected), region_select.get_item_text(region_select.selected)]
+    detail_label.text = "Mode: %s • Region: %s • Ready party members will stay together." % [mode_select.get_item_text(mode_select.selected), region_select.get_item_text(region_select.selected)]
     backend.join_matchmaking(_selected_mode(), _selected_region())
     _refresh_controls()
 
@@ -203,7 +203,7 @@ func _on_ticket_updated(ticket: Dictionary) -> void:
             queue_active = true
             var position := int(ticket.get("position", 0))
             status_label.text = "SEARCHING FOR PLAYERS"
-            detail_label.text = "Queue position: %d • Mode: %s • Region: %s" % [position, mode_select.get_item_text(mode_select.selected), region_select.get_item_text(region_select.selected)]
+            detail_label.text = "Queue position: %d • Mode: %s • Region: %s • Party stays together." % [position, mode_select.get_item_text(mode_select.selected), region_select.get_item_text(region_select.selected)]
             if poll_timer.is_stopped():
                 poll_timer.start()
         "matched":
