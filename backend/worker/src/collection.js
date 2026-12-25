@@ -31,7 +31,7 @@ export async function getPlayerCollection(env, uid) {
   await env.DB.prepare(
     "INSERT OR IGNORE INTO player_collection_loadouts (user_id, character_id, pet_id, updated_at) VALUES (?, 'kael_vanguard', NULL, ?)"
   ).bind(uid, now).run();
-  const [ownedResult, loadout, masteryResult, claimedRewardsResult] = await Promise.all([
+  const [ownedResult, loadout, masteryResult, claimedRewardsResult, equippedMasteryResult] = await Promise.all([
     env.DB.prepare("SELECT asset_id AS assetId FROM player_collection_ownership WHERE user_id = ?").bind(uid).all(),
     env.DB.prepare("SELECT character_id AS characterId, pet_id AS petId FROM player_collection_loadouts WHERE user_id = ? LIMIT 1").bind(uid).first(),
     env.DB.prepare(
@@ -39,6 +39,9 @@ export async function getPlayerCollection(env, uid) {
     ).bind(uid).all(),
     env.DB.prepare(
       "SELECT character_id AS characterId, milestone_level AS milestoneLevel, reward_id AS rewardId, claimed_at AS claimedAt FROM player_mastery_milestone_rewards WHERE user_id = ? ORDER BY character_id, milestone_level"
+    ).bind(uid).all(),
+    env.DB.prepare(
+      "SELECT slot, reward_id AS rewardId, equipped_at AS equippedAt FROM player_mastery_equipped_cosmetics WHERE user_id = ? ORDER BY slot"
     ).bind(uid).all()
   ]);
   const owned = new Set((ownedResult.results || []).map((row) => row.assetId));
@@ -56,6 +59,9 @@ export async function getPlayerCollection(env, uid) {
       milestoneLevel: Number(row.milestoneLevel),
       rewardId: row.rewardId,
       claimedAt: Number(row.claimedAt)
+    })),
+    equippedMasteryCosmetics: (equippedMasteryResult.results || []).map((row) => ({
+      slot: row.slot, rewardId: row.rewardId, equippedAt: Number(row.equippedAt)
     })),
     equipped: loadout || { characterId: "kael_vanguard", petId: null }
   };
