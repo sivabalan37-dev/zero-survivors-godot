@@ -27,6 +27,8 @@ var mastery_label: Label
 var mastery_bar: ProgressBar
 var mastery_rewards_label: VBoxContainer
 var mastery_claimed_local: Dictionary = {}
+var mastery_claim_history: Array = []
+var claimed_gifts_list: VBoxContainer
 var pending_mastery_level := 0
 var compare_character_ids: Array[String] = []
 var equipped_pet_id := ""
@@ -209,6 +211,25 @@ func _build_ui() -> void:
     assets_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     scroll.add_child(assets_list)
 
+    var gifts_panel := PanelContainer.new()
+    gifts_panel.custom_minimum_size.y = 86
+    column.add_child(gifts_panel)
+    var gifts_column := VBoxContainer.new()
+    gifts_column.add_theme_constant_override("separation", 5)
+    gifts_panel.add_child(gifts_column)
+    var gifts_heading := Label.new()
+    gifts_heading.text = "MY MASTERY GIFTS"
+    gifts_heading.add_theme_font_size_override("font_size", 17)
+    gifts_column.add_child(gifts_heading)
+    var gifts_hint := Label.new()
+    gifts_hint.text = "Your server-saved milestone claim history"
+    gifts_hint.add_theme_font_size_override("font_size", 11)
+    gifts_column.add_child(gifts_hint)
+    claimed_gifts_list = VBoxContainer.new()
+    claimed_gifts_list.add_theme_constant_override("separation", 3)
+    gifts_column.add_child(claimed_gifts_list)
+    _render_claimed_gifts()
+
     status_label = Label.new()
     status_label.text = "Sign in, then refresh to load your collection."
     status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -235,18 +256,60 @@ func _on_collection_received(collection: Dictionary) -> void:
     ]
     catalog_assets = collection.get("assets", []) if collection.get("assets", []) is Array else []
     mastery_claimed_local.clear()
+    mastery_claim_history.clear()
     var claimed_rewards: Variant = collection.get("masteryClaimedRewards", [])
     if claimed_rewards is Array:
-        for reward in claimed_rewards:
+        mastery_claim_history = claimed_rewards.duplicate(true)
+        for reward in mastery_claim_history:
             if reward is Dictionary:
                 var reward_character := str(reward.get("characterId", ""))
                 var reward_level := int(reward.get("milestoneLevel", 0))
                 if not reward_character.is_empty() and reward_level >= 5:
                     mastery_claimed_local[reward_character + ":" + str(reward_level)] = true
+    _render_claimed_gifts()
     _render_assets(catalog_assets)
     status_label.text = "Collection synced with your game account."
     if is_instance_valid(backend):
         backend.get_currency_wallet()
+
+func _render_claimed_gifts() -> void:
+    if not is_instance_valid(claimed_gifts_list):
+        return
+    for child in claimed_gifts_list.get_children():
+        child.queue_free()
+    if mastery_claim_history.is_empty():
+        var empty := Label.new()
+        empty.text = "No mastery gifts claimed yet. Reach a milestone and press CLAIM."
+        empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+        claimed_gifts_list.add_child(empty)
+        return
+    var sorted_history := mastery_claim_history.duplicate(true)
+    sorted_history.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+        if str(a.get("characterId", "")) == str(b.get("characterId", "")):
+            return int(a.get("milestoneLevel", 0)) < int(b.get("milestoneLevel", 0))
+        return str(a.get("characterId", "")) < str(b.get("characterId", ""))
+    )
+    for reward in sorted_history:
+        if not reward is Dictionary:
+            continue
+        var level := int(reward.get("milestoneLevel", 0))
+        var character := str(reward.get("characterId", "UNKNOWN")).replace("_", " ").to_upper()
+        var reward_name := "MASTERY PROFILE BADGE"
+        if level == 5:
+            reward_name = "BRIGHT SKILL AURA"
+        elif level == 10:
+            reward_name = "RADIANT SKILL AURA"
+        elif level == 15:
+            reward_name = "PRISMATIC SKILL AURA"
+        elif level % 20 == 0:
+            reward_name = "SPECIAL PROFILE FRAME"
+        elif level % 10 == 0:
+            reward_name = "RARE PROFILE TITLE"
+        var item := Label.new()
+        item.text = "✓  %s  •  LV %d  •  %s  •  CLAIM RECORDED" % [reward_name, level, character]
+        item.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+        item.add_theme_color_override("font_color", Color("#FFD166"))
+        claimed_gifts_list.add_child(item)
 
 func _set_ownership_filter(filter_id: String) -> void:
     if filter_id not in ["all", "owned", "locked"]:
