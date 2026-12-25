@@ -41,6 +41,7 @@ var previewing_asset_id := "kael_vanguard"
 var unlock_notice: PanelContainer
 var collection_refresh_button: Button
 var collection_refresh_pending := false
+var mastery_equip_sync_pending := false
 
 func _ready() -> void:
     mouse_filter = Control.MOUSE_FILTER_STOP
@@ -332,7 +333,11 @@ func _on_collection_received(collection: Dictionary) -> void:
     _render_claimed_gifts()
     _render_assets(catalog_assets)
     var refreshed_at := Time.get_time_string_from_system()
-    status_label.text = "Collection synced with your game account  •  DEVICE TIME %s" % refreshed_at
+    if mastery_equip_sync_pending:
+        status_label.text = "Mastery cosmetic confirmed in your account  •  DEVICE TIME %s" % refreshed_at
+        mastery_equip_sync_pending = false
+    else:
+        status_label.text = "Collection synced with your game account  •  DEVICE TIME %s" % refreshed_at
     if is_instance_valid(backend):
         backend.get_currency_wallet()
 
@@ -818,7 +823,8 @@ func _equip_mastery_gift(reward_id: String) -> void:
     backend.equip_mastery_cosmetic(reward_id)
 
 func _on_mastery_cosmetic_equip_completed(result: Dictionary) -> void:
-    status_label.text = "Equipped mastery cosmetic: %s" % str(result.get("rewardType", "COSMETIC")).replace("_", " ").to_upper()
+    mastery_equip_sync_pending = true
+    status_label.text = "Saved %s on the server. Verifying your equipped collection…" % str(result.get("rewardType", "COSMETIC")).replace("_", " ").to_upper()
 
 func _on_mastery_reward_claim_completed(result: Dictionary) -> void:
     var character_id := str(result.get("characterId", previewing_asset_id))
@@ -912,6 +918,8 @@ func _on_request_failed(action: String, message: String) -> void:
     if action in ["collection", "collection_purchase", "collection_equip", "mastery_reward_claim"]:
         if action == "collection":
             collection_refresh_pending = false
+            if mastery_equip_sync_pending:
+                mastery_equip_sync_pending = false
             if is_instance_valid(collection_refresh_button):
                 collection_refresh_button.disabled = false
                 collection_refresh_button.text = "↻  RETRY"
