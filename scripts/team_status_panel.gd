@@ -56,18 +56,17 @@ func _build_ui() -> void:
     voice_title.add_theme_font_size_override("font_size", 14)
     layout.add_child(voice_title)
     voice_status = Label.new()
-    voice_status.text = "Voice service not connected • Mic is off"
+    voice_status.text = "LiveKit authorization is prepared. Android audio client is not installed yet."
     voice_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     layout.add_child(voice_status)
 
     mic_button = Button.new()
-    mic_button.text = "REQUEST MICROPHONE PERMISSION"
-    mic_button.pressed.connect(_request_microphone_permission)
+    mic_button.text = "VOICE CLIENT NOT INSTALLED"
+    mic_button.disabled = true
     layout.add_child(mic_button)
     mute_button = Button.new()
-    mute_button.text = "MIC MUTED"
-    mute_button.disabled = false
-    mute_button.pressed.connect(_toggle_mute)
+    mute_button.text = "VOICE CONTROLS UNAVAILABLE"
+    mute_button.disabled = true
     layout.add_child(mute_button)
 
 func _toggle_panel() -> void:
