@@ -153,6 +153,7 @@ var lobby_avatar_label: Button
 var lobby_mastery_badge_label: Label
 var lobby_account_status_elapsed := 0.0
 var lobby_profile_name_label: Label
+var lobby_profile_title_label: Label
 var lobby_profile_stats_label: Label
 var lobby_profile_cosmetics_label: Label
 var lobby_profile_win_rate_label: Label
@@ -1417,11 +1418,22 @@ func _build_lobby_hub() -> void:
     profile_heading.add_theme_font_size_override("font_size", 10)
     profile_heading.add_theme_color_override("font_color", Color("#8EC7FF"))
     profile_column.add_child(profile_heading)
+    var identity_row := HBoxContainer.new()
+    identity_row.add_theme_constant_override("separation", 8)
+    profile_column.add_child(identity_row)
     lobby_profile_name_label = Label.new()
     lobby_profile_name_label.text = "GUEST PLAYER"
     lobby_profile_name_label.add_theme_font_size_override("font_size", 16)
     lobby_profile_name_label.clip_text = true
-    profile_column.add_child(lobby_profile_name_label)
+    lobby_profile_name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    identity_row.add_child(lobby_profile_name_label)
+    lobby_profile_title_label = Label.new()
+    lobby_profile_title_label.text = ""
+    lobby_profile_title_label.add_theme_font_size_override("font_size", 10)
+    lobby_profile_title_label.add_theme_color_override("font_color", Color("#FFD166"))
+    lobby_profile_title_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    lobby_profile_title_label.visible = false
+    identity_row.add_child(lobby_profile_title_label)
     lobby_profile_stats_label = Label.new()
     lobby_profile_stats_label.text = "CAREER  •  Sign in to load"
     lobby_profile_stats_label.add_theme_font_size_override("font_size", 10)
@@ -1870,6 +1882,7 @@ func _on_lobby_profile_received(profile: Dictionary) -> void:
     if is_instance_valid(lobby_profile_cosmetics_label):
         lobby_profile_cosmetics_label.text = "MASTERY GIFTS  •  " + (" / ".join(cosmetic_summary) if not cosmetic_summary.is_empty() else "NONE")
     _apply_lobby_mastery_cosmetics(equipped_cosmetics)
+    _apply_lobby_profile_title(equipped_cosmetics)
     lobby_profile_stats_label.text = "MATCHES %d  •  WINS %d  •  ELIMS %d" % [
         matches, wins, int(stats.get("totalKills", 0))
     ] + "\nBEST PLACE  %s  •  DAMAGE  %d" % [
@@ -1904,6 +1917,25 @@ func _set_lobby_character_badge(character_id: String) -> void:
     lobby_avatar_label.text = str(portrait.get("initials", "KV"))
     lobby_avatar_label.tooltip_text = "SELECT CHARACTER • " + str(portrait.get("name", "KAEL VANGUARD"))
 
+
+
+func _apply_lobby_profile_title(cosmetics: Variant) -> void:
+    if not is_instance_valid(lobby_profile_title_label):
+        return
+    var title_level := 0
+    if cosmetics is Array:
+        for cosmetic in cosmetics:
+            if not cosmetic is Dictionary:
+                continue
+            if str(cosmetic.get("slot", "")) != "profile_title":
+                continue
+            var reward_id := str(cosmetic.get("rewardId", ""))
+            var parts := reward_id.split("_")
+            if parts.size() >= 4 and parts[0] == "mastery":
+                title_level = int(parts[1])
+                break
+    lobby_profile_title_label.visible = title_level > 0
+    lobby_profile_title_label.text = "MASTERY LV %d" % title_level if title_level > 0 else ""
 
 func _apply_lobby_mastery_cosmetics(cosmetics: Variant) -> void:
     if not is_instance_valid(lobby_avatar_label):
