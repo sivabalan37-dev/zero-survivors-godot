@@ -153,6 +153,7 @@ var lobby_avatar_label: Button
 var lobby_account_status_elapsed := 0.0
 var lobby_profile_name_label: Label
 var lobby_profile_stats_label: Label
+var lobby_profile_cosmetics_label: Label
 var lobby_profile_win_rate_label: Label
 var lobby_profile_win_rate_bar: ProgressBar
 var lobby_missions_label: Label
@@ -1413,6 +1414,12 @@ func _build_lobby_hub() -> void:
     lobby_profile_stats_label.add_theme_font_size_override("font_size", 10)
     lobby_profile_stats_label.add_theme_color_override("font_color", Color("#B7C6D8"))
     profile_column.add_child(lobby_profile_stats_label)
+    lobby_profile_cosmetics_label = Label.new()
+    lobby_profile_cosmetics_label.text = "MASTERY GIFTS  •  NONE"
+    lobby_profile_cosmetics_label.add_theme_font_size_override("font_size", 9)
+    lobby_profile_cosmetics_label.add_theme_color_override("font_color", Color("#FFD166"))
+    lobby_profile_cosmetics_label.clip_text = true
+    profile_column.add_child(lobby_profile_cosmetics_label)
     lobby_profile_win_rate_label = Label.new()
     lobby_profile_win_rate_label.text = "CAREER WIN RATE  •  —"
     lobby_profile_win_rate_label.add_theme_font_size_override("font_size", 9)
@@ -1833,6 +1840,22 @@ func _on_lobby_profile_received(profile: Dictionary) -> void:
     var equipped: Dictionary = profile.get("equipped", {}) if profile.get("equipped", {}) is Dictionary else {}
     _set_lobby_character_badge(str(equipped.get("characterId", "kael_vanguard")))
     _set_lobby_3d_pet(str(equipped.get("petId", "")))
+    var cosmetic_labels := {
+        "profile_frame": "FRAME",
+        "profile_title": "TITLE",
+        "profile_badge": "BADGE",
+        "skill_aura": "AURA"
+    }
+    var equipped_cosmetics: Variant = profile.get("equippedMasteryCosmetics", [])
+    var cosmetic_summary: Array[String] = []
+    if equipped_cosmetics is Array:
+        for cosmetic in equipped_cosmetics:
+            if cosmetic is Dictionary:
+                var slot := str(cosmetic.get("slot", ""))
+                if not str(cosmetic.get("rewardId", "")).is_empty():
+                    cosmetic_summary.append(str(cosmetic_labels.get(slot, slot.to_upper())))
+    if is_instance_valid(lobby_profile_cosmetics_label):
+        lobby_profile_cosmetics_label.text = "MASTERY GIFTS  •  " + (" / ".join(cosmetic_summary) if not cosmetic_summary.is_empty() else "NONE")
     lobby_profile_stats_label.text = "MATCHES %d  •  WINS %d  •  ELIMS %d" % [
         matches, wins, int(stats.get("totalKills", 0))
     ] + "\nBEST PLACE  %s  •  DAMAGE  %d" % [
