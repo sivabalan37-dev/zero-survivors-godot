@@ -806,6 +806,16 @@ func _format_lobby_amount(value: int) -> String:
         return "%.1fK" % (float(value) / 1000.0)
     return str(maxi(0, value))
 
+func _open_lobby_mode(mode: String) -> void:
+    if not is_instance_valid(matchmaking_panel):
+        return
+    var mode_index := {"solo": 0, "duo": 1, "squad": 2}.get(mode, 0)
+    if matchmaking_panel.has_method("set_lobby_mode"):
+        matchmaking_panel.call("set_lobby_mode", mode)
+    elif "mode_select" in matchmaking_panel and is_instance_valid(matchmaking_panel.mode_select):
+        matchmaking_panel.mode_select.select(mode_index)
+    matchmaking_panel.visible = true
+
 func _open_lobby_section(section: String) -> void:
     match section:
         "shop":
@@ -1008,6 +1018,27 @@ func _build_lobby_hub() -> void:
         stat_caption.add_theme_font_size_override("font_size", 11)
         stat_caption.add_theme_color_override("font_color", Color("#8FA5BE"))
         stat_col.add_child(stat_caption)
+
+    var mode_heading := Label.new()
+    mode_heading.text = "CHOOSE YOUR DROP"
+    mode_heading.add_theme_font_size_override("font_size", 12)
+    mode_heading.add_theme_color_override("font_color", Color("#8EC7FF"))
+    feature_column.add_child(mode_heading)
+
+    var mode_row := HBoxContainer.new()
+    mode_row.add_theme_constant_override("separation", 10)
+    feature_column.add_child(mode_row)
+    for mode_item in [
+        {"label":"SOLO", "mode":"solo"},
+        {"label":"DUO", "mode":"duo"},
+        {"label":"SQUAD", "mode":"squad"}
+    ]:
+        var mode_button := Button.new()
+        mode_button.text = str(mode_item.label)
+        mode_button.custom_minimum_size = Vector2(104, 42)
+        mode_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        mode_button.pressed.connect(_open_lobby_mode.bind(str(mode_item.mode)))
+        mode_row.add_child(mode_button)
 
     var hero_card := PanelContainer.new()
     hero_card.anchor_left = 0.805
