@@ -37,7 +37,14 @@ test("creates a short-lived LiveKit grant scoped to one opaque team room", async
   assert.equal(payload.video.canSubscribe, true);
   assert.equal(payload.video.canPublishData, false);
   assert.match(payload.video.room, /^zs_[a-f0-9]{32}$/);
-  assert.equal(signaturePart.length > 20, true);
+  const signingInput = headerPart + "." + payloadPart;
+  const signingKey = await webcrypto.subtle.importKey(
+    "raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]
+  );
+  const signatureBytes = Buffer.from(signaturePart.replace(/-/g, "+").replace(/_/g, "/"), "base64");
+  assert.equal(await webcrypto.subtle.verify(
+    "HMAC", signingKey, signatureBytes, new TextEncoder().encode(signingInput)
+  ), true);
   assert.equal(grant.expiresAt, 1_800_000_060_000);
   assert.equal(grant.expiresIn, 60);
   assert.equal(grant.serverUrl, "wss://zero-survivors-test.livekit.cloud");
