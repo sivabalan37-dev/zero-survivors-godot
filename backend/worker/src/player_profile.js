@@ -6,7 +6,7 @@ export async function getPlayerProfile(env, userId) {
   const [username, stats, loadout, masteryCosmetics] = await Promise.all([
     env.DB.prepare("SELECT username FROM player_usernames WHERE user_id = ? LIMIT 1").bind(userId).first(),
     env.DB.prepare(
-      "SELECT COUNT(*) AS matchesPlayed, COALESCE(SUM(winner), 0) AS victories, COALESCE(SUM(kills), 0) AS totalKills, COALESCE(SUM(damage_dealt), 0) AS totalDamage, COALESCE(MAX(CASE WHEN winner = 1 THEN 1 ELSE 0 END), 0) AS hasVictory, MIN(placement) AS bestPlacement FROM verified_match_results WHERE user_id = ?"
+      "SELECT COUNT(*) AS matchesPlayed, COALESCE(SUM(winner), 0) AS victories, COALESCE(SUM(kills), 0) AS totalKills, COALESCE(SUM(damage_dealt), 0) AS totalDamage, COALESCE(SUM(CASE WHEN placement = 1 THEN 50 ELSE 0 END), 0) AS placementXp, MIN(placement) AS bestPlacement FROM verified_match_results WHERE user_id = ?"
     ).bind(userId).first(),
     env.DB.prepare(
       "SELECT l.character_id AS characterId, l.pet_id AS petId FROM player_collection_loadouts l WHERE l.user_id = ? LIMIT 1"
@@ -20,7 +20,8 @@ export async function getPlayerProfile(env, userId) {
   const matchesPlayed = Number(values.matchesPlayed) || 0;
   const victories = Number(values.victories) || 0;
   const totalKills = Number(values.totalKills) || 0;
-  const totalXp = Math.max(0, matchesPlayed * 100 + totalKills * 25 + victories * 100);
+  const placementXp = Math.max(0, Number(values.placementXp) || 0);
+  const totalXp = Math.max(0, matchesPlayed * 100 + totalKills * 25 + placementXp + victories * 100);
   const xpPerLevel = 500;
   const level = Math.floor(totalXp / xpPerLevel) + 1;
   const xp = totalXp % xpPerLevel;
