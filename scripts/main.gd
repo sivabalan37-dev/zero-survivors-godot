@@ -24,6 +24,7 @@ const WEAPON_CATALOG_PANEL_SCRIPT := preload("res://scripts/weapon_catalog_panel
 const CURRENCY_SHOP_PANEL_SCRIPT := preload("res://scripts/currency_shop_panel.gd")
 const COLLECTION_PANEL_SCRIPT := preload("res://scripts/collection_panel.gd")
 const MISSIONS_PANEL_SCRIPT := preload("res://scripts/missions_panel.gd")
+const MATCH_HISTORY_PANEL_SCRIPT := preload("res://scripts/match_history_panel.gd")
 
 var player: CharacterBody3D
 var status_label: Label
@@ -117,6 +118,7 @@ var weapon_catalog_panel: Control
 var currency_shop_panel: Control
 var collection_panel: Control
 var missions_panel: Control
+var match_history_panel: Control
 var lobby_hub: Control
 var lobby_wallet_label: Label
 var lobby_status_label: Label
@@ -144,6 +146,7 @@ func _ready() -> void:
     _build_currency_shop_panel()
     _build_collection_panel()
     _build_missions_panel()
+    _build_match_history_panel()
     _build_lobby_hub()
     if backend_client.has_signal("currency_wallet_received"):
         backend_client.currency_wallet_received.connect(_on_lobby_wallet_received)
@@ -702,6 +705,9 @@ func _open_lobby_section(section: String) -> void:
         "missions":
             missions_panel.visible = true
             missions_panel.call("refresh_missions")
+        "history":
+            match_history_panel.visible = true
+            match_history_panel.call("refresh_history")
         "play":
             matchmaking_panel.visible = true
         "events", "friends":
@@ -714,6 +720,14 @@ func _build_missions_panel() -> void:
     missions_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
     missions_panel.visible = false
     hud_layer.add_child(missions_panel)
+
+func _build_match_history_panel() -> void:
+    match_history_panel = MATCH_HISTORY_PANEL_SCRIPT.new()
+    match_history_panel.name = "MatchHistoryPanel"
+    match_history_panel.backend = backend_client
+    match_history_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+    match_history_panel.visible = false
+    hud_layer.add_child(match_history_panel)
 
 func _build_lobby_hub() -> void:
     lobby_hub = Control.new()
@@ -769,6 +783,7 @@ func _build_lobby_hub() -> void:
         {"label":"COLLECTION", "id":"collection"},
         {"label":"ARSENAL", "id":"arsenal"},
         {"label":"MISSIONS", "id":"missions"},
+        {"label":"MATCH HISTORY", "id":"history"},
         {"label":"EVENTS", "id":"events"},
         {"label":"FRIENDS", "id":"friends"},
         {"label":"SETTINGS", "id":"settings"}
