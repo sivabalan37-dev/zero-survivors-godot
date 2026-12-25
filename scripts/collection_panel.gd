@@ -946,6 +946,10 @@ func _on_request_failed(action: String, message: String) -> void:
                 collection_refresh_button.disabled = false
                 collection_refresh_button.text = "↻  RETRY"
         pending_mastery_level = 0
+        if action == "mastery_reward_claim":
+            mastery_claim_sync_pending = false
+            pending_mastery_claim_key = ""
+            _update_mastery_rewards(_selected_character_mastery_level())
         _set_actions_disabled(false)
         status_label.text = message
         pending_asset_id = ""
