@@ -132,6 +132,9 @@ var team_status_panel: Control
 var lobby_hub: Control
 var lobby_wallet_label: Label
 var lobby_status_label: Label
+var lobby_hero_title: Label
+var lobby_hero_role: Label
+var lobby_hero_portrait: Control
 
 func _ready() -> void:
     _build_world()
@@ -928,6 +931,42 @@ func _build_lobby_hub() -> void:
         stat_caption.add_theme_font_size_override("font_size", 11)
         stat_caption.add_theme_color_override("font_color", Color("#8FA5BE"))
         stat_col.add_child(stat_caption)
+
+    var hero_card := PanelContainer.new()
+    hero_card.anchor_left = 0.805
+    hero_card.anchor_right = 0.985
+    hero_card.anchor_top = 0.23
+    hero_card.anchor_bottom = 0.73
+    lobby_hub.add_child(hero_card)
+    var hero_column := VBoxContainer.new()
+    hero_column.add_theme_constant_override("separation", 7)
+    hero_column.alignment = BoxContainer.ALIGNMENT_CENTER
+    hero_card.add_child(hero_column)
+    var hero_eyebrow := Label.new()
+    hero_eyebrow.text = "ACTIVE HERO"
+    hero_eyebrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    hero_eyebrow.add_theme_font_size_override("font_size", 11)
+    hero_eyebrow.add_theme_color_override("font_color", Color("#8EC7FF"))
+    hero_column.add_child(hero_eyebrow)
+    lobby_hero_portrait = HERO_PORTRAIT_SCRIPT.new()
+    lobby_hero_portrait.custom_minimum_size = Vector2(88, 104)
+    lobby_hero_portrait.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+    hero_column.add_child(lobby_hero_portrait)
+    lobby_hero_title = Label.new()
+    lobby_hero_title.text = "KAEL"
+    lobby_hero_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    lobby_hero_title.add_theme_font_size_override("font_size", 17)
+    hero_column.add_child(lobby_hero_title)
+    lobby_hero_role = Label.new()
+    lobby_hero_role.text = "VANGUARD"
+    lobby_hero_role.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    lobby_hero_role.add_theme_font_size_override("font_size", 11)
+    lobby_hero_role.add_theme_color_override("font_color", Color("#A9BBD0"))
+    hero_column.add_child(lobby_hero_role)
+    var change_hero := Button.new()
+    change_hero.text = "VIEW HEROES"
+    change_hero.pressed.connect(_open_lobby_section.bind("collection"))
+    hero_column.add_child(change_hero)
 
     var play := Button.new()
     play.text = "PLAY  •  SOLO / DUO / SQUAD"
@@ -2083,6 +2122,12 @@ func _on_character_selected(index: int) -> void:
     player.set_selected_character(character)
     character_skill_label.text = "%s — %s" % [character.skill, character.description]
     character_skill_status.text = "%s • %s" % [character.name, character.passive]
+    if is_instance_valid(lobby_hero_portrait):
+        lobby_hero_portrait.set_character(str(character.get("id", "kael_vanguard")))
+    if is_instance_valid(lobby_hero_title):
+        lobby_hero_title.text = str(character.get("name", "HERO")).to_upper()
+    if is_instance_valid(lobby_hero_role):
+        lobby_hero_role.text = str(character.get("role", "SURVIVOR")).to_upper()
     if is_instance_valid(player) and player.network_mode_enabled and is_instance_valid(backend_client):
         if backend_client.select_online_character(str(character.get("id", ""))):
             character_skill_status.text = "Sending hero selection to server…"
