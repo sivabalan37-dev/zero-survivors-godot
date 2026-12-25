@@ -88,6 +88,32 @@ async function send(instance, path, method, body, headers = {}) {
   }));
 }
 
+test("allows team voice only while the match is active and the player is connected and alive", async () => {
+  const { instance, storage } = makeInstance();
+  const matchId = "zs_0123456789abcdefabcd";
+  const teamId = matchId + "_team_01";
+  const userId = "firebase-user-001";
+  storage.data.set("meta", { matchId, runtimeStatus: "active" });
+  storage.data.set("player:" + userId, {
+    playerId: userId, teamId, connected: true, eliminated: false
+  });
+  const body = { userId, matchId, teamId };
+
+  let response = await send(instance, "/voice/eligibility", "POST", body);
+  assert.equal((await response.json()).eligible, true);
+
+  await storage.put("meta", { matchId, runtimeStatus: "results", matchResults: {} });
+  response = await send(instance, "/voice/eligibility", "POST", body);
+  assert.equal((await response.json()).eligible, false);
+
+  await storage.put("meta", { matchId, runtimeStatus: "active" });
+  await storage.put("player:" + userId, {
+    playerId: userId, teamId, connected: true, eliminated: true
+  });
+  response = await send(instance, "/voice/eligibility", "POST", body);
+  assert.equal((await response.json()).eligible, false);
+});
+
 test("authorizes one short-lived player grant and initializes reserved instance metadata", async () => {
   const { instance, storage } = makeInstance();
   const body = authorization();
