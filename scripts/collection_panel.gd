@@ -719,7 +719,6 @@ func _equip_mastery_gift(reward_id: String) -> void:
 
 func _on_mastery_cosmetic_equip_completed(result: Dictionary) -> void:
     status_label.text = "Equipped mastery cosmetic: %s" % str(result.get("rewardType", "COSMETIC")).replace("_", " ").to_upper()
-    refresh_collection()
 
 func _on_mastery_reward_claim_completed(result: Dictionary) -> void:
     var character_id := str(result.get("characterId", previewing_asset_id))
@@ -728,7 +727,6 @@ func _on_mastery_reward_claim_completed(result: Dictionary) -> void:
         mastery_claimed_local[character_id + ":" + str(milestone)] = true
     pending_mastery_level = 0
     status_label.text = "Gift claimed: %s" % str(result.get("rewardName", "MASTERY REWARD"))
-    refresh_collection()
 
 func _on_wallet_received(wallet: Dictionary) -> void:
     wallet_label.text = "GOLD COINS  •  %s" % _format_amount(int(wallet.get("goldCoins", 0)))
