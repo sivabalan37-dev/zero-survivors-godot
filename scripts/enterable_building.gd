@@ -131,8 +131,7 @@ func _add_window_frame(parent: Node, center: Vector3, dimensions: Vector2) -> vo
 
 func _build_interaction_ui() -> void:
 	var doorway_area := Area3D.new()
-	 doorway_area.name = "DoorwayInteractionArea"
-	add_child(layer)
+	doorway_area.name = "DoorwayInteractionArea"
 	var area_shape := CollisionShape3D.new()
 	var range_shape := BoxShape3D.new()
 	range_shape.size = Vector3(4.2, 2.8, 3.0)
@@ -145,6 +144,8 @@ func _build_interaction_ui() -> void:
 
 	var layer := CanvasLayer.new()
 	layer.name = "BuildingInteractionUI"
+	add_child(layer)
+	var panel := PanelContainer.new()
 	panel.visible = false
 	panel.anchor_left = 1.0
 	panel.anchor_top = 1.0
