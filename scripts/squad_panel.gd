@@ -1,0 +1,223 @@
+extends Control
+## Four-player squad lobby; all membership and ready changes are server-authoritative.
+var backend: Node
+var members_list: VBoxContainer
+var invites_list: VBoxContainer
+var invite_input: LineEdit
+var invite_button: Button
+var ready_button: Button
+var create_button: Button
+var leave_button: Button
+var status_label: Label
+var leader_mode := false
+var self_ready := false
+var squad_exists := false
+
+func _ready() -> void:
+    mouse_filter = Control.MOUSE_FILTER_STOP
+    _build_ui()
+    if is_instance_valid(backend):
+        backend.squad_overview_received.connect(_on_squad_received)
+        backend.squad_action_completed.connect(_on_squad_action)
+        backend.request_failed.connect(_on_request_failed)
+
+func _build_ui() -> void:
+    var shade := ColorRect.new()
+    shade.color = Color(0.006, 0.014, 0.028, 0.96)
+    shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+    add_child(shade)
+
+    var panel := PanelContainer.new()
+    panel.set_anchors_preset(Control.PRESET_CENTER)
+    panel.position = Vector2(-560, -320)
+    panel.size = Vector2(1120, 640)
+    add_child(panel)
+
+    var root := VBoxContainer.new()
+    root.add_theme_constant_override("separation", 10)
+    panel.add_child(root)
+
+    var header := HBoxContainer.new()
+    root.add_child(header)
+    var title := Label.new()
+    title.text = "ZERO SURVIVORS  •  SQUAD HUB"
+    title.add_theme_font_size_override("font_size", 23)
+    title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    header.add_child(title)
+    var close := Button.new()
+    close.text = "CLOSE"
+    close.pressed.connect(func(): visible = false)
+    header.add_child(close)
+
+    var summary := Label.new()
+    summary.text = "Build a team of up to four players. Only accepted friends can be invited."
+    summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    root.add_child(summary)
+    root.add_child(HSeparator.new())
+
+    var columns := HBoxContainer.new()
+    columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    columns.add_theme_constant_override("separation", 20)
+    root.add_child(columns)
+
+    var left := VBoxContainer.new()
+    left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    left.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    columns.add_child(left)
+    var member_title := Label.new()
+    member_title.text = "SQUAD MEMBERS  •  4 MAX"
+    member_title.add_theme_font_size_override("font_size", 17)
+    left.add_child(member_title)
+    members_list = VBoxContainer.new()
+    members_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    members_list.add_theme_constant_override("separation", 9)
+    left.add_child(members_list)
+
+    var controls := HBoxContainer.new()
+    left.add_child(controls)
+    create_button = Button.new()
+    create_button.text = "CREATE SQUAD"
+    create_button.pressed.connect(func(): backend.create_squad())
+    controls.add_child(create_button)
+    ready_button = Button.new()
+    ready_button.text = "READY UP"
+    ready_button.pressed.connect(_toggle_ready)
+    controls.add_child(ready_button)
+    leave_button = Button.new()
+    leave_button.text = "LEAVE"
+    leave_button.pressed.connect(func(): backend.leave_squad())
+    controls.add_child(leave_button)
+
+    var right := VBoxContainer.new()
+    right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    right.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    columns.add_child(right)
+    var invite_title := Label.new()
+    invite_title.text = "INVITE A FRIEND"
+    invite_title.add_theme_font_size_override("font_size", 17)
+    right.add_child(invite_title)
+    var invite_row := HBoxContainer.new()
+    right.add_child(invite_row)
+    invite_input = LineEdit.new()
+    invite_input.placeholder_text = "Friend username"
+    invite_input.max_length = 20
+    invite_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    invite_row.add_child(invite_input)
+    invite_button = Button.new()
+    invite_button.text = "INVITE"
+    invite_button.pressed.connect(func(): backend.invite_squad_friend(invite_input.text.strip_edges()))
+    invite_row.add_child(invite_button)
+
+    var incoming_title := Label.new()
+    incoming_title.text = "SQUAD INVITATIONS"
+    incoming_title.add_theme_font_size_override("font_size", 17)
+    right.add_child(incoming_title)
+    invites_list = VBoxContainer.new()
+    invites_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    invites_list.add_theme_constant_override("separation", 8)
+    right.add_child(invites_list)
+
+    status_label = Label.new()
+    status_label.text = "Sign in to create a squad or accept an invitation."
+    status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    root.add_child(status_label)
+
+    var note := Label.new()
+    note.text = "Squad matchmaking launch will be enabled after party-aware matchmaking is connected."
+    note.add_theme_font_size_override("font_size", 12)
+    note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    root.add_child(note)
+
+func refresh_squad() -> void:
+    if is_instance_valid(backend):
+        backend.get_squad()
+
+func _toggle_ready() -> void:
+    if squad_exists and is_instance_valid(backend):
+        backend.set_squad_ready(not self_ready)
+
+func _clear(list: VBoxContainer) -> void:
+    for child in list.get_children():
+        child.queue_free()
+
+func _on_squad_received(result: Dictionary) -> void:
+    _clear(members_list)
+    _clear(invites_list)
+    var squad: Dictionary = result.get("squad", {}) if result.get("squad", {}) is Dictionary else {}
+    var invites: Array = result.get("incomingInvites", []) if result.get("incomingInvites", []) is Array else []
+    squad_exists = not squad.is_empty()
+    leader_mode = bool(squad.get("isLeader", false))
+    self_ready = false
+
+    if squad_exists:
+        var members: Array = squad.get("members", []) if squad.get("members", []) is Array else []
+        for member in members:
+            if not member is Dictionary:
+                continue
+            var username := str(member.get("username", "PLAYER"))
+            var is_self := bool(member.get("isSelf", false))
+            var row := HBoxContainer.new()
+            members_list.add_child(row)
+            var label := Label.new()
+            var role := " • LEADER" if bool(member.get("isLeader", false)) else ""
+            var state := "READY" if bool(member.get("ready", false)) else "NOT READY"
+            var online := "ONLINE" if bool(member.get("online", false)) else "OFFLINE"
+            label.text = "%s%s\n%s • %s" % [username, role, state, online]
+            label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+            row.add_child(label)
+            if is_self:
+                self_ready = bool(member.get("ready", false))
+            elif leader_mode:
+                var kick := Button.new()
+                kick.text = "REMOVE"
+                kick.pressed.connect(func(): backend.remove_squad_member(username))
+                row.add_child(kick)
+        if members.is_empty():
+            _add_empty(members_list, "Your squad is empty.")
+    else:
+        _add_empty(members_list, "Create a squad or accept an invitation.")
+
+    for invite in invites:
+        if not invite is Dictionary:
+            continue
+        var invite_id := str(invite.get("inviteId", ""))
+        var from_name := str(invite.get("username", "PLAYER"))
+        var row := VBoxContainer.new()
+        invites_list.add_child(row)
+        var label := Label.new()
+        label.text = from_name + " invited you"
+        row.add_child(label)
+        var actions := HBoxContainer.new()
+        row.add_child(actions)
+        var accept := Button.new()
+        accept.text = "ACCEPT"
+        accept.pressed.connect(func(): backend.respond_squad_invite(invite_id, true))
+        actions.add_child(accept)
+        var decline := Button.new()
+        decline.text = "DECLINE"
+        decline.pressed.connect(func(): backend.respond_squad_invite(invite_id, false))
+        actions.add_child(decline)
+    if invites.is_empty():
+        _add_empty(invites_list, "No pending invitations.")
+
+    create_button.disabled = squad_exists
+    ready_button.disabled = not squad_exists
+    ready_button.text = "NOT READY" if self_ready else "READY UP"
+    leave_button.disabled = not squad_exists
+    invite_button.disabled = not leader_mode
+    invite_input.editable = leader_mode
+    status_label.text = "Squad synced • %d/4 members." % (squad.get("members", []).size() if squad_exists else 0)
+
+func _add_empty(parent: VBoxContainer, message: String) -> void:
+    var label := Label.new()
+    label.text = message
+    label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    parent.add_child(label)
+
+func _on_squad_action(_result: Dictionary) -> void:
+    status_label.text = "Squad updated."
+    refresh_squad()
+
+func _on_request_failed(action: String, message: String) -> void:
+    if action == "squad" or action == "squad_action":
+        status_label.text = message
