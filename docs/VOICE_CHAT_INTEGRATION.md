@@ -8,7 +8,7 @@ This document defines the next implementation boundary. It is not evidence that 
 
 ## Recommended architecture
 
-Use a dedicated WebRTC Selective Forwarding Unit (SFU) for squad audio. Keep Cloudflare Worker and Durable Objects responsible for identity, authorization, room membership, and signaling coordination only. Do not relay encoded audio through the match WebSocket or a Worker request handler.
+**Provider selected: LiveKit Cloud.** Use LiveKit as the WebRTC Selective Forwarding Unit (SFU) for squad audio. LiveKit's Android SDK is available, but this Godot project still needs a native Android plugin/bridge before audio can work. Keep Cloudflare Worker and Durable Objects responsible for identity and authorization only. Do not relay encoded audio through the match WebSocket or a Worker request handler.
 
 A four-player squad is small enough for peer-to-peer WebRTC as a prototype, but an SFU is the preferred production topology because it avoids every client uploading a separate stream to every other teammate and provides a central place to enforce participant limits.
 
@@ -18,8 +18,8 @@ A four-player squad is small enough for peer-to-peer WebRTC as a prototype, but 
 2. The server derives the player's user ID from the verified session. Never accept a user ID from the request body as proof of identity.
 3. The server resolves the player's current match assignment and team from trusted match state. A client-supplied match ID or team ID is only a lookup hint and must never grant access.
 4. Voice rooms are scoped to one match team. A participant cannot join another team by changing a room name.
-5. The server issues a short-lived, single-purpose voice join grant only after verifying active match membership. Target lifetime: 60 seconds to complete the join handshake. Do not use the 15-minute general game session as a media credential.
-6. The grant must be audience-bound to the configured voice provider, include a random unique ID, participant identity, match/team scope, expiry, and only publish/subscribe permissions required for team audio.
+5. The Worker now has a LiveKit JWT grant signer and an authenticated `POST /v1/voice/join` endpoint. It checks the matchmaking ticket and asks the match Durable Object to confirm that this exact player is currently connected, alive, and on the assigned team. The LiveKit grant lasts 60 seconds for initial join and is separate from the 15-minute game session.
+6. The grant is signed with the LiveKit API secret and contains a random token ID, an opaque hashed participant identity, an opaque hashed room derived from match/team assignment, expiry, and only room-join/audio publish/subscribe permissions. Data publishing is disabled.
 7. The provider must validate the grant. Never place a provider API secret in Godot, the Android package, repository files, or a client-visible response.
 8. Re-check membership when reconnecting. Revoked/eliminated/disconnected players must not retain indefinite room access. Define whether eliminated players may listen; default is no voice room access after match departure.
 9. Apply a strict four-participant cap for a squad room, rate-limit join/reconnect requests, and audit authorization failures without logging credentials or audio.
@@ -39,14 +39,14 @@ A four-player squad is small enough for peer-to-peer WebRTC as a prototype, but 
 
 ## Provider integration contract
 
-Before implementing the provider adapter, select and configure a supported WebRTC SFU that offers:
+LiveKit has been selected. Its official documentation describes signed JWT access tokens with room-scoped grants and an Android SDK. References: [Access tokens and grants](https://docs.livekit.io/frontends/reference/tokens-grants/), [Android SDK quickstart](https://docs.livekit.io/transport/sdk-platforms/android/).
 - Server-side token creation with room and participant permissions.
 - Android-compatible native SDK or a supported Godot integration.
 - TURN support and documented mobile network behavior.
 - Participant removal/revocation and room lifecycle controls.
 - A server API callable from Cloudflare Workers.
 
-The Worker should expose an authenticated endpoint such as `POST /v1/voice/join`. It must accept no provider credentials and must derive the authenticated player identity from the verified game session. Its response should contain only the short-lived provider join credential, provider endpoint, room identifier, and expiry. Do not implement this endpoint until the provider's actual token format and API are known; inventing a token format would create a false security boundary.
+The Worker endpoint accepts only match ID, mode, and region as lookup inputs; it derives the player identity from the verified session and verifies live team membership through the assigned MatchInstance. It returns the short-lived LiveKit token, secure server URL, opaque room name, and expiry. Provider credentials are never returned to the client.
 
 ## Required validation before release
 
@@ -65,9 +65,9 @@ The Worker should expose an authenticated endpoint such as `POST /v1/voice/join`
 
 - Match authentication and team assignment already exist in the Worker/match runtime.
 - The Godot team status panel currently requests Android permissions and displays a local mute preference only.
-- No SFU provider, provider API secret binding, Android WebRTC SDK, TURN configuration, voice room binding, or voice runtime test is present in the repository.
+- LiveKit has been selected and the Worker token endpoint is in source. `LIVEKIT_URL`, `LIVEKIT_API_KEY`, and `LIVEKIT_API_SECRET` are not configured in the deployed Worker. The Android LiveKit SDK/Godot bridge, TURN verification, room teardown/revocation, and voice runtime tests are still missing.
 - No production Worker deployment or Cloudflare configuration change is authorized by this specification.
 
-## Next implementation gate
+## Worker configuration (not yet applied)\n\n- `LIVEKIT_URL`: the LiveKit project's secure `wss://` server URL (ordinary Worker variable).\n- `LIVEKIT_API_KEY`: LiveKit project API key (Worker secret).\n- `LIVEKIT_API_SECRET`: LiveKit project API secret (Worker secret; never commit it or send it in chat).\n\nNo provider credentials have been added to the repository or Cloudflare account. The endpoint returns `503 VOICE_NOT_CONFIGURED` until these values are configured.\n\n## Next implementation gate
 
-Choose and configure the SFU provider first. Then implement its Worker-side grant issuer and Android/Godot media adapter together. Until both exist and pass the validation list above, keep voice visibly marked as **not connected** and keep microphone capture off.
+Next: configure the three LiveKit Worker bindings through Cloudflare's secret/variable settings, then build and test a Godot Android plugin around the official LiveKit Android SDK. Add room teardown/revocation and match-end cleanup before production. Until the Android media adapter is installed and tested, keep voice visibly marked as **not connected** and keep microphone capture off.
