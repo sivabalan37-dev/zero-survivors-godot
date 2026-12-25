@@ -46,7 +46,7 @@ export async function claimMasteryMilestoneReward(env, uid, body) {
     throw rewardError("MASTERY_MILESTONE_LOCKED", "Complete more verified matches to unlock this gift.", 403);
   }
 
-  await env.DB.prepare(
+  const insertResult = await env.DB.prepare(
     "INSERT OR IGNORE INTO player_mastery_milestone_rewards (user_id, character_id, milestone_level, reward_id, claimed_at) VALUES (?, ?, ?, ?, ?)"
   ).bind(uid, characterId, milestoneLevel, reward.rewardId, now).run();
 
@@ -63,6 +63,6 @@ export async function claimMasteryMilestoneReward(env, uid, body) {
     rewardType: reward.rewardType,
     rewardName: reward.rewardName,
     claimedAt: Number(claimed.claimedAt),
-    alreadyClaimed: Number(claimed.claimedAt) !== now
+    alreadyClaimed: Number(insertResult?.meta?.changes || 0) === 0
   };
 }
