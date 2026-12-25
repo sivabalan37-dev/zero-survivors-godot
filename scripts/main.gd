@@ -134,7 +134,9 @@ var lobby_backdrop: Control
 var lobby_wallet_label: Label
 var lobby_profile_name_label: Label
 var lobby_profile_stats_label: Label
-var lobby_status_label: Label
+var lobby_profile_win_rate_label: Label
+var lobby_profile_win_rate_bar: ProgressBar
+var lobby_status_label
 var lobby_hero_title: Label
 var lobby_hero_role: Label
 var lobby_hero_portrait: Control
@@ -1136,6 +1138,17 @@ func _build_lobby_hub() -> void:
     lobby_profile_stats_label.add_theme_font_size_override("font_size", 10)
     lobby_profile_stats_label.add_theme_color_override("font_color", Color("#B7C6D8"))
     profile_column.add_child(lobby_profile_stats_label)
+    lobby_profile_win_rate_label = Label.new()
+    lobby_profile_win_rate_label.text = "CAREER WIN RATE  •  —"
+    lobby_profile_win_rate_label.add_theme_font_size_override("font_size", 9)
+    lobby_profile_win_rate_label.add_theme_color_override("font_color", Color("#8EC7FF"))
+    profile_column.add_child(lobby_profile_win_rate_label)
+    lobby_profile_win_rate_bar = ProgressBar.new()
+    lobby_profile_win_rate_bar.custom_minimum_size = Vector2(0, 7)
+    lobby_profile_win_rate_bar.max_value = 100.0
+    lobby_profile_win_rate_bar.value = 0.0
+    lobby_profile_win_rate_bar.show_percentage = false
+    profile_column.add_child(lobby_profile_win_rate_bar)
     var open_profile := Button.new()
     open_profile.text = "VIEW PROFILE"
     open_profile.custom_minimum_size = Vector2(0, 30)
@@ -1178,12 +1191,21 @@ func _on_lobby_profile_received(profile: Dictionary) -> void:
         return
     var stats: Dictionary = profile.get("stats", {}) if profile.get("stats", {}) is Dictionary else {}
     var username := str(profile.get("username", "PLAYER"))
+    var matches := int(stats.get("matchesPlayed", 0))
+    var wins := int(stats.get("victories", 0))
+    var win_rate := (float(wins) / float(matches)) * 100.0 if matches > 0 else 0.0
+    var best_place := int(stats.get("bestPlacement", 0))
     lobby_profile_name_label.text = username.to_upper()
-    lobby_profile_stats_label.text = "MATCHES %d   •   WINS %d   •   ELIMS %d\nLEVEL & XP • NOT AVAILABLE YET" % [
-        int(stats.get("matchesPlayed", 0)),
-        int(stats.get("victories", 0)),
-        int(stats.get("totalKills", 0))
+    lobby_profile_stats_label.text = "MATCHES %d  •  WINS %d  •  ELIMS %d" % [
+        matches, wins, int(stats.get("totalKills", 0))
+    ] + "\nBEST PLACE  %s  •  DAMAGE  %d" % [
+        ("#%d" % best_place) if best_place > 0 else "—",
+        int(stats.get("totalDamage", 0))
     ]
+    if is_instance_valid(lobby_profile_win_rate_label):
+        lobby_profile_win_rate_label.text = "CAREER WIN RATE  •  %.1f%%" % win_rate
+    if is_instance_valid(lobby_profile_win_rate_bar):
+        lobby_profile_win_rate_bar.value = clampf(win_rate, 0.0, 100.0)
 
 func _on_lobby_loadout_visual_updated(character_id: String, pet_id: String) -> void:
     if is_instance_valid(player) and not player.network_mode_enabled:
