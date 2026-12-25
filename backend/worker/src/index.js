@@ -1,7 +1,7 @@
 import { Matchmaker } from "./matchmaker.js";
 import { MatchInstance } from "./match_instance.js";
 import { getPlayerCollection, purchaseCollectionAsset, equipCollectionAsset } from "./collection.js";
-import { claimMasteryMilestoneReward } from "./mastery_rewards.js";
+import { claimMasteryMilestoneReward, equipMasteryCosmetic } from "./mastery_rewards.js";
 import { getMissionCatalog, claimMissionReward } from "./missions.js";
 import { getMatchHistory } from "./match_history.js";
 import { getPlayerProfile } from "./player_profile.js";
@@ -651,6 +651,13 @@ export default {
         const body = await readJson(request);
         const result = await claimMasteryMilestoneReward(env, session.sub, body);
         return jsonResponse(request, { ok: true, ...result }, result.alreadyClaimed ? 200 : 201);
+      }
+
+      if (url.pathname === "/v1/collection/mastery/equip" && request.method === "POST") {
+        const session = await requireSession(request, env);
+        const body = await readJson(request);
+        const result = await equipMasteryCosmetic(env, session.sub, body);
+        return jsonResponse(request, { ok: true, ...result });
       }
 
       if (url.pathname === "/v1/collection/purchase" && request.method === "POST") {
