@@ -234,6 +234,15 @@ func _on_collection_received(collection: Dictionary) -> void:
         str(equipped.get("petId", "None")).replace("_", " ").capitalize()
     ]
     catalog_assets = collection.get("assets", []) if collection.get("assets", []) is Array else []
+    mastery_claimed_local.clear()
+    var claimed_rewards: Variant = collection.get("masteryClaimedRewards", [])
+    if claimed_rewards is Array:
+        for reward in claimed_rewards:
+            if reward is Dictionary:
+                var reward_character := str(reward.get("characterId", ""))
+                var reward_level := int(reward.get("milestoneLevel", 0))
+                if not reward_character.is_empty() and reward_level >= 5:
+                    mastery_claimed_local[reward_character + ":" + str(reward_level)] = true
     _render_assets(catalog_assets)
     status_label.text = "Collection synced with your game account."
     if is_instance_valid(backend):
