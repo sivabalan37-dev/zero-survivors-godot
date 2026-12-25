@@ -342,6 +342,19 @@ func _render_claimed_gifts() -> void:
         else:
             reward_type = "profile_badge"
         var slot := "skill_aura" if reward_type.begins_with("skill_aura_") else reward_type
+        if slot == "profile_title" and equipped_mastery_cosmetics.get(slot, "") == reward_id:
+            var equipped_style := StyleBoxFlat.new()
+            equipped_style.bg_color = Color("#171A20")
+            equipped_style.border_color = Color("#FFD166")
+            equipped_style.set_border_width_all(2)
+            equipped_style.set_corner_radius_all(8)
+            equipped_style.content_margin_left = 6
+            equipped_style.content_margin_right = 6
+            equipped_style.content_margin_top = 4
+            equipped_style.content_margin_bottom = 4
+            row.add_theme_stylebox_override("panel", equipped_style)
+            item.add_theme_color_override("font_color", Color("#FFE6A3"))
+            item.text = "★  EQUIPPED  •  %s  •  LV %d  •  %s" % [reward_name, level, character]
         if reward_type == "profile_title":
             var preview_title := Button.new()
             preview_title.text = "PREVIEW TITLE"
