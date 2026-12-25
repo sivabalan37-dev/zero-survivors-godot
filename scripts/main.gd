@@ -3340,12 +3340,20 @@ func _on_match_results_received(results: Dictionary) -> void:
     if not my_entry.is_empty():
         results_subtitle.text += "  •  YOUR PLACE #%d" % int(my_entry.get("placement", 0))
         var personal_survival := int(my_entry.get("survivalSeconds", 0))
-        results_personal_summary.text = "YOUR PERFORMANCE  •  PLACE #%d  •  KILLS %d  •  DAMAGE %.0f  •  SURVIVAL %d:%02d" % [
+        var match_kills := maxi(0, int(my_entry.get("kills", 0)))
+        var match_won := bool(my_entry.get("winner", false))
+        var match_xp := 100 + (match_kills * 25) + (100 if match_won else 0)
+        var xp_breakdown := "MATCH +100  •  ELIMINATIONS +%d" % (match_kills * 25)
+        if match_won:
+            xp_breakdown += "  •  VICTORY +100"
+        results_personal_summary.text = "YOUR PERFORMANCE  •  PLACE #%d  •  KILLS %d  •  DAMAGE %.0f  •  SURVIVAL %d:%02d\nXP EARNED  +%d  •  %s" % [
             int(my_entry.get("placement", 0)),
-            int(my_entry.get("kills", 0)),
+            match_kills,
             float(my_entry.get("damageDealt", 0.0)),
             personal_survival / 60,
-            personal_survival % 60
+            personal_survival % 60,
+            match_xp,
+            xp_breakdown
         ]
     else:
         results_personal_summary.text = "YOUR PERFORMANCE • PERSONAL RESULT NOT AVAILABLE"
