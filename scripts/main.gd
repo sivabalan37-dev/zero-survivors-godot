@@ -1672,6 +1672,13 @@ func _on_lobby_loadout_visual_updated(character_id: String, pet_id: String) -> v
     if is_instance_valid(player) and not player.network_mode_enabled:
         player.set_server_character_id(character_id)
         player.set_server_pet_id(pet_id)
+    # Keep the live gameplay HUD and selected hero in sync with the saved loadout.
+    if is_instance_valid(character_select):
+        for index in range(character_roster.size()):
+            if str(character_roster[index].get("id", "")) == character_id:
+                character_select.select(index)
+                _on_character_selected(index)
+                break
 
 func _on_collection_panel_visibility_changed() -> void:
     if is_instance_valid(player):
