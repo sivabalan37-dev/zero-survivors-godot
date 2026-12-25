@@ -3,6 +3,7 @@ extends Control
 signal loadout_visual_updated(character_id: String, pet_id: String)
 const HERO_PORTRAIT_SCRIPT := preload("res://scripts/hero_portrait.gd")
 const HERO_VISUAL_SCRIPT := preload("res://scripts/hero_visual.gd")
+const PET_VISUAL_SCRIPT := preload("res://scripts/pet_companion_visual.gd")
 
 var backend: Node
 var balance_label: Label
@@ -16,7 +17,9 @@ var pending_asset_id := ""
 var action_buttons: Array[Button] = []
 var preview_viewport: SubViewport
 var preview_hero: Node3D
+var preview_pet: Node3D
 var preview_name_label: Label
+var equipped_pet_id := ""
 
 func _ready() -> void:
     mouse_filter = Control.MOUSE_FILTER_STOP
@@ -102,6 +105,12 @@ func _build_ui() -> void:
     preview_hero.name = "CollectionHeroPreview"
     preview_world.add_child(preview_hero)
     preview_hero.call("build", "kael_vanguard")
+    preview_pet = PET_VISUAL_SCRIPT.new()
+    preview_pet.name = "CollectionPetPreview"
+    preview_world.add_child(preview_pet)
+    preview_pet.set("base_offset", Vector3(0.0, 0.38, 0.15))
+    preview_pet.call("build", "")
+    preview_pet.visible = false
     var preview_details := VBoxContainer.new()
     preview_details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     preview_details.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -130,7 +139,8 @@ func _build_ui() -> void:
     pets.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     pets.pressed.connect(func():
         category = "pet"
-        _render_assets([])
+        _set_preview_pet(equipped_pet_id)
+        _render_assets(catalog_assets)
     )
     tabs.add_child(pets)
     var refresh := Button.new()
@@ -163,6 +173,7 @@ func _on_collection_received(collection: Dictionary) -> void:
     var equipped_pet := str(equipped.get("petId", ""))
     loadout_visual_updated.emit(equipped_character, equipped_pet)
     _set_preview_character(equipped_character)
+    equipped_pet_id = equipped_pet
     balance_label.text = "EQUIPPED  •  %s  |  PET  •  %s" % [
         str(equipped.get("characterId", "kael_vanguard")).replace("_", " ").capitalize(),
         str(equipped.get("petId", "None")).replace("_", " ").capitalize()
@@ -222,29 +233,50 @@ func _render_assets(assets: Array) -> void:
             action.pressed.connect(_purchase.bind(asset_id))
         line.add_child(action)
         action_buttons.append(action)
+        var preview_action := Button.new()
+        preview_action.text = "PREVIEW"
+        preview_action.custom_minimum_size = Vector2(118, 48)
         if category == "character":
-            var preview_action := Button.new()
-            preview_action.text = "PREVIEW"
-            preview_action.custom_minimum_size = Vector2(118, 48)
             preview_action.pressed.connect(_set_preview_character.bind(asset_id))
-            line.add_child(preview_action)
+        else:
+            preview_action.pressed.connect(_set_preview_pet.bind(asset_id))
+        line.add_child(preview_action)
     if found == 0:
         var empty := Label.new()
         empty.text = "No %s are configured yet." % ("characters" if category == "character" else "pets")
         assets_list.add_child(empty)
 
 func _process(delta: float) -> void:
-    if visible and is_instance_valid(preview_hero):
+    if not visible:
+        return
+    if is_instance_valid(preview_hero) and preview_hero.visible:
         preview_hero.rotate_y(delta * 0.42)
         preview_hero.call("animate", delta, 0.0)
+    if is_instance_valid(preview_pet) and preview_pet.visible:
+        preview_pet.rotate_y(delta * 0.30)
 
 func _set_preview_character(character_id: String) -> void:
     if not is_instance_valid(preview_hero):
         return
     preview_hero.call("build", character_id)
+    preview_hero.visible = true
     preview_hero.rotation = Vector3.ZERO
+    if is_instance_valid(preview_pet):
+        preview_pet.visible = false
     if is_instance_valid(preview_name_label):
-        preview_name_label.text = "%s  •  3D PREVIEW" % character_id.replace("_", " ").to_upper()
+        preview_name_label.text = "%s  •  3D CHARACTER PREVIEW" % character_id.replace("_", " ").to_upper()
+
+func _set_preview_pet(pet_id: String) -> void:
+    if not is_instance_valid(preview_pet):
+        return
+    preview_pet.set("base_offset", Vector3(0.0, 0.38, 0.15))
+    preview_pet.call("build", pet_id)
+    preview_pet.visible = not pet_id.is_empty()
+    preview_pet.rotation = Vector3.ZERO
+    if is_instance_valid(preview_hero):
+        preview_hero.visible = false
+    if is_instance_valid(preview_name_label):
+        preview_name_label.text = ("%s  •  3D PET PREVIEW" % pet_id.replace("_", " ").to_upper()) if not pet_id.is_empty() else "NO PET EQUIPPED  •  3D PREVIEW"
 
 func _on_wallet_received(wallet: Dictionary) -> void:
     wallet_label.text = "GOLD COINS  •  %s" % _format_amount(int(wallet.get("goldCoins", 0)))
