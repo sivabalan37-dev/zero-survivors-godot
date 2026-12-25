@@ -44,6 +44,7 @@ var spectator_target_ref := ""
 var results_panel: PanelContainer
 var results_title: Label
 var results_subtitle: Label
+var results_personal_summary: Label
 var results_list: VBoxContainer
 var mp_bar: ProgressBar
 var mp_text: Label
@@ -2772,6 +2773,12 @@ func _build_results_panel() -> void:
     results_subtitle.add_theme_font_size_override("font_size", 15)
     layout.add_child(results_subtitle)
 
+    results_personal_summary = Label.new()
+    results_personal_summary.text = "YOUR PERFORMANCE • WAITING FOR VERIFIED RESULT"
+    results_personal_summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    results_personal_summary.add_theme_font_size_override("font_size", 13)
+    layout.add_child(results_personal_summary)
+
     var divider := HSeparator.new()
     layout.add_child(divider)
 
@@ -2869,6 +2876,16 @@ func _on_match_results_received(results: Dictionary) -> void:
     ]
     if not my_entry.is_empty():
         results_subtitle.text += "  •  YOUR PLACE #%d" % int(my_entry.get("placement", 0))
+        var personal_survival := int(my_entry.get("survivalSeconds", 0))
+        results_personal_summary.text = "YOUR PERFORMANCE  •  PLACE #%d  •  KILLS %d  •  DAMAGE %.0f  •  SURVIVAL %d:%02d" % [
+            int(my_entry.get("placement", 0)),
+            int(my_entry.get("kills", 0)),
+            float(my_entry.get("damageDealt", 0.0)),
+            personal_survival / 60,
+            personal_survival % 60
+        ]
+    else:
+        results_personal_summary.text = "YOUR PERFORMANCE • PERSONAL RESULT NOT AVAILABLE"
 
     # Sort a local copy so the results screen always presents best placement first,
     # even if the server response arrives in a different order.
