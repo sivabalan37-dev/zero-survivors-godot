@@ -696,6 +696,10 @@ export class MatchInstance {
       await this.handleSquadPing(ws, attachment, payload);
       return;
     }
+    if (payload?.type === "team_chat") {
+      await this.handleTeamChat(ws, attachment, payload);
+      return;
+    }
 
     const combatMessage = normalizeCombatMessage(payload);
     if (combatMessage) {
@@ -1822,6 +1826,47 @@ export class MatchInstance {
       player: publicPlayer(result.player)
     }));
     await this.broadcastPlayerUpdate(result.player);
+  }
+
+  async handleTeamChat(ws, attachment, payload) {
+    const now = Date.now();
+    const rawText = typeof payload.text === "string" ? payload.text : "";
+    const message = rawText.replace(/[\\u0000-\\u001f\\u007f]/g, " ").replace(/\\s+/g, " ").trim();
+    if (!message || message.length > 120) {
+      ws.send(JSON.stringify({ type: "error", code: "INVALID_CHAT_MESSAGE" }));
+      return;
+    }
+    const result = await this.storage.transaction(async (txn) => {
+      const key = "player:" + attachment.playerId;
+      const player = await txn.get(key);
+      if (!player || !player.connected || player.connectionId !== attachment.connectionId) return { code: "PLAYER_NOT_ACTIVE" };
+      if (player.eliminated === true) return { code: "PLAYER_ELIMINATED" };
+      if (!Number.isSafeInteger(player.teamIndex) || player.teamIndex < 1 || !validText(player.teamId, 8, 128)) return { code: "NO_SQUAD" };
+      if (Number.isFinite(player.lastTeamChatAt) && now - player.lastTeamChatAt < 1200) {
+        return { code: "CHAT_RATE_LIMITED" };
+      }
+      await txn.put(key, { ...player, lastTeamChatAt: now });
+      return { code: "OK", message: {
+        messageId: "tc_" + now + "_" + attachment.playerId.slice(0, 12),
+        playerRef: player.playerRef,
+        teamId: player.teamId,
+        text: message,
+        createdAt: now
+      } };
+    });
+    if (result.code !== "OK") {
+      ws.send(JSON.stringify({ type: "error", code: result.code }));
+      return;
+    }
+    const packet = JSON.stringify({ type: "team_chat", message: result.message, serverTime: now });
+    for (const socket of this.state.getWebSockets()) {
+      try {
+        const recipient = socket.deserializeAttachment();
+        if (!recipient?.playerId) continue;
+        const teammate = await this.storage.get("player:" + recipient.playerId);
+        if (teammate?.connected && teammate.teamId === result.message.teamId) socket.send(packet);
+      } catch {}
+    }
   }
 
   async handleSquadPing(ws, attachment, payload) {
