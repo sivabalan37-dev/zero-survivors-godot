@@ -135,6 +135,8 @@ var lobby_status_label: Label
 var lobby_hero_title: Label
 var lobby_hero_role: Label
 var lobby_hero_portrait: Control
+var survivor_count_label: Label
+var match_mode_hud_label: Label
 
 func _ready() -> void:
     _build_world()
@@ -481,6 +483,16 @@ func _on_match_instance_connected(details: Dictionary) -> void:
         team_status_panel.call("configure_voice", backend_client, details, matchmaking_panel.matched_mode, matchmaking_panel.matched_region)
     local_player_ref = str(local_info.get("playerRef", ""))
     local_team_index = int(local_info.get("teamIndex", -1))
+    if is_instance_valid(match_mode_hud_label) and is_instance_valid(matchmaking_panel):
+        match_mode_hud_label.text = str(matchmaking_panel.matched_mode).to_upper()
+    var initial_roster: Array = details.get("players", []) if details.get("players", []) is Array else []
+    if not initial_roster.is_empty():
+        var initial_alive := 0
+        for roster_entry in initial_roster:
+            if roster_entry is Dictionary and bool(roster_entry.get("connected", false)) and not bool(roster_entry.get("eliminated", false)):
+                initial_alive += 1
+        if is_instance_valid(survivor_count_label):
+            survivor_count_label.text = "%d / 50" % initial_alive
     _on_airdrop_state_updated(details.get("airdrops", []) if details.get("airdrops", []) is Array else [])
     _on_vehicle_state_updated(details.get("vehicles", []) if details.get("vehicles", []) is Array else [])
     _on_energy_wall_state_updated(details.get("energyWalls", []) if details.get("energyWalls", []) is Array else [])
@@ -515,6 +527,12 @@ func _on_match_instance_state_updated(packet: Dictionary) -> void:
     var roster: Array = packet.get("players", []) if packet.get("players", []) is Array else []
     if is_instance_valid(team_status_panel):
         team_status_panel.call("update_roster", roster, local_player_ref)
+    var alive_count := 0
+    for roster_entry in roster:
+        if roster_entry is Dictionary and bool(roster_entry.get("connected", false)) and not bool(roster_entry.get("eliminated", false)):
+            alive_count += 1
+    if is_instance_valid(survivor_count_label):
+        survivor_count_label.text = "%d / 50" % alive_count
     var seen := {}
     for entry in roster:
         if not entry is Dictionary:
@@ -1903,6 +1921,58 @@ func _apply_apple_ui_theme() -> void:
     minimap.z_index = 8
     hud_layer.add_child(minimap)
     minimap.ping_requested.connect(_on_minimap_ping_requested)
+
+    # Compact top-center match strip: always readable in landscape without covering play space.
+    var match_strip := PanelContainer.new()
+    match_strip.name = "MatchStatusStrip"
+    match_strip.anchor_left = 0.5
+    match_strip.anchor_right = 0.5
+    match_strip.anchor_top = 0.02
+    match_strip.anchor_bottom = 0.02
+    match_strip.offset_left = -126
+    match_strip.offset_right = 126
+    match_strip.offset_bottom = 58
+    match_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    match_strip.z_index = 7
+    hud_layer.add_child(match_strip)
+    var match_strip_row := HBoxContainer.new()
+    match_strip_row.alignment = BoxContainer.ALIGNMENT_CENTER
+    match_strip_row.add_theme_constant_override("separation", 18)
+    match_strip.add_child(match_strip_row)
+
+    var survivor_column := VBoxContainer.new()
+    survivor_column.add_theme_constant_override("separation", 0)
+    match_strip_row.add_child(survivor_column)
+    var survivor_caption := Label.new()
+    survivor_caption.text = "SURVIVORS"
+    survivor_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    survivor_caption.add_theme_font_size_override("font_size", 9)
+    survivor_caption.add_theme_color_override("font_color", Color("#9EB2C9"))
+    survivor_column.add_child(survivor_caption)
+    survivor_count_label = Label.new()
+    survivor_count_label.text = "50 / 50"
+    survivor_count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    survivor_count_label.add_theme_font_size_override("font_size", 19)
+    survivor_count_label.add_theme_color_override("font_color", Color("#FFFFFF"))
+    survivor_column.add_child(survivor_count_label)
+
+    var match_divider := VSeparator.new()
+    match_strip_row.add_child(match_divider)
+    var mode_column := VBoxContainer.new()
+    mode_column.add_theme_constant_override("separation", 0)
+    match_strip_row.add_child(mode_column)
+    var mode_caption := Label.new()
+    mode_caption.text = "MODE"
+    mode_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    mode_caption.add_theme_font_size_override("font_size", 9)
+    mode_caption.add_theme_color_override("font_color", Color("#9EB2C9"))
+    mode_column.add_child(mode_caption)
+    match_mode_hud_label = Label.new()
+    match_mode_hud_label.text = "SOLO"
+    match_mode_hud_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    match_mode_hud_label.add_theme_font_size_override("font_size", 16)
+    match_mode_hud_label.add_theme_color_override("font_color", Color("#8EC7FF"))
+    mode_column.add_child(match_mode_hud_label)
 
     _create_energy_wall_preview()
 
