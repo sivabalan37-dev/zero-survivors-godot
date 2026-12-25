@@ -169,6 +169,20 @@ CREATE TABLE IF NOT EXISTS verified_match_results (
 CREATE INDEX IF NOT EXISTS idx_verified_match_results_user_completed
   ON verified_match_results (user_id, completed_at DESC);
 
+-- Mission claim ledger is reserved for the later atomic reward-claim endpoint.
+-- No client can write to this table; uniqueness blocks repeat claims per mission period.
+CREATE TABLE IF NOT EXISTS player_mission_claims (
+  user_id TEXT NOT NULL,
+  mission_id TEXT NOT NULL,
+  period_key TEXT NOT NULL,
+  reward_gold_coins INTEGER NOT NULL CHECK (reward_gold_coins > 0),
+  transaction_id TEXT NOT NULL UNIQUE,
+  claimed_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, mission_id, period_key)
+);
+CREATE INDEX IF NOT EXISTS idx_player_mission_claims_user_claimed
+  ON player_mission_claims (user_id, claimed_at DESC);
+
 -- Original character and cosmetic pet collection. Prices are server-owned catalogue data.
 CREATE TABLE IF NOT EXISTS player_collection_ownership (
   user_id TEXT NOT NULL,
