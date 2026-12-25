@@ -300,6 +300,11 @@ func _build_locations() -> void:
             enterable_house.name = "GreenfallEnterableHouse"
             enterable_house.position = Vector3(17.0, 0.0, -7.0)
             root.add_child(enterable_house)
+        if str(poi.kind) == "yard":
+            var city_garage := load("res://scripts/city_garage.gd").new()
+            city_garage.name = "RustyardCityGarage"
+            city_garage.position = Vector3(15.0, 0.0, -12.0)
+            root.add_child(city_garage)
 
 func _build_landmark(root: Node3D, kind: String, color: Color) -> void:
     if kind == "tower" or kind == "lighthouse":
