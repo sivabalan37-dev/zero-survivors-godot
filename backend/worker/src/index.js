@@ -3,6 +3,7 @@ import { MatchInstance } from "./match_instance.js";
 import { getPlayerCollection, purchaseCollectionAsset, equipCollectionAsset } from "./collection.js";
 import { getMissionCatalog, claimMissionReward } from "./missions.js";
 import { getMatchHistory } from "./match_history.js";
+import { getPlayerProfile } from "./player_profile.js";
 export { Matchmaker, MatchInstance };
 
 const SESSION_ISSUER = "https://zero-survivors-api";
@@ -587,6 +588,12 @@ async function spendCurrencyItem(env, uid, body) {
         const body = await readJson(request);
         const result = await spendCurrencyItem(env, session.sub, body);
         return jsonResponse(request, { ok: true, ...result }, result.replayed ? 200 : 201);
+      }
+
+      if (url.pathname === "/v1/profile" && request.method === "GET") {
+        const session = await requireSession(request, env);
+        const profile = await getPlayerProfile(env, session.sub);
+        return jsonResponse(request, { ok: true, profile });
       }
 
       if (url.pathname === "/v1/me" && request.method === "GET") {
