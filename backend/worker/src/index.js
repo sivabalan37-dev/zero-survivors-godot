@@ -4,6 +4,7 @@ import { getPlayerCollection, purchaseCollectionAsset, equipCollectionAsset } fr
 import { getMissionCatalog, claimMissionReward } from "./missions.js";
 import { getMatchHistory } from "./match_history.js";
 import { getPlayerProfile } from "./player_profile.js";
+import { searchPlayers, getFriendsOverview, sendFriendRequest, respondToFriendRequest } from "./friends.js";
 export { Matchmaker, MatchInstance };
 
 const SESSION_ISSUER = "https://zero-survivors-api";
@@ -588,6 +589,25 @@ async function spendCurrencyItem(env, uid, body) {
         const body = await readJson(request);
         const result = await spendCurrencyItem(env, session.sub, body);
         return jsonResponse(request, { ok: true, ...result }, result.replayed ? 200 : 201);
+      }
+
+      if (url.pathname === "/v1/friends" && request.method === "GET") {
+        const session = await requireSession(request, env);
+        const q = url.searchParams.get("q");
+        if (q !== null) return jsonResponse(request, { ok: true, ...(await searchPlayers(env, session.sub, q)) });
+        return jsonResponse(request, { ok: true, ...(await getFriendsOverview(env, session.sub)) });
+      }
+
+      if (url.pathname === "/v1/friends/request" && request.method === "POST") {
+        const session = await requireSession(request, env);
+        const body = await readJson(request);
+        return jsonResponse(request, { ok: true, ...(await sendFriendRequest(env, session.sub, body?.username)) }, 201);
+      }
+
+      if (url.pathname === "/v1/friends/respond" && request.method === "POST") {
+        const session = await requireSession(request, env);
+        const body = await readJson(request);
+        return jsonResponse(request, { ok: true, ...(await respondToFriendRequest(env, session.sub, body?.requestId, body?.accept)) });
       }
 
       if (url.pathname === "/v1/profile" && request.method === "GET") {
