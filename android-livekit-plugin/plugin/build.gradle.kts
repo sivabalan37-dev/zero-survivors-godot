@@ -9,6 +9,7 @@ android {
 
     defaultConfig {
         minSdk = 24
+        setProperty("archivesBaseName", "ZeroSurvivorsLiveKit")
         manifestPlaceholders["godotPluginName"] = "ZeroSurvivorsLiveKit"
         manifestPlaceholders["godotPluginPackageName"] = "com.zerosurvivors.livekit"
         buildConfigField("String", "GODOT_PLUGIN_NAME", "\"ZeroSurvivorsLiveKit\"")
@@ -26,13 +27,6 @@ android {
 
     kotlinOptions {
         jvmTarget = "17"
-    }
-
-    libraryVariants.all {
-        outputs.all {
-            (this as com.android.build.gradle.internal.api.BaseVariantOutputImpl)
-                .outputFileName = "ZeroSurvivorsLiveKit-${name}.aar"
-        }
     }
 }
 
