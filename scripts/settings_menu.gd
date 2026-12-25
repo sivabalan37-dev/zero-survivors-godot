@@ -21,12 +21,11 @@ var values := {
 func _ready() -> void:
     _load_values()
     name = "GameSettings"
-    anchors_preset = Control.PRESET_CENTER
-    custom_minimum_size = Vector2(440, 560)
-    offset_left = -220
-    offset_top = -280
-    offset_right = 220
-    offset_bottom = 280
+    anchors_preset = Control.PRESET_FULL_RECT
+    offset_left = 18
+    offset_top = 14
+    offset_right = -18
+    offset_bottom = -14
     z_index = 40
     var outer := VBoxContainer.new()
     outer.add_theme_constant_override("separation", 8)
