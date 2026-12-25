@@ -33,6 +33,10 @@ var stop_reconnect_button: Button
 var poll_timer: Timer
 var reconnect_timer: Timer
 var squad_auto_refresh_timer: Timer
+var matchmaking_countdown_timer: Timer
+var matchmaking_countdown_active := false
+var matchmaking_countdown_remaining := 5
+const MATCHMAKING_COUNTDOWN_SECONDS := 5
 const SQUAD_AUTO_REFRESH_SECONDS := 10.0
 var queue_active := false
 var last_match_id := ""
@@ -66,6 +70,13 @@ func _ready() -> void:
     squad_auto_refresh_timer.one_shot = false
     squad_auto_refresh_timer.timeout.connect(_auto_refresh_squad)
     add_child(squad_auto_refresh_timer)
+
+    matchmaking_countdown_timer = Timer.new()
+    matchmaking_countdown_timer.name = "MatchmakingCountdownTimer"
+    matchmaking_countdown_timer.wait_time = 1.0
+    matchmaking_countdown_timer.one_shot = false
+    matchmaking_countdown_timer.timeout.connect(_on_matchmaking_countdown_tick)
+    add_child(matchmaking_countdown_timer)
 
     if is_instance_valid(backend):
         backend.matchmaking_ticket_updated.connect(_on_ticket_updated)
@@ -299,7 +310,7 @@ func _respond_to_squad_invite(invite_id: String, accept: bool) -> void:
     squad_status_label.text = "Updating invitation…"
 
 func _auto_refresh_squad() -> void:
-    if not is_visible_in_tree():
+    if not is_visible_in_tree() or matchmaking_countdown_active:
         return
     if not is_instance_valid(backend) or not backend.has_valid_session() or backend.is_busy():
         return
@@ -506,6 +517,9 @@ func _selected_region() -> String:
     return str(region_select.get_item_metadata(region_select.selected))
 
 func _join_queue() -> void:
+    if matchmaking_countdown_active:
+        _cancel_matchmaking_countdown("Matchmaking countdown cancelled.")
+        return
     var readiness_message := _party_readiness_message()
     if not readiness_message.is_empty():
         status_label.text = "SQUAD NOT READY"
@@ -523,12 +537,54 @@ func _join_queue() -> void:
     if backend.is_busy():
         status_label.text = "Another server request is running."
         return
+    matchmaking_countdown_active = true
+    matchmaking_countdown_remaining = MATCHMAKING_COUNTDOWN_SECONDS
+    status_label.text = "MATCHMAKING STARTING SOON"
+    detail_label.text = "Starting in %d seconds. Press CANCEL COUNTDOWN to stop." % matchmaking_countdown_remaining
+    join_button.text = "CANCEL COUNTDOWN"
+    matchmaking_countdown_timer.start()
+    _refresh_controls()
+
+func _on_matchmaking_countdown_tick() -> void:
+    if not matchmaking_countdown_active:
+        matchmaking_countdown_timer.stop()
+        return
+    matchmaking_countdown_remaining -= 1
+    if matchmaking_countdown_remaining > 0:
+        detail_label.text = "Starting in %d seconds. Press CANCEL COUNTDOWN to stop." % matchmaking_countdown_remaining
+        return
+    matchmaking_countdown_timer.stop()
+    matchmaking_countdown_active = false
+    var readiness_message := _party_readiness_message()
+    if not readiness_message.is_empty():
+        status_label.text = "SQUAD NO LONGER READY"
+        detail_label.text = readiness_message
+        _refresh_controls()
+        return
+    if not is_instance_valid(backend) or not backend.is_configured() or not backend.has_valid_session():
+        status_label.text = "SIGN-IN REQUIRED"
+        detail_label.text = "Sign in again before starting matchmaking."
+        _refresh_controls()
+        return
+    if backend.is_busy():
+        status_label.text = "SERVER REQUEST IN PROGRESS"
+        detail_label.text = "The countdown ended while another request was active. Press FIND MATCH to try again."
+        _refresh_controls()
+        return
     _stop_auto_reconnect()
     last_match_id = ""
     match_finished = false
     status_label.text = "Connecting to the matchmaking queue…"
     detail_label.text = "Mode: %s • Region: %s • Ready party members will stay together." % [mode_select.get_item_text(mode_select.selected), region_select.get_item_text(region_select.selected)]
     backend.join_matchmaking(_selected_mode(), _selected_region())
+    _refresh_controls()
+
+func _cancel_matchmaking_countdown(message: String) -> void:
+    matchmaking_countdown_active = false
+    if is_instance_valid(matchmaking_countdown_timer):
+        matchmaking_countdown_timer.stop()
+    status_label.text = "MATCHMAKING NOT STARTED"
+    detail_label.text = message
     _refresh_controls()
 
 func _connect_to_match() -> void:
@@ -795,8 +851,9 @@ func _refresh_controls() -> void:
     var connecting := is_instance_valid(backend) and backend.is_match_connecting()
     mode_select.disabled = queue_active or request_busy or has_match
     region_select.disabled = queue_active or request_busy or has_match
-    join_button.disabled = not ready_to_search or queue_active or request_busy or has_match or not readiness_message.is_empty()
-    join_button.tooltip_text = readiness_message if not readiness_message.is_empty() else "Find a match"
+    join_button.disabled = not matchmaking_countdown_active and (not ready_to_search or queue_active or request_busy or has_match or not readiness_message.is_empty())
+    join_button.text = "CANCEL COUNTDOWN" if matchmaking_countdown_active else "FIND MATCH"
+    join_button.tooltip_text = "Cancel the 5-second countdown" if matchmaking_countdown_active else (readiness_message if not readiness_message.is_empty() else "Find a match")
     leave_button.disabled = not queue_active or request_busy
     refresh_button.disabled = not queue_active or request_busy
     connect_button.disabled = not has_match or request_busy or connected or connecting or reconnect_timer.time_left > 0.0
