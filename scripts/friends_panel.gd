@@ -4,6 +4,7 @@ var backend: Node
 var search_input: LineEdit
 var search_results: VBoxContainer
 var friends_list: VBoxContainer
+var friends_presence_summary: Label
 var incoming_list: VBoxContainer
 var outgoing_list: VBoxContainer
 var status_label: Label
@@ -85,6 +86,10 @@ func _build_ui() -> void:
     middle.size_flags_vertical = Control.SIZE_EXPAND_FILL
     columns.add_child(middle)
     _add_section_title(middle, "MY FRIENDS")
+    friends_presence_summary = Label.new()
+    friends_presence_summary.text = "PRESENCE • WAITING FOR SERVER"
+    friends_presence_summary.add_theme_font_size_override("font_size", 11)
+    middle.add_child(friends_presence_summary)
     friends_list = _add_scroll_list(middle)
 
     var right := VBoxContainer.new()
@@ -177,6 +182,24 @@ func _on_friends_received(result: Dictionary) -> void:
     var friends: Array = result.get("friends", []) if result.get("friends", []) is Array else []
     var incoming: Array = result.get("incomingRequests", []) if result.get("incomingRequests", []) is Array else []
     var outgoing: Array = result.get("outgoingRequests", []) if result.get("outgoingRequests", []) is Array else []
+    var online_count := 0
+    for friend in friends:
+        if friend is Dictionary and bool(friend.get("online", false)):
+            online_count += 1
+    friends_presence_summary.text = "● %d ONLINE NOW    ○ %d OFFLINE" % [online_count, friends.size() - online_count]
+    friends_presence_summary.add_theme_color_override("font_color", Color("#8FE3B0"))
+
+    friends.sort_custom(func(a: Variant, b: Variant) -> bool:
+        if not a is Dictionary:
+            return false
+        if not b is Dictionary:
+            return true
+        var a_online := bool(a.get("online", false))
+        var b_online := bool(b.get("online", false))
+        if a_online != b_online:
+            return a_online
+        return str(a.get("username", "")).to_lower() < str(b.get("username", "")).to_lower()
+    )
 
     for value in friends:
         if not value is Dictionary:
@@ -189,8 +212,10 @@ func _on_friends_received(result: Dictionary) -> void:
         row.add_child(name)
         var presence := Label.new()
         var is_online := bool(value.get("online", false))
-        presence.text = "● ONLINE" if is_online else "○ OFFLINE"
+        presence.text = "● ONLINE NOW" if is_online else "○ OFFLINE"
         presence.add_theme_font_size_override("font_size", 11)
+        presence.add_theme_color_override("font_color", Color("#72D69A") if is_online else Color("#8995A3"))
+        presence.tooltip_text = "Online according to the latest server presence update." if is_online else "Not currently connected according to server presence."
         row.add_child(presence)
         if squad_is_leader:
             var invite := Button.new()
