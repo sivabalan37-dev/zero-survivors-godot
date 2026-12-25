@@ -22,6 +22,7 @@ var preview_name_label: Label
 var equipped_pet_id := ""
 var equipped_character_id := "kael_vanguard"
 var previewing_asset_id := "kael_vanguard"
+var unlock_notice: PanelContainer
 
 func _ready() -> void:
     mouse_filter = Control.MOUSE_FILTER_STOP
@@ -314,9 +315,55 @@ func _equip(asset_id: String) -> void:
 func _on_purchase_completed(result: Dictionary) -> void:
     _set_actions_disabled(false)
     var transaction: Dictionary = result.get("transaction", {}) if result.get("transaction", {}) is Dictionary else {}
-    status_label.text = "Unlocked! Transaction %s" % str(transaction.get("transactionId", "confirmed"))
+    var unlocked_id := pending_asset_id
+    var unlocked_name := unlocked_id.replace("_", " ").capitalize()
+    var unlocked_type := "ASSET"
+    for value in catalog_assets:
+        if value is Dictionary and str(value.get("id", "")) == unlocked_id:
+            unlocked_name = str(value.get("name", unlocked_name))
+            unlocked_type = "CHARACTER" if str(value.get("type", "")) == "character" else "PET"
+            break
+    status_label.text = "%s unlocked! Transaction %s" % [
+        unlocked_name,
+        str(transaction.get("transactionId", "confirmed"))
+    ]
     pending_asset_id = ""
+    _show_unlock_notification(unlocked_type, unlocked_name)
     refresh_collection()
+
+func _show_unlock_notification(asset_type: String, asset_name: String) -> void:
+    if is_instance_valid(unlock_notice):
+        unlock_notice.queue_free()
+    unlock_notice = PanelContainer.new()
+    unlock_notice.name = "CollectionUnlockNotification"
+    unlock_notice.z_index = 30
+    unlock_notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    unlock_notice.anchor_left = 0.5
+    unlock_notice.anchor_right = 0.5
+    unlock_notice.anchor_top = 0.12
+    unlock_notice.anchor_bottom = 0.12
+    unlock_notice.offset_left = -190
+    unlock_notice.offset_right = 190
+    unlock_notice.offset_top = 0
+    unlock_notice.offset_bottom = 68
+    unlock_notice.modulate.a = 0.0
+    add_child(unlock_notice)
+    var message := Label.new()
+    message.text = "%s UNLOCKED\\n%s" % [asset_type, asset_name.to_upper()]
+    message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    message.add_theme_font_size_override("font_size", 19)
+    message.add_theme_color_override("font_color", Color("#FFD166"))
+    unlock_notice.add_child(message)
+    var tween := create_tween()
+    tween.tween_property(unlock_notice, "modulate:a", 1.0, 0.22)
+    tween.tween_interval(2.0)
+    tween.tween_property(unlock_notice, "modulate:a", 0.0, 0.3)
+    tween.tween_callback(func():
+        if is_instance_valid(unlock_notice):
+            unlock_notice.queue_free()
+            unlock_notice = null
+    )
 
 func _on_equip_completed(_result: Dictionary) -> void:
     _set_actions_disabled(false)
