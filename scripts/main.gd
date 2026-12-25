@@ -136,6 +136,7 @@ var lobby_profile_name_label: Label
 var lobby_profile_stats_label: Label
 var lobby_profile_win_rate_label: Label
 var lobby_profile_win_rate_bar: ProgressBar
+var lobby_missions_label: Label
 var lobby_status_label
 var lobby_hero_title: Label
 var lobby_hero_role: Label
@@ -178,6 +179,8 @@ func _ready() -> void:
         backend_client.currency_wallet_received.connect(_on_lobby_wallet_received)
     if backend_client.has_signal("player_profile_received"):
         backend_client.player_profile_received.connect(_on_lobby_profile_received)
+    if backend_client.has_signal("missions_received"):
+        backend_client.missions_received.connect(_on_lobby_missions_received)
     player.inventory.inventory_changed.connect(_refresh_inventory)
     player.inventory.item_collected.connect(_show_pickup_notice)
     _refresh_inventory(player.inventory.get_snapshot())
@@ -1155,6 +1158,36 @@ func _build_lobby_hub() -> void:
     open_profile.pressed.connect(_open_lobby_section.bind("profile"))
     profile_column.add_child(open_profile)
 
+    var missions_card := PanelContainer.new()
+    missions_card.anchor_left = 0.205
+    missions_card.anchor_right = 0.785
+    missions_card.anchor_top = 0.815
+    missions_card.anchor_bottom = 0.935
+    lobby_hub.add_child(missions_card)
+    var missions_row := HBoxContainer.new()
+    missions_row.add_theme_constant_override("separation", 10)
+    missions_card.add_child(missions_row)
+    var missions_column := VBoxContainer.new()
+    missions_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    missions_column.add_theme_constant_override("separation", 3)
+    missions_row.add_child(missions_column)
+    var missions_heading := Label.new()
+    missions_heading.text = "DAILY MISSIONS"
+    missions_heading.add_theme_font_size_override("font_size", 11)
+    missions_heading.add_theme_color_override("font_color", Color("#8EC7FF"))
+    missions_column.add_child(missions_heading)
+    lobby_missions_label = Label.new()
+    lobby_missions_label.text = "Sign in to load today's missions."
+    lobby_missions_label.add_theme_font_size_override("font_size", 12)
+    lobby_missions_label.add_theme_color_override("font_color", Color("#D7E4F2"))
+    lobby_missions_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    missions_column.add_child(lobby_missions_label)
+    var open_missions := Button.new()
+    open_missions.text = "MISSION BOARD"
+    open_missions.custom_minimum_size = Vector2(130, 38)
+    open_missions.pressed.connect(_open_lobby_section.bind("missions"))
+    missions_row.add_child(open_missions)
+
     var play := Button.new()
     play.text = "PLAY  •  SOLO / DUO / SQUAD"
     play.anchor_left = 0.5
@@ -1185,6 +1218,33 @@ func _build_lobby_hub() -> void:
     if is_instance_valid(backend_client) and backend_client.has_valid_session():
         backend_client.get_currency_wallet()
         backend_client.get_player_profile()
+        backend_client.get_missions()
+
+func _on_lobby_missions_received(result: Dictionary) -> void:
+    if not is_instance_valid(lobby_missions_label):
+        return
+    if not bool(result.get("progressEnabled", false)):
+        lobby_missions_label.text = "Mission progress is temporarily unavailable."
+        return
+    var missions: Array = result.get("missions", []) if result.get("missions", []) is Array else []
+    var summaries: Array[String] = []
+    for value in missions:
+        if not value is Dictionary:
+            continue
+        var mission: Dictionary = value
+        if str(mission.get("category", "daily")) != "daily":
+            continue
+        if bool(mission.get("claimed", false)):
+            continue
+        var title := str(mission.get("title", "Daily mission"))
+        var progress := str(mission.get("progress", 0))
+        var target := str(mission.get("target", 0))
+        var reward := str(mission.get("rewardGoldCoins", 0))
+        var state := "READY TO CLAIM" if bool(mission.get("claimable", false)) else "%s / %s" % [progress, target]
+        summaries.append("%s  •  %s  •  %s Gold" % [title, state, reward])
+        if summaries.size() >= 2:
+            break
+    lobby_missions_label.text = "No unclaimed daily missions." if summaries.is_empty() else "\n".join(summaries)
 
 func _on_lobby_profile_received(profile: Dictionary) -> void:
     if not is_instance_valid(lobby_profile_name_label) or not is_instance_valid(lobby_profile_stats_label):
