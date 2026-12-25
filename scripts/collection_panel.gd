@@ -39,6 +39,8 @@ var equipped_pet_id := ""
 var equipped_character_id := "kael_vanguard"
 var previewing_asset_id := "kael_vanguard"
 var unlock_notice: PanelContainer
+var collection_refresh_button: Button
+var collection_refresh_pending := false
 
 func _ready() -> void:
     mouse_filter = Control.MOUSE_FILTER_STOP
@@ -216,10 +218,11 @@ func _build_ui() -> void:
         _render_assets(catalog_assets)
     )
     tabs.add_child(pets)
-    var refresh := Button.new()
-    refresh.text = "REFRESH"
-    refresh.pressed.connect(refresh_collection)
-    tabs.add_child(refresh)
+    collection_refresh_button = Button.new()
+    collection_refresh_button.text = "↻  REFRESH"
+    collection_refresh_button.tooltip_text = "Reload saved loadout and equipped mastery cosmetics from the server"
+    collection_refresh_button.pressed.connect(refresh_collection)
+    tabs.add_child(collection_refresh_button)
 
     var filter_row := HBoxContainer.new()
     filter_row.add_theme_constant_override("separation", 8)
@@ -276,10 +279,20 @@ func refresh_collection() -> void:
     if not is_instance_valid(backend):
         status_label.text = "Game server is unavailable."
         return
-    status_label.text = "Loading your collection securely…"
+    if collection_refresh_pending:
+        return
+    collection_refresh_pending = true
+    if is_instance_valid(collection_refresh_button):
+        collection_refresh_button.disabled = true
+        collection_refresh_button.text = "SYNCING…"
+    status_label.text = "Syncing your saved loadout and mastery titles from the server…"
     backend.get_collection()
 
 func _on_collection_received(collection: Dictionary) -> void:
+    collection_refresh_pending = false
+    if is_instance_valid(collection_refresh_button):
+        collection_refresh_button.disabled = false
+        collection_refresh_button.text = "↻  REFRESH"
     var equipped: Dictionary = collection.get("equipped", {}) if collection.get("equipped", {}) is Dictionary else {}
     var equipped_character := str(equipped.get("characterId", "kael_vanguard"))
     var equipped_pet := str(equipped.get("petId", ""))
@@ -896,6 +909,11 @@ func _on_equip_completed(_result: Dictionary) -> void:
 
 func _on_request_failed(action: String, message: String) -> void:
     if action in ["collection", "collection_purchase", "collection_equip", "mastery_reward_claim"]:
+        if action == "collection":
+            collection_refresh_pending = false
+            if is_instance_valid(collection_refresh_button):
+                collection_refresh_button.disabled = false
+                collection_refresh_button.text = "↻  RETRY"
         pending_mastery_level = 0
         _set_actions_disabled(false)
         status_label.text = message
