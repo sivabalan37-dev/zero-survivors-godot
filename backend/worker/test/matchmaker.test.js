@@ -192,3 +192,53 @@ test("expires abandoned queue tickets after the queue TTL", async () => {
   assert.equal(payload.ticket.status, "expired");
   assert.equal((await storage.list({ prefix: "waiting:" })).size, 0);
 });
+
+
+test("expires old matched handoff tickets so a player can queue for a new match", async () => {
+  const { matchmaker, storage } = makeMatchmaker();
+  const matchedAt = Date.now() - 3 * 60 * 60 * 1000;
+  storage.data.set("ticket:player-returning", {
+    ticketId: "old-match-ticket",
+    playerId: "player-returning",
+    partyId: "old-party",
+    partyLeaderId: "player-returning",
+    partySize: 1,
+    mode: "solo",
+    region: "asia",
+    status: "matched",
+    matchedAt,
+    matchId: "zs_old_match"
+  });
+
+  const statusResponse = await send(matchmaker, "/status?playerId=player-returning", "GET");
+  const statusPayload = await statusResponse.json();
+  assert.equal(statusPayload.ticket.status, "match_expired");
+
+  const joinResponse = await send(matchmaker, "/queue", "POST", {
+    playerId: "player-returning",
+    mode: "solo",
+    region: "asia"
+  });
+  const joinPayload = await joinResponse.json();
+  assert.equal(joinPayload.ok, true);
+  assert.equal(joinPayload.ticket.status, "queued");
+  assert.notEqual(joinPayload.ticket.ticketId, "old-match-ticket");
+  assert.equal((await storage.list({ prefix: "waiting:" })).size, 1);
+});
+
+test("does not expire a recent matched ticket during reconnect window", async () => {
+  const { matchmaker, storage } = makeMatchmaker();
+  storage.data.set("ticket:player-reconnecting", {
+    ticketId: "recent-match-ticket",
+    playerId: "player-reconnecting",
+    mode: "duo",
+    region: "asia",
+    status: "matched",
+    matchedAt: Date.now() - 5 * 60 * 1000,
+    matchId: "zs_recent_match"
+  });
+
+  const response = await send(matchmaker, "/status?playerId=player-reconnecting", "GET");
+  const payload = await response.json();
+  assert.equal(payload.ticket.status, "matched");
+});
