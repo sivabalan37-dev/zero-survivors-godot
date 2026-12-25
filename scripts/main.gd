@@ -150,6 +150,7 @@ var last_known_player_level: int = 0
 var level_up_overlay: PanelContainer
 var lobby_xp_bar: ProgressBar
 var lobby_avatar_label: Button
+var lobby_mastery_badge_label: Label
 var lobby_account_status_elapsed := 0.0
 var lobby_profile_name_label: Label
 var lobby_profile_stats_label: Label
@@ -1170,6 +1171,18 @@ func _build_lobby_hub() -> void:
     lobby_avatar_label.add_theme_color_override("font_color", Color("#8EC7FF"))
     lobby_avatar_label.pressed.connect(_open_lobby_section.bind("collection"))
     top_row.add_child(lobby_avatar_label)
+    lobby_mastery_badge_label = Label.new()
+    lobby_mastery_badge_label.text = ""
+    lobby_mastery_badge_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    lobby_mastery_badge_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    lobby_mastery_badge_label.add_theme_font_size_override("font_size", 9)
+    lobby_mastery_badge_label.add_theme_color_override("font_color", Color("#101820"))
+    lobby_mastery_badge_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    lobby_mastery_badge_label.visible = false
+    lobby_avatar_label.add_child(lobby_mastery_badge_label)
+    lobby_mastery_badge_label.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+    lobby_mastery_badge_label.position = Vector2(-20, -15)
+    lobby_mastery_badge_label.size = Vector2(20, 14)
 
     lobby_identity_label = Label.new()
     lobby_identity_label.text = "GUEST PLAYER"
@@ -1856,6 +1869,7 @@ func _on_lobby_profile_received(profile: Dictionary) -> void:
                     cosmetic_summary.append(str(cosmetic_labels.get(slot, slot.to_upper())))
     if is_instance_valid(lobby_profile_cosmetics_label):
         lobby_profile_cosmetics_label.text = "MASTERY GIFTS  •  " + (" / ".join(cosmetic_summary) if not cosmetic_summary.is_empty() else "NONE")
+    _apply_lobby_mastery_cosmetics(equipped_cosmetics)
     lobby_profile_stats_label.text = "MATCHES %d  •  WINS %d  •  ELIMS %d" % [
         matches, wins, int(stats.get("totalKills", 0))
     ] + "\nBEST PLACE  %s  •  DAMAGE  %d" % [
@@ -1889,6 +1903,45 @@ func _set_lobby_character_badge(character_id: String) -> void:
     var portrait: Dictionary = portraits.get(character_id, portraits["kael_vanguard"])
     lobby_avatar_label.text = str(portrait.get("initials", "KV"))
     lobby_avatar_label.tooltip_text = "SELECT CHARACTER • " + str(portrait.get("name", "KAEL VANGUARD"))
+
+
+func _apply_lobby_mastery_cosmetics(cosmetics: Variant) -> void:
+    if not is_instance_valid(lobby_avatar_label):
+        return
+    var frame_level := 0
+    var badge_level := 0
+    if cosmetics is Array:
+        for cosmetic in cosmetics:
+            if not cosmetic is Dictionary:
+                continue
+            var slot := str(cosmetic.get("slot", ""))
+            var reward_id := str(cosmetic.get("rewardId", ""))
+            var parts := reward_id.split("_")
+            if parts.size() >= 3 and parts[0] == "mastery":
+                var level := int(parts[1])
+                if slot == "profile_frame":
+                    frame_level = level
+                elif slot == "profile_badge":
+                    badge_level = level
+    var frame_color := Color("#FFD166") if frame_level >= 40 else (Color("#B58BFF") if frame_level >= 20 else Color("#8EC7FF"))
+    for state in ["normal", "hover", "pressed", "disabled"]:
+        var style := StyleBoxFlat.new()
+        style.bg_color = Color("#102235")
+        style.border_color = frame_color if frame_level > 0 else Color("#38516A")
+        style.set_border_width_all(3 if frame_level > 0 else 1)
+        style.set_corner_radius_all(8)
+        style.content_margin_left = 5
+        style.content_margin_right = 5
+        style.content_margin_top = 4
+        style.content_margin_bottom = 4
+        lobby_avatar_label.add_theme_stylebox_override("normal" if state == "normal" else state, style)
+    if is_instance_valid(lobby_mastery_badge_label):
+        lobby_mastery_badge_label.visible = badge_level > 0
+        lobby_mastery_badge_label.text = "M%d" % badge_level if badge_level > 0 else ""
+        var badge_style := StyleBoxFlat.new()
+        badge_style.bg_color = Color("#FFD166")
+        badge_style.set_corner_radius_all(4)
+        lobby_mastery_badge_label.add_theme_stylebox_override("normal", badge_style)
 
 func _on_lobby_loadout_visual_updated(character_id: String, pet_id: String) -> void:
     _set_lobby_character_badge(character_id)
