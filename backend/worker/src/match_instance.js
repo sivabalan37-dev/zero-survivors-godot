@@ -2175,6 +2175,43 @@ export class MatchInstance {
     }
   }
 
+
+  async cleanupLiveKitRooms(matchId) {
+    if (!this.env?.LIVEKIT_URL || !this.env?.LIVEKIT_API_KEY || !this.env?.LIVEKIT_API_SECRET) return false;
+    const meta = await this.storage.get("meta");
+    if (!meta || meta.matchId !== matchId || !meta.matchResults) return false;
+    const roster = await this.storage.list({ prefix: "player:", limit: MAX_PLAYERS });
+    const teamIds = [...new Set([...roster.values()]
+      .map((player) => player?.teamId)
+      .filter((teamId) => validText(teamId, 1, 96)))];
+    const pending = new Set(Array.isArray(meta.voiceCleanupPending) ? meta.voiceCleanupPending : teamIds);
+    let changed = false;
+    for (const teamId of pending) {
+      try {
+        await deleteLiveKitTeamRoom({
+          apiKey: this.env.LIVEKIT_API_KEY,
+          apiSecret: this.env.LIVEKIT_API_SECRET,
+          serverUrl: this.env.LIVEKIT_URL,
+          matchId,
+          teamId
+        });
+        pending.delete(teamId);
+        changed = true;
+      } catch {
+        // Keep failed rooms pending; alarm() retries with bounded backoff.
+      }
+    }
+    const freshMeta = await this.storage.get("meta");
+    if (freshMeta?.matchId === matchId) {
+      await this.storage.put("meta", {
+        ...freshMeta,
+        voiceCleanupPending: [...pending],
+        voiceCleanupCompletedAt: pending.size === 0 ? Date.now() : (freshMeta.voiceCleanupCompletedAt || 0)
+      });
+    }
+    return pending.size === 0;
+  }
+
   async finalizeMatchIfComplete(force = false) {
     const completed = await this.storage.transaction(async (txn) => {
       const meta = await txn.get("meta");
@@ -2273,32 +2310,17 @@ export class MatchInstance {
     await this.persistMatchSettlement(completed.result.matchId);
     if (completed.newlyFinalized) {
       await this.broadcastCombatEvent({ type: "match_results", results: completed.result });
-      // Deleting each team room disconnects every remaining voice participant.
-      // This is best-effort: results and settlement must remain authoritative
-      // even if the external voice provider is temporarily unavailable.
       if (this.env?.LIVEKIT_URL && this.env?.LIVEKIT_API_KEY && this.env?.LIVEKIT_API_SECRET) {
-        const teamIds = new Set();
-        for (const player of completed.result.players) {
-          if (validText(player.teamId, 1, 96)) teamIds.add(player.teamId);
-        }
-        // Result rows intentionally omit private team IDs; use the stored roster.
         const roster = await this.storage.list({ prefix: "player:", limit: MAX_PLAYERS });
-        for (const player of roster.values()) {
-          if (validText(player?.teamId, 1, 96)) teamIds.add(player.teamId);
-        }
-        for (const teamId of teamIds) {
-          try {
-            await deleteLiveKitTeamRoom({
-              apiKey: this.env.LIVEKIT_API_KEY,
-              apiSecret: this.env.LIVEKIT_API_SECRET,
-              serverUrl: this.env.LIVEKIT_URL,
-              matchId: completed.result.matchId,
-              teamId
-            });
-          } catch {
-            // Provider cleanup is retried operationally; never undo match results.
-          }
-        }
+        const teamIds = [...new Set([...roster.values()].map((player) => player?.teamId)
+          .filter((teamId) => validText(teamId, 1, 96)))];
+        await this.storage.put("meta", {
+          ...(await this.storage.get("meta")),
+          voiceCleanupPending: teamIds,
+          voiceCleanupCompletedAt: 0
+        });
+        const complete = await this.cleanupLiveKitRooms(completed.result.matchId);
+        if (!complete) await this.storage.setAlarm(Date.now() + 30_000);
       }
     }
     return completed.result;
@@ -2342,10 +2364,16 @@ export class MatchInstance {
   async alarm() {
     const meta = await this.storage.get("meta");
     if (meta?.matchResults || meta?.runtimeStatus === "results") {
+      let retryNeeded = false;
       if (meta.settlementStatus !== "complete") {
         const saved = await this.persistMatchSettlement(meta.matchId);
-        if (!saved) await this.storage.setAlarm(Date.now() + 30_000);
+        if (!saved) retryNeeded = true;
       }
+      if (Array.isArray(meta.voiceCleanupPending) && meta.voiceCleanupPending.length > 0) {
+        const complete = await this.cleanupLiveKitRooms(meta.matchId);
+        if (!complete) retryNeeded = true;
+      }
+      if (retryNeeded) await this.storage.setAlarm(Date.now() + 30_000);
       return;
     }
     if (!meta?.startedAt) return;
