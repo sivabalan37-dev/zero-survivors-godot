@@ -1359,6 +1359,20 @@ func _build_lobby_hub() -> void:
     lobby_notification_summary.text = "Waiting for social updates."
     lobby_notification_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     inbox_column.add_child(lobby_notification_summary)
+    var inbox_refresh := Button.new()
+    inbox_refresh.text = "REFRESH INVITATIONS"
+    inbox_refresh.pressed.connect(func():
+        if not is_instance_valid(backend_client):
+            lobby_notification_summary.text = "Social service is unavailable."
+            return
+        if not backend_client.has_method("get_friends") or not backend_client.has_method("get_squad"):
+            lobby_notification_summary.text = "Refresh is unavailable right now."
+            return
+        lobby_notification_summary.text = "Refreshing friend requests and squad invitations..."
+        backend_client.call("get_friends")
+        backend_client.call("get_squad")
+    )
+    inbox_column.add_child(inbox_refresh)
     var friend_inbox := Button.new()
     friend_inbox.text = "OPEN FRIEND REQUESTS"
     friend_inbox.pressed.connect(func():
