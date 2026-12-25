@@ -2835,6 +2835,10 @@ func _on_storm_state_received(storm: Dictionary) -> void:
         notice_time = 3.0
 
 func _on_match_results_received(results: Dictionary) -> void:
+    # Pull fresh server-owned career and mission data after the match result arrives.
+    if is_instance_valid(backend_client) and backend_client.has_valid_session():
+        backend_client.get_player_profile()
+        backend_client.get_missions()
     if not is_instance_valid(results_panel):
         return
     for child in results_list.get_children():
