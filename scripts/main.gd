@@ -137,6 +137,8 @@ var lobby_hub: Control
 var lobby_backdrop: Control
 var lobby_wallet_label: Label
 var lobby_account_status_label: Label
+var lobby_identity_label: Label
+var lobby_avatar_label: Label
 var lobby_account_status_elapsed := 0.0
 var lobby_profile_name_label: Label
 var lobby_profile_stats_label: Label
@@ -906,6 +908,10 @@ func _refresh_lobby_account_status() -> void:
     var signed_in := is_instance_valid(backend_client) and backend_client.has_valid_session()
     lobby_account_status_label.text = "ACCOUNT • SIGNED IN" if signed_in else "ACCOUNT • GUEST"
     lobby_account_status_label.add_theme_color_override("font_color", Color("#76E6B0") if signed_in else Color("#F2C477"))
+    if not signed_in:
+        lobby_identity_label.text = "GUEST PLAYER" if is_instance_valid(lobby_identity_label) else ""
+        if is_instance_valid(lobby_avatar_label):
+            lobby_avatar_label.text = "G"
 
 func _on_lobby_wallet_received(wallet: Dictionary) -> void:
     if not is_instance_valid(lobby_wallet_label):
@@ -1073,6 +1079,36 @@ func _build_lobby_hub() -> void:
     lobby_account_status_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
     lobby_account_status_label.add_theme_font_size_override("font_size", 13)
     top_row.add_child(lobby_account_status_label)
+
+    lobby_avatar_label = Label.new()
+    lobby_avatar_label.text = "G"
+    lobby_avatar_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    lobby_avatar_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    lobby_avatar_label.custom_minimum_size = Vector2(36, 36)
+    lobby_avatar_label.add_theme_font_size_override("font_size", 17)
+    lobby_avatar_label.add_theme_color_override("font_color", Color("#8EC7FF"))
+    top_row.add_child(lobby_avatar_label)
+
+    lobby_identity_label = Label.new()
+    lobby_identity_label.text = "GUEST PLAYER"
+    lobby_identity_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    lobby_identity_label.add_theme_font_size_override("font_size", 13)
+    top_row.add_child(lobby_identity_label)
+
+    lobby_avatar_label = Label.new()
+    lobby_avatar_label.text = "G"
+    lobby_avatar_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    lobby_avatar_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    lobby_avatar_label.custom_minimum_size = Vector2(36, 36)
+    lobby_avatar_label.add_theme_font_size_override("font_size", 17)
+    lobby_avatar_label.add_theme_color_override("font_color", Color("#8EC7FF"))
+    top_row.add_child(lobby_avatar_label)
+
+    lobby_identity_label = Label.new()
+    lobby_identity_label.text = "GUEST PLAYER"
+    lobby_identity_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    lobby_identity_label.add_theme_font_size_override("font_size", 13)
+    top_row.add_child(lobby_identity_label)
 
     var profile := Button.new()
     profile.text = "PROFILE"
@@ -1603,6 +1639,10 @@ func _on_lobby_profile_received(profile: Dictionary) -> void:
     var win_rate := (float(wins) / float(matches)) * 100.0 if matches > 0 else 0.0
     var best_place := int(stats.get("bestPlacement", 0))
     lobby_profile_name_label.text = username.to_upper()
+    if is_instance_valid(lobby_identity_label):
+        lobby_identity_label.text = username.to_upper()
+    if is_instance_valid(lobby_avatar_label):
+        lobby_avatar_label.text = username.strip_edges().left(1).to_upper() if not username.strip_edges().is_empty() else "P"
     lobby_profile_stats_label.text = "MATCHES %d  •  WINS %d  •  ELIMS %d" % [
         matches, wins, int(stats.get("totalKills", 0))
     ] + "\nBEST PLACE  %s  •  DAMAGE  %d" % [
