@@ -66,7 +66,7 @@ func _build_ui() -> void:
     layout.add_child(mic_button)
     mute_button = Button.new()
     mute_button.text = "MIC MUTED"
-    mute_button.disabled = true
+    mute_button.disabled = false
     mute_button.pressed.connect(_toggle_mute)
     layout.add_child(mute_button)
 
