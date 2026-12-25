@@ -1,0 +1,138 @@
+extends Control
+## Player profile populated exclusively from authenticated server statistics.
+var backend: Node
+var username_label: Label
+var character_label: Label
+var pet_label: Label
+var stats_label: Label
+var status_label: Label
+var refresh_button: Button
+
+const CHARACTER_NAMES := {
+    "kael_vanguard": "Kael Vanguard",
+    "nyra_flux": "Nyra Flux",
+    "orion_spark": "Orion Spark"
+}
+const PET_NAMES := {
+    "emberling": "Emberling",
+    "holo_fox": "Holo Fox",
+    "skyfinch": "Skyfinch"
+}
+
+func _ready() -> void:
+    mouse_filter = Control.MOUSE_FILTER_STOP
+    _build_ui()
+    if is_instance_valid(backend):
+        backend.player_profile_received.connect(_on_profile_received)
+        backend.request_failed.connect(_on_request_failed)
+
+func _build_ui() -> void:
+    var shade := ColorRect.new()
+    shade.color = Color(0.006, 0.014, 0.028, 0.95)
+    shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+    add_child(shade)
+
+    var panel := PanelContainer.new()
+    panel.set_anchors_preset(Control.PRESET_CENTER)
+    panel.position = Vector2(-500, -300)
+    panel.size = Vector2(1000, 600)
+    add_child(panel)
+
+    var column := VBoxContainer.new()
+    column.add_theme_constant_override("separation", 14)
+    panel.add_child(column)
+
+    var header := HBoxContainer.new()
+    column.add_child(header)
+    var title := Label.new()
+    title.text = "SURVIVOR PROFILE"
+    title.add_theme_font_size_override("font_size", 27)
+    title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    header.add_child(title)
+    refresh_button = Button.new()
+    refresh_button.text = "REFRESH"
+    refresh_button.pressed.connect(refresh_profile)
+    header.add_child(refresh_button)
+    var close := Button.new()
+    close.text = "CLOSE"
+    close.pressed.connect(func(): visible = false)
+    header.add_child(close)
+
+    var hero_card := PanelContainer.new()
+    column.add_child(hero_card)
+    var hero_column := VBoxContainer.new()
+    hero_card.add_child(hero_column)
+    username_label = Label.new()
+    username_label.text = "PLAYER"
+    username_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    username_label.add_theme_font_size_override("font_size", 32)
+    hero_column.add_child(username_label)
+    var level_note := Label.new()
+    level_note.text = "PLAYER LEVEL • PROGRESSION SYSTEM COMING SOON"
+    level_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    level_note.add_theme_font_size_override("font_size", 12)
+    hero_column.add_child(level_note)
+
+    var stats_title := Label.new()
+    stats_title.text = "CAREER STATISTICS"
+    stats_title.add_theme_font_size_override("font_size", 17)
+    column.add_child(stats_title)
+
+    var grid := GridContainer.new()
+    grid.columns = 3
+    grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    grid.add_theme_constant_override("h_separation", 14)
+    grid.add_theme_constant_override("v_separation", 12)
+    column.add_child(grid)
+    stats_label = Label.new()
+    stats_label.text = "Matches: —\nVictories: —\nEliminations: —\nDamage: —\nBest place: —"
+    stats_label.add_theme_font_size_override("font_size", 18)
+    stats_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    grid.add_child(stats_label)
+
+    var loadout_title := Label.new()
+    loadout_title.text = "EQUIPPED LOADOUT"
+    loadout_title.add_theme_font_size_override("font_size", 17)
+    column.add_child(loadout_title)
+    character_label = Label.new()
+    character_label.text = "CHARACTER • Loading…"
+    column.add_child(character_label)
+    pet_label = Label.new()
+    pet_label.text = "PET • Loading…"
+    column.add_child(pet_label)
+
+    status_label = Label.new()
+    status_label.text = "Sign in to load your server profile."
+    status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    column.add_child(status_label)
+
+func refresh_profile() -> void:
+    if not is_instance_valid(backend):
+        status_label.text = "Game server is unavailable."
+        return
+    refresh_button.disabled = true
+    status_label.text = "Loading your verified profile…"
+    backend.get_player_profile()
+
+func _on_profile_received(profile: Dictionary) -> void:
+    refresh_button.disabled = false
+    var stats: Dictionary = profile.get("stats", {}) if profile.get("stats", {}) is Dictionary else {}
+    var equipped: Dictionary = profile.get("equipped", {}) if profile.get("equipped", {}) is Dictionary else {}
+    username_label.text = str(profile.get("username", "PLAYER")).to_upper()
+    stats_label.text = "MATCHES PLAYED     %d\nVICTORIES                 %d\nELIMINATIONS           %d\nTOTAL DAMAGE         %d\nBEST PLACEMENT      %s" % [
+        int(stats.get("matchesPlayed", 0)),
+        int(stats.get("victories", 0)),
+        int(stats.get("totalKills", 0)),
+        int(stats.get("totalDamage", 0)),
+        ("#%d" % int(stats.get("bestPlacement", 0))) if int(stats.get("bestPlacement", 0)) > 0 else "—"
+    ]
+    var character_id := str(equipped.get("characterId", "kael_vanguard"))
+    var pet_id := str(equipped.get("petId", ""))
+    character_label.text = "CHARACTER  •  " + str(CHARACTER_NAMES.get(character_id, "Kael Vanguard"))
+    pet_label.text = "PET  •  " + (str(PET_NAMES.get(pet_id, "Unequipped")) if not pet_id.is_empty() else "Unequipped")
+    status_label.text = "Statistics from completed, server-verified online matches."
+
+func _on_request_failed(action: String, message: String) -> void:
+    if action == "player_profile":
+        refresh_button.disabled = false
+        status_label.text = message
