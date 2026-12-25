@@ -34,6 +34,7 @@ test("creates a short-lived LiveKit grant scoped to one opaque team room", async
   assert.equal(payload.exp - payload.nbf, 65);
   assert.equal(payload.video.roomJoin, true);
   assert.equal(payload.video.canPublish, true);
+  assert.deepEqual(payload.video.canPublishSources, ["microphone"]);
   assert.equal(payload.video.canSubscribe, true);
   assert.equal(payload.video.canPublishData, false);
   assert.match(payload.video.room, /^zs_[a-f0-9]{32}$/);
