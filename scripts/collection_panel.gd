@@ -2,6 +2,7 @@ extends Control
 ## Landscape lobby collection: server-authoritative character and cosmetic pet ownership.
 signal loadout_visual_updated(character_id: String, pet_id: String)
 const HERO_PORTRAIT_SCRIPT := preload("res://scripts/hero_portrait.gd")
+const HERO_VISUAL_SCRIPT := preload("res://scripts/hero_visual.gd")
 
 var backend: Node
 var balance_label: Label
@@ -13,10 +14,14 @@ var equipped_label: Label
 var wallet_label: Label
 var pending_asset_id := ""
 var action_buttons: Array[Button] = []
+var preview_viewport: SubViewport
+var preview_hero: Node3D
+var preview_name_label: Label
 
 func _ready() -> void:
     mouse_filter = Control.MOUSE_FILTER_STOP
     _build_ui()
+    set_process(true)
     if is_instance_valid(backend):
         backend.collection_received.connect(_on_collection_received)
         backend.currency_wallet_received.connect(_on_wallet_received)
@@ -61,6 +66,54 @@ func _build_ui() -> void:
     wallet_label = Label.new()
     wallet_label.text = "GOLD COINS  —"
     column.add_child(wallet_label)
+
+    var preview_row := HBoxContainer.new()
+    preview_row.add_theme_constant_override("separation", 16)
+    preview_row.custom_minimum_size.y = 174
+    column.add_child(preview_row)
+    var preview_container := SubViewportContainer.new()
+    preview_container.custom_minimum_size = Vector2(190, 168)
+    preview_container.stretch = true
+    preview_row.add_child(preview_container)
+    preview_viewport = SubViewport.new()
+    preview_viewport.size = Vector2i(320, 280)
+    preview_viewport.transparent_bg = false
+    preview_viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+    preview_container.add_child(preview_viewport)
+    var preview_world := Node3D.new()
+    preview_world.name = "CollectionPreviewWorld"
+    preview_viewport.add_child(preview_world)
+    var preview_camera := Camera3D.new()
+    preview_camera.position = Vector3(0.0, 1.12, 4.4)
+    preview_camera.look_at(Vector3(0.0, 1.0, 0.0))
+    preview_camera.current = true
+    preview_world.add_child(preview_camera)
+    var preview_light := DirectionalLight3D.new()
+    preview_light.rotation_degrees = Vector3(-32.0, -25.0, 0.0)
+    preview_light.light_energy = 1.25
+    preview_light.shadow_enabled = false
+    preview_world.add_child(preview_light)
+    var fill_light := OmniLight3D.new()
+    fill_light.position = Vector3(2.0, 1.5, 2.0)
+    fill_light.light_energy = 0.45
+    fill_light.omni_range = 6.0
+    preview_world.add_child(fill_light)
+    preview_hero = HERO_VISUAL_SCRIPT.new()
+    preview_hero.name = "CollectionHeroPreview"
+    preview_world.add_child(preview_hero)
+    preview_hero.call("build", "kael_vanguard")
+    var preview_details := VBoxContainer.new()
+    preview_details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    preview_details.alignment = BoxContainer.ALIGNMENT_CENTER
+    preview_row.add_child(preview_details)
+    preview_name_label = Label.new()
+    preview_name_label.text = "KAEL VANGUARD  •  3D PREVIEW"
+    preview_name_label.add_theme_font_size_override("font_size", 19)
+    preview_details.add_child(preview_name_label)
+    var preview_hint := Label.new()
+    preview_hint.text = "Choose PREVIEW on any character card to inspect its original 3D model."
+    preview_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    preview_details.add_child(preview_hint)
 
     var tabs := HBoxContainer.new()
     column.add_child(tabs)
@@ -109,6 +162,7 @@ func _on_collection_received(collection: Dictionary) -> void:
     var equipped_character := str(equipped.get("characterId", "kael_vanguard"))
     var equipped_pet := str(equipped.get("petId", ""))
     loadout_visual_updated.emit(equipped_character, equipped_pet)
+    _set_preview_character(equipped_character)
     balance_label.text = "EQUIPPED  •  %s  |  PET  •  %s" % [
         str(equipped.get("characterId", "kael_vanguard")).replace("_", " ").capitalize(),
         str(equipped.get("petId", "None")).replace("_", " ").capitalize()
@@ -168,10 +222,29 @@ func _render_assets(assets: Array) -> void:
             action.pressed.connect(_purchase.bind(asset_id))
         line.add_child(action)
         action_buttons.append(action)
+        if category == "character":
+            var preview_action := Button.new()
+            preview_action.text = "PREVIEW"
+            preview_action.custom_minimum_size = Vector2(118, 48)
+            preview_action.pressed.connect(_set_preview_character.bind(asset_id))
+            line.add_child(preview_action)
     if found == 0:
         var empty := Label.new()
         empty.text = "No %s are configured yet." % ("characters" if category == "character" else "pets")
         assets_list.add_child(empty)
+
+func _process(delta: float) -> void:
+    if visible and is_instance_valid(preview_hero):
+        preview_hero.rotate_y(delta * 0.42)
+        preview_hero.call("animate", delta, 0.0)
+
+func _set_preview_character(character_id: String) -> void:
+    if not is_instance_valid(preview_hero):
+        return
+    preview_hero.call("build", character_id)
+    preview_hero.rotation = Vector3.ZERO
+    if is_instance_valid(preview_name_label):
+        preview_name_label.text = "%s  •  3D PREVIEW" % character_id.replace("_", " ").to_upper()
 
 func _on_wallet_received(wallet: Dictionary) -> void:
     wallet_label.text = "GOLD COINS  •  %s" % _format_amount(int(wallet.get("goldCoins", 0)))
