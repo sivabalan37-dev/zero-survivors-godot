@@ -1,4 +1,5 @@
 import { WORLD_LIMIT, PLAYER_COLLISION_RADIUS, isWorldPositionBlocked, isWorldPositionSafe } from "./world_collision.js";
+import { removeLiveKitParticipant } from "./voice.js";
 import { CHARACTER_SKILLS, activateCharacterSkill, absorbShieldDamage } from "./character_skills.js";
 import { GAME_ITEMS, addInventoryItem, consumeInventoryItem, createPlayerInventory, equipInventoryItem, getPublicEquipment, publicInventory, splitInventoryForLoot, transferInventoryContents } from "./game_items.js";
 import { ARC_TOOL, WEAPONS, normalizeCombatMessage, findArcToolTarget } from "./combat_rules.js";
@@ -2420,6 +2421,26 @@ export class MatchInstance {
     await this.storage.put(key, updated);
     await this.broadcastPlayerUpdate(updated);
     if (vehicleChanged) await this.broadcastVehicleSnapshot();
+    // A stale socket exits above on connectionId mismatch; only the active
+    // player disconnect can revoke that player\u2019s existing team voice session.
+    if (this.env?.LIVEKIT_URL && this.env?.LIVEKIT_API_KEY && this.env?.LIVEKIT_API_SECRET
+      && validText(player.teamId, 1, 96)) {
+      const matchId = (await this.storage.get("meta"))?.matchId;
+      if (validText(matchId, 1, 64)) {
+        try {
+          await removeLiveKitParticipant({
+            apiKey: this.env.LIVEKIT_API_KEY,
+            apiSecret: this.env.LIVEKIT_API_SECRET,
+            serverUrl: this.env.LIVEKIT_URL,
+            userId: player.playerId,
+            matchId,
+            teamId: player.teamId
+          });
+        } catch {
+          // Provider cleanup must not interrupt authoritative match handling.
+        }
+      }
+    }
   }
 
   async broadcastPlayerUpdate(player) {
