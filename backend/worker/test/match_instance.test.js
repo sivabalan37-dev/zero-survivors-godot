@@ -88,6 +88,23 @@ async function send(instance, path, method, body, headers = {}) {
   }));
 }
 
+test("answers WebSocket ping packets with a pong timestamp", async () => {
+  const { instance } = makeInstance();
+  const sent = [];
+  const socket = {
+    deserializeAttachment: () => ({ playerId: "firebase-user-001", connectionId: "connection-current" }),
+    send: (raw) => sent.push(JSON.parse(raw))
+  };
+  const originalNow = Date.now;
+  Date.now = () => 123456789;
+  try {
+    await instance.webSocketMessage(socket, JSON.stringify({ type: "ping" }));
+    assert.deepEqual(sent, [{ type: "pong", serverTime: 123456789 }]);
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
 test("allows team voice only while the match is active and the player is connected and alive", async () => {
   const { instance, storage } = makeInstance();
   const matchId = "zs_0123456789abcdefabcd";
