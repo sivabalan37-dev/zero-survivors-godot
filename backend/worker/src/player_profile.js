@@ -13,14 +13,28 @@ export async function getPlayerProfile(env, userId) {
     ).bind(userId).first()
   ]);
   const values = stats || {};
+  // XP is derived only from immutable, server-verified match results.
+  const matchesPlayed = Number(values.matchesPlayed) || 0;
+  const victories = Number(values.victories) || 0;
+  const totalKills = Number(values.totalKills) || 0;
+  const totalXp = Math.max(0, matchesPlayed * 100 + totalKills * 25 + victories * 100);
+  const xpPerLevel = 500;
+  const level = Math.floor(totalXp / xpPerLevel) + 1;
+  const xp = totalXp % xpPerLevel;
   return {
     username: username?.username || "PLAYER",
     stats: {
-      matchesPlayed: Number(values.matchesPlayed) || 0,
-      victories: Number(values.victories) || 0,
-      totalKills: Number(values.totalKills) || 0,
+      matchesPlayed,
+      victories,
+      totalKills,
       totalDamage: Math.round(Number(values.totalDamage) || 0),
       bestPlacement: values.bestPlacement == null ? 0 : Number(values.bestPlacement)
+    },
+    progression: {
+      level,
+      xp,
+      xpToNextLevel: xpPerLevel,
+      totalXp
     },
     equipped: {
       characterId: loadout?.characterId || "kael_vanguard",
