@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MASTERY_REWARD_CATALOG, claimMasteryMilestoneReward } from "../src/mastery_rewards.js";
+import { MASTERY_REWARD_CATALOG, claimMasteryMilestoneReward, equipMasteryCosmetic } from "../src/mastery_rewards.js";
 
 test("every five-level milestone has a unique cosmetic reward", () => {
   const levels = Object.keys(MASTERY_REWARD_CATALOG).map(Number);
@@ -102,6 +102,62 @@ test("mastery claim rejects invalid character and non-milestone input before dat
       milestoneLevel: 6
     }),
     (error) => error.code === "INVALID_MILESTONE"
+  );
+  assert.equal(DB.statements.length, 0);
+});
+
+function equipDb(ownedRewardId = null) {
+  const statements = [];
+  return {
+    statements,
+    prepare(sql) {
+      const statement = {
+        bind(...args) { statement.args = args; return statement; },
+        async first() {
+          statements.push({ sql, args: statement.args, method: "first" });
+          if (sql.includes("SELECT reward_id AS rewardId")) {
+            return ownedRewardId === statement.args[1] ? { rewardId: ownedRewardId } : null;
+          }
+          return null;
+        },
+        async run() {
+          statements.push({ sql, args: statement.args, method: "run" });
+          return { meta: { changes: 1 } };
+        }
+      };
+      return statement;
+    }
+  };
+}
+
+test("mastery cosmetic cannot be equipped until the authenticated player owns it", async () => {
+  const rewardId = MASTERY_REWARD_CATALOG[5].rewardId;
+  const DB = equipDb(null);
+  await assert.rejects(
+    equipMasteryCosmetic({ DB }, "player-1", { rewardId }),
+    (error) => error.code === "MASTERY_REWARD_NOT_OWNED" && error.status === 403
+  );
+  assert.equal(DB.statements.some((entry) => entry.method === "run"), false);
+  assert.deepEqual(DB.statements[0].args, ["player-1", rewardId]);
+});
+
+test("owned mastery aura equips into the shared skill aura slot", async () => {
+  const rewardId = MASTERY_REWARD_CATALOG[5].rewardId;
+  const DB = equipDb(rewardId);
+  const result = await equipMasteryCosmetic({ DB }, "player-1", { rewardId });
+  assert.equal(result.rewardId, rewardId);
+  assert.equal(result.rewardType, "skill_aura_bright");
+  assert.equal(result.slot, "skill_aura");
+  const write = DB.statements.find((entry) => entry.method === "run");
+  assert.ok(write);
+  assert.deepEqual(write.args.slice(0, 3), ["player-1", "skill_aura", rewardId]);
+});
+
+test("mastery cosmetic equip rejects malformed reward IDs before database access", async () => {
+  const DB = equipDb(null);
+  await assert.rejects(
+    equipMasteryCosmetic({ DB }, "player-1", { rewardId: "../admin" }),
+    (error) => error.code === "INVALID_REWARD"
   );
   assert.equal(DB.statements.length, 0);
 });
