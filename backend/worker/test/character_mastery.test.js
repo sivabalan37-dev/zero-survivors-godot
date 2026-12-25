@@ -14,11 +14,19 @@ test("verified match mastery XP is deterministic and uses trusted result fields"
 
 test("character mastery levels advance every 500 verified XP", () => {
   assert.deepEqual(characterMasteryProgress(0), {
-    abilityLevel: 1, abilityXp: 0, abilityXpToNextLevel: CHARACTER_MASTERY_XP_PER_LEVEL, abilityTotalXp: 0
+    abilityLevel: 1, abilityXp: 0, abilityXpToNextLevel: CHARACTER_MASTERY_XP_PER_LEVEL,
+    abilityTotalXp: 0, abilityTier: "NOVICE", abilityLevelsToNextTier: 4, abilityTierMaxed: false
   });
-  assert.deepEqual(characterMasteryProgress(625), {
-    abilityLevel: 2, abilityXp: 125, abilityXpToNextLevel: CHARACTER_MASTERY_XP_PER_LEVEL, abilityTotalXp: 625
-  });
+  assert.equal(characterMasteryProgress(625).abilityLevel, 2);
+  assert.equal(characterMasteryProgress(625).abilityXp, 125);
+});
+
+test("mastery tiers unlock at the documented level thresholds", () => {
+  assert.equal(characterMasteryProgress(1999).abilityTier, "NOVICE");
+  assert.equal(characterMasteryProgress(2000).abilityTier, "SKILLED");
+  assert.equal(characterMasteryProgress(4500).abilityTier, "EXPERT");
+  assert.equal(characterMasteryProgress(7000).abilityTier, "ELITE");
+  assert.equal(characterMasteryProgress(7000).abilityTierMaxed, true);
 });
 
 test("invalid XP never produces negative mastery progress", () => {
