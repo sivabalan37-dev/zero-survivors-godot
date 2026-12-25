@@ -3,6 +3,7 @@ extends Node
 signal session_created(session_token: String, expires_at: int)
 signal username_claimed(username: String)
 signal matchmaking_ticket_updated(ticket: Dictionary)
+signal match_ping_updated(ping_ms: int, quality: String)
 signal match_instance_connecting
 signal match_instance_connected(details: Dictionary)
 signal match_instance_state_updated(state: Dictionary)
@@ -58,6 +59,9 @@ var pending_loot_drop_id := ""
 var pending_loot_kind := "drop"
 var server_time_offset_ms := 0
 var presence_heartbeat_remaining := 1.0
+var match_ping_ms := -1
+var match_ping_sent_at_ms := 0
+var match_ping_timer := 0.0
 
 func _ready() -> void:
     base_url = str(ProjectSettings.get_setting("zero_survivors/api_base_url", "")).strip_edges().trim_suffix("/")
@@ -295,6 +299,9 @@ func is_match_connected() -> bool:
 func is_match_connecting() -> bool:
     return is_instance_valid(match_socket) and match_socket.get_ready_state() == WebSocketPeer.STATE_CONNECTING
 
+func get_match_ping_ms() -> int:
+    return match_ping_ms
+
 func select_online_character(character_id: String) -> bool:
     if not is_match_connected() or character_id.is_empty():
         return false
@@ -456,6 +463,10 @@ func close_match_instance() -> void:
     socket_was_open = false
     match_input_sequence = 0
     server_time_offset_ms = 0
+    match_ping_ms = -1
+    match_ping_sent_at_ms = 0
+    match_ping_timer = 0.0
+    match_ping_updated.emit(-1, "unknown")
 
 func _open_match_socket(connect_url: String) -> void:
     if not connect_url.begins_with("wss://"):
@@ -486,6 +497,17 @@ func _process(delta: float) -> void:
     var socket_state := match_socket.get_ready_state()
     if socket_state == WebSocketPeer.STATE_OPEN:
         socket_was_open = true
+        match_ping_timer -= delta
+        var now_ms := Time.get_ticks_msec()
+        if match_ping_timer <= 0.0 and match_ping_sent_at_ms == 0:
+            if match_socket.send_text(JSON.stringify({"type": "ping"})) == OK:
+                match_ping_sent_at_ms = now_ms
+                match_ping_timer = 2.0
+        elif match_ping_sent_at_ms > 0 and now_ms - match_ping_sent_at_ms > 10000:
+            match_ping_sent_at_ms = 0
+            match_ping_ms = -1
+            match_ping_updated.emit(-1, "unknown")
+            match_ping_timer = 0.0
         while match_socket.get_available_packet_count() > 0:
             var packet := match_socket.get_packet()
             _handle_match_socket_message(packet.get_string_from_utf8())
@@ -507,6 +529,12 @@ func _handle_match_socket_message(raw: String) -> void:
         return
     _sync_server_time(parsed.get("serverTime", null))
     match str(parsed.get("type", "")):
+        "pong":
+            if match_ping_sent_at_ms > 0:
+                match_ping_ms = maxi(0, Time.get_ticks_msec() - match_ping_sent_at_ms)
+                match_ping_sent_at_ms = 0
+                var quality := "good" if match_ping_ms <= 80 else ("fair" if match_ping_ms <= 150 else "poor")
+                match_ping_updated.emit(match_ping_ms, quality)
         "welcome":
             match_instance_info = parsed
             if parsed.get("storm", {}) is Dictionary:
