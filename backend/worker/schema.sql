@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS player_friend_requests (
   CHECK (from_user_id <> to_user_id)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_friend_requests_pending_pair
-  ON player_friend_requests (from_user_id, to_user_id, status);
+  ON player_friend_requests (from_user_id, to_user_id) WHERE status = 'pending';
 CREATE INDEX IF NOT EXISTS idx_friend_requests_recipient_status
   ON player_friend_requests (to_user_id, status, created_at DESC);
 
