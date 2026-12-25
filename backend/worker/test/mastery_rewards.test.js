@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MASTERY_REWARD_CATALOG } from "../src/mastery_rewards.js";
+import { MASTERY_REWARD_CATALOG, claimMasteryMilestoneReward } from "../src/mastery_rewards.js";
 
 test("every five-level milestone has a unique cosmetic reward", () => {
   const levels = Object.keys(MASTERY_REWARD_CATALOG).map(Number);
@@ -37,4 +37,71 @@ test("mastery rewards are not defined for non-milestone levels", () => {
   for (const level of [0, 1, 4, 6, 9, 11, 99, 101]) {
     assert.equal(MASTERY_REWARD_CATALOG[level], undefined);
   }
+});
+
+function masteryDb(totalXp, claimedReward = null) {
+  const statements = [];
+  return {
+    statements,
+    prepare(sql) {
+      const statement = {
+        bind(...args) { statement.args = args; return statement; },
+        async first() {
+          statements.push({ sql, args: statement.args, method: "first" });
+          if (sql.includes("SUM(xp_earned)")) return { totalXp };
+          if (sql.includes("SELECT reward_id AS rewardId")) return claimedReward;
+          return null;
+        },
+        async run() {
+          statements.push({ sql, args: statement.args, method: "run" });
+          return { meta: { changes: 1 } };
+        }
+      };
+      return statement;
+    }
+  };
+}
+
+test("mastery claim rejects a milestone until verified match XP reaches its threshold", async () => {
+  const DB = masteryDb(1999);
+  await assert.rejects(
+    claimMasteryMilestoneReward({ DB }, "player-1", {
+      characterId: "kael_vanguard",
+      milestoneLevel: 5
+    }),
+    (error) => error.code === "MASTERY_MILESTONE_LOCKED" && error.status === 403
+  );
+  assert.equal(DB.statements.some((entry) => entry.sql.startsWith("INSERT OR IGNORE")), false);
+});
+
+test("mastery claim confirms the exact server catalog reward after insertion", async () => {
+  const reward = MASTERY_REWARD_CATALOG[5];
+  const DB = masteryDb(2000, { rewardId: reward.rewardId, claimedAt: 12345 });
+  const result = await claimMasteryMilestoneReward({ DB }, "player-1", {
+    characterId: "kael_vanguard",
+    milestoneLevel: 5
+  });
+  assert.equal(result.rewardId, reward.rewardId);
+  assert.equal(result.rewardType, reward.rewardType);
+  assert.equal(result.alreadyClaimed, false);
+  assert.equal(DB.statements.some((entry) => entry.sql.startsWith("INSERT OR IGNORE")), true);
+});
+
+test("mastery claim rejects invalid character and non-milestone input before database access", async () => {
+  const DB = masteryDb(100000);
+  await assert.rejects(
+    claimMasteryMilestoneReward({ DB }, "player-1", {
+      characterId: "unknown_character",
+      milestoneLevel: 5
+    }),
+    (error) => error.code === "INVALID_CHARACTER"
+  );
+  await assert.rejects(
+    claimMasteryMilestoneReward({ DB }, "player-1", {
+      characterId: "kael_vanguard",
+      milestoneLevel: 6
+    }),
+    (error) => error.code === "INVALID_MILESTONE"
+  );
+  assert.equal(DB.statements.length, 0);
 });
