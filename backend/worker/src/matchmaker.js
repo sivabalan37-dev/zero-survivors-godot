@@ -230,8 +230,10 @@ export class Matchmaker {
         }
         if (existingTickets.length) {
           if (existingTickets.length === playerIds.length
-            && existingTickets.every((entry) => entry.partyLeaderId === playerId
-              && entry.partySize === playerIds.length && entry.mode === mode && entry.region === region)) {
+            && existingTickets.every((entry) => (
+              (entry.partyLeaderId === playerId && entry.partySize === playerIds.length)
+              || (playerIds.length === 1 && entry.playerId === playerId && !entry.partyId)
+            ) && entry.mode === mode && entry.region === region)) {
             return txn.get("ticket:" + playerId);
           }
           throw new QueueCapacityError("One or more squad members already have an active queue ticket.");
@@ -335,7 +337,7 @@ export class Matchmaker {
       const ticket = await txn.get(ticketKey);
       if (!ticket || ticket.status !== "queued") return ticket || null;
       const waiting = await txn.list({ prefix: "waiting:", limit: MAX_WAITING_PER_QUEUE });
-      const partyMembers = [...waiting.entries()].filter(([, value]) => value.partyId === ticket.partyId);
+      const partyMembers = [...waiting.entries()].filter(([, value]) => ticket.partyId ? value.partyId === ticket.partyId : value.playerId === playerId);
       let ownResult = null;
       for (const [key, value] of partyMembers) {
         await txn.delete(key);
