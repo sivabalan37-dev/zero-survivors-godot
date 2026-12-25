@@ -530,8 +530,8 @@ async function spendCurrencyItem(env, uid, body) {
 
       if (url.pathname === "/v1/voice/join" && request.method === "POST") {
         const session = await requireSession(request, env);
-        if (!env.MATCHMAKERS) {
-          throw new ApiError("VOICE_MATCHMAKING_UNAVAILABLE", "Team voice is unavailable because match assignments are not configured.", 503);
+        if (!env.MATCHMAKERS || !env.MATCH_INSTANCES) {
+          throw new ApiError("VOICE_MATCHMAKING_UNAVAILABLE", "Team voice is unavailable because live match verification is not configured.", 503);
         }
         if (!env.LIVEKIT_URL || !env.LIVEKIT_API_KEY || !env.LIVEKIT_API_SECRET) {
           throw new ApiError("VOICE_NOT_CONFIGURED", "Team voice has not been configured on this server yet.", 503);
@@ -562,6 +562,23 @@ async function spendCurrencyItem(env, uid, body) {
           || !Number.isInteger(ticket.teamCapacity) || ticket.teamCapacity < 2 || ticket.teamCapacity > 4
           || ticket.teamSize > ticket.teamCapacity) {
           throw new ApiError("VOICE_TEAM_ACCESS_DENIED", "Your account does not have an active team voice assignment.", 403);
+        }
+
+        const instanceId = ticket.instance?.instanceId;
+        if (typeof instanceId !== "string" || !/^zsi_[A-Za-z0-9]{10,30}$/.test(instanceId)) {
+          throw new ApiError("VOICE_ASSIGNMENT_INVALID", "Your live match assignment is invalid.", 403);
+        }
+        const instance = env.MATCH_INSTANCES.get(env.MATCH_INSTANCES.idFromName(instanceId));
+        const eligibilityResponse = await instance.fetch("https://match-instance/voice/eligibility", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ userId: session.sub, matchId: ticket.matchId, teamId: ticket.teamId })
+        });
+        let eligibility;
+        try { eligibility = await eligibilityResponse.json(); }
+        catch { throw new ApiError("VOICE_CHECK_UNAVAILABLE", "Your live team membership could not be verified.", 503); }
+        if (!eligibilityResponse.ok || eligibility?.eligible !== true) {
+          throw new ApiError("VOICE_TEAM_ACCESS_DENIED", "Join the active match before connecting to team voice.", 403);
         }
 
         let grant;
