@@ -3077,7 +3077,11 @@ func _on_character_action_updated(action: String, details: Dictionary) -> void:
     elif action == "skill_activated":
         player.play_visual_action("skill", 0.55)
         var skill: Dictionary = details.get("skill", {}) if details.get("skill", {}) is Dictionary else {}
-        character_skill_status.text = "SERVER SKILL ACTIVE • cooldown %.0fs" % maxf(0.0, (float(skill.get("cooldownUntil", 0)) - Time.get_unix_time_from_system() * 1000.0) / 1000.0)
+        var mastery_effect := str(skill.get("visualEffect", ""))
+        if not mastery_effect.is_empty():
+            player.play_mastery_skill_visual(mastery_effect)
+        var mastery_tier := str(skill.get("masteryTier", "NOVICE"))
+        character_skill_status.text = "SERVER SKILL ACTIVE • %s • cooldown %.0fs" % [mastery_tier, maxf(0.0, (float(skill.get("cooldownUntil", 0)) - Time.get_unix_time_from_system() * 1000.0) / 1000.0)]
     character_notice_time = 4.0
 
 func _on_match_scan_results(details: Dictionary) -> void:
