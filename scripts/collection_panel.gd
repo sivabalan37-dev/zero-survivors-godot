@@ -29,9 +29,11 @@ func _build_ui() -> void:
     add_child(shade)
 
     var panel := PanelContainer.new()
-    panel.set_anchors_preset(Control.PRESET_CENTER)
-    panel.position = Vector2(-470, -300)
-    panel.size = Vector2(940, 600)
+    panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+    panel.offset_left = 18
+    panel.offset_right = -18
+    panel.offset_top = 14
+    panel.offset_bottom = -14
     add_child(panel)
 
     var column := VBoxContainer.new()
