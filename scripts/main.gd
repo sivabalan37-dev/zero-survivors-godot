@@ -86,6 +86,7 @@ var character_skill_label: Label
 var character_skill_button: Button
 var character_skill_status: Label
 var mastery_progress_label: Label
+var mastery_progress_bar: ProgressBar
 var character_notice_time := 0.0
 var character_roster: Array = []
 var hero_portrait: ZeroSurvivorsHeroPortrait
@@ -730,10 +731,26 @@ func _update_mastery_progress_hud(entry: Dictionary) -> void:
         tier = "EXPERT"
     elif level >= 5:
         tier = "SKILLED"
+    var tier_color := Color("#63C7FF")
+    if tier == "SKILLED":
+        tier_color = Color("#55D6A0")
+    elif tier == "EXPERT":
+        tier_color = Color("#B58BFF")
+    elif tier == "ELITE":
+        tier_color = Color("#FFD166")
     if level >= 100:
         mastery_progress_label.text = "MASTERY  LV %d • %s • MAX" % [level, tier]
+        if is_instance_valid(mastery_progress_bar):
+            mastery_progress_bar.value = 500
     else:
         mastery_progress_label.text = "MASTERY  LV %d • %s • %d / 500 XP" % [level, tier, total_xp % 500]
+        if is_instance_valid(mastery_progress_bar):
+            mastery_progress_bar.value = float(total_xp % 500)
+    if is_instance_valid(mastery_progress_bar):
+        var fill_style := StyleBoxFlat.new()
+        fill_style.bg_color = tier_color
+        fill_style.set_corner_radius_all(5)
+        mastery_progress_bar.add_theme_stylebox_override("fill", fill_style)
 
 func _apply_remote_player_entry(entry: Dictionary) -> void:
     var player_ref := str(entry.get("playerRef", ""))
@@ -3046,6 +3063,29 @@ func _build_character_ui() -> void:
     mastery_progress_label.add_theme_color_override("font_color", Color("#9ED8FF"))
     mastery_progress_label.text = "MASTERY • SYNCING"
     hud_layer.add_child(mastery_progress_label)
+
+    mastery_progress_bar = ProgressBar.new()
+    mastery_progress_bar.anchor_left = 1.0
+    mastery_progress_bar.anchor_right = 1.0
+    mastery_progress_bar.anchor_top = 0.0
+    mastery_progress_bar.anchor_bottom = 0.0
+    mastery_progress_bar.offset_left = -280
+    mastery_progress_bar.offset_right = -18
+    mastery_progress_bar.offset_top = 156
+    mastery_progress_bar.offset_bottom = 164
+    mastery_progress_bar.min_value = 0
+    mastery_progress_bar.max_value = 500
+    mastery_progress_bar.value = 0
+    mastery_progress_bar.show_percentage = false
+    var mastery_track := StyleBoxFlat.new()
+    mastery_track.bg_color = Color("#263447", 0.95)
+    mastery_track.set_corner_radius_all(5)
+    mastery_progress_bar.add_theme_stylebox_override("background", mastery_track)
+    var mastery_fill := StyleBoxFlat.new()
+    mastery_fill.bg_color = Color("#63C7FF")
+    mastery_fill.set_corner_radius_all(5)
+    mastery_progress_bar.add_theme_stylebox_override("fill", mastery_fill)
+    hud_layer.add_child(mastery_progress_bar)
 
     character_skill_button = Button.new()
     character_skill_button.text = "USE SKILL"
