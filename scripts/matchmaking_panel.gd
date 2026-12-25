@@ -97,6 +97,10 @@ func _ready() -> void:
         detail_label.text = "Choose Solo, Duo or Squad and your region."
     _refresh_controls()
 
+func _notification(what: int) -> void:
+    if what == NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree() and matchmaking_countdown_active:
+        _cancel_matchmaking_countdown("Countdown stopped because the matchmaking screen was closed.")
+
 func _process(_delta: float) -> void:
     if is_instance_valid(reconnect_timer) and reconnect_timer.time_left > 0.0 and reconnect_enabled and not match_finished:
         var seconds_left := ceili(reconnect_timer.time_left)
