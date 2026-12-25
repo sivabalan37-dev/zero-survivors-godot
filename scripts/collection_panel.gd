@@ -414,7 +414,7 @@ func _update_asset_details(asset_id: String) -> void:
             lines.append("PET  •  COSMETIC COMPANION")
         if lines.size() == 1:
             lines.append("Ability and stat details are not configured for this item yet.")
-        detail_label.text = "\n".join(lines)
+        detail_label.text = "\n".join(PackedStringArray(lines))
         return
     detail_label.text = "Details will appear when this item is available in your collection."
 
