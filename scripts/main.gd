@@ -144,6 +144,7 @@ var lobby_missions_label: Label
 var lobby_missions_list: VBoxContainer
 var lobby_mission_reset_label: Label
 var lobby_status_label
+var lobby_social_status_label: Label
 var lobby_hero_title: Label
 var lobby_hero_role: Label
 var lobby_hero_portrait: Control
@@ -188,6 +189,10 @@ func _ready() -> void:
         backend_client.player_profile_received.connect(_on_lobby_profile_received)
     if backend_client.has_signal("missions_received"):
         backend_client.missions_received.connect(_on_lobby_missions_received)
+    if backend_client.has_signal("friends_overview_received"):
+        backend_client.friends_overview_received.connect(_on_lobby_friends_updated)
+    if backend_client.has_signal("squad_overview_received"):
+        backend_client.squad_overview_received.connect(_on_lobby_squad_updated)
     player.inventory.inventory_changed.connect(_refresh_inventory)
     player.inventory.item_collected.connect(_show_pickup_notice)
     _refresh_inventory(player.inventory.get_snapshot())
@@ -1275,6 +1280,39 @@ func _build_lobby_hub() -> void:
     open_missions.pressed.connect(_open_lobby_section.bind("missions"))
     missions_row.add_child(open_missions)
 
+    var social_card := PanelContainer.new()
+    social_card.anchor_left = 0.02
+    social_card.anchor_right = 0.195
+    social_card.anchor_top = 0.79
+    social_card.anchor_bottom = 0.965
+    lobby_hub.add_child(social_card)
+    var social_column := VBoxContainer.new()
+    social_column.add_theme_constant_override("separation", 5)
+    social_card.add_child(social_column)
+    var social_heading := Label.new()
+    social_heading.text = "SOCIAL HUB"
+    social_heading.add_theme_font_size_override("font_size", 11)
+    social_heading.add_theme_color_override("font_color", Color("#8EC7FF"))
+    social_column.add_child(social_heading)
+    lobby_social_status_label = Label.new()
+    lobby_social_status_label.text = "Friends & squad"
+    lobby_social_status_label.add_theme_font_size_override("font_size", 10)
+    lobby_social_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    social_column.add_child(lobby_social_status_label)
+    var social_actions := HBoxContainer.new()
+    social_actions.add_theme_constant_override("separation", 4)
+    social_column.add_child(social_actions)
+    var friends_button := Button.new()
+    friends_button.text = "FRIENDS"
+    friends_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    friends_button.pressed.connect(_open_lobby_section.bind("friends"))
+    social_actions.add_child(friends_button)
+    var squad_button := Button.new()
+    squad_button.text = "SQUAD"
+    squad_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    squad_button.pressed.connect(_open_lobby_section.bind("squad"))
+    social_actions.add_child(squad_button)
+
     var play := Button.new()
     play.text = "PLAY  •  SOLO / DUO / SQUAD"
     play.anchor_left = 0.5
@@ -1306,6 +1344,31 @@ func _build_lobby_hub() -> void:
         backend_client.get_currency_wallet()
         backend_client.get_player_profile()
         backend_client.get_missions()
+
+func _on_lobby_friends_updated(result: Dictionary) -> void:
+    if not is_instance_valid(lobby_social_status_label):
+        return
+    var friends: Array = result.get("friends", []) if result.get("friends", []) is Array else []
+    var online_count := 0
+    for friend in friends:
+        if friend is Dictionary and bool(friend.get("online", false)):
+            online_count += 1
+    lobby_social_status_label.text = "%d FRIENDS  •  %d ONLINE" % [friends.size(), online_count]
+
+func _on_lobby_squad_updated(result: Dictionary) -> void:
+    if not is_instance_valid(lobby_social_status_label):
+        return
+    var squad: Dictionary = result.get("squad", {}) if result.get("squad", {}) is Dictionary else {}
+    if squad.is_empty():
+        lobby_social_status_label.text += "\nNO ACTIVE SQUAD"
+        return
+    var members: Array = squad.get("members", []) if squad.get("members", []) is Array else []
+    var ready_count := 0
+    for member in members:
+        if member is Dictionary and bool(member.get("ready", false)):
+            ready_count += 1
+    var friend_summary := lobby_social_status_label.text.split("\n")[0]
+    lobby_social_status_label.text = "%s\nSQUAD  •  %d/%d READY" % [friend_summary, ready_count, members.size()]
 
 func _on_lobby_mission_claim_completed(_result: Dictionary) -> void:
     # Keep the lobby preview and wallet in sync after a server-confirmed claim.
