@@ -138,6 +138,7 @@ var lobby_profile_win_rate_label: Label
 var lobby_profile_win_rate_bar: ProgressBar
 var lobby_missions_label: Label
 var lobby_missions_list: VBoxContainer
+var lobby_mission_reset_label: Label
 var lobby_status_label
 var lobby_hero_title: Label
 var lobby_hero_role: Label
@@ -193,6 +194,10 @@ func _process(delta: float) -> void:
         lobby_hub.visible = not online_match
     if is_instance_valid(lobby_backdrop) and lobby_hub.visible:
         lobby_backdrop.queue_redraw()
+    if is_instance_valid(lobby_mission_reset_label) and lobby_hub.visible:
+        var seconds_today := int(Time.get_unix_time_from_system()) % 86400
+        var until_reset := 86400 - seconds_today
+        lobby_mission_reset_label.text = "DAILY RESET  •  %02dH %02dM" % [until_reset / 3600, (until_reset % 3600) / 60]
     if is_instance_valid(match_rules) and not online_match:
         match_rules.advance(delta)
     if is_instance_valid(ping_compass) and is_instance_valid(player):
@@ -1177,6 +1182,11 @@ func _build_lobby_hub() -> void:
     missions_heading.add_theme_font_size_override("font_size", 11)
     missions_heading.add_theme_color_override("font_color", Color("#8EC7FF"))
     missions_column.add_child(missions_heading)
+    lobby_mission_reset_label = Label.new()
+    lobby_mission_reset_label.text = "DAILY RESET  •  --H --M"
+    lobby_mission_reset_label.add_theme_font_size_override("font_size", 9)
+    lobby_mission_reset_label.add_theme_color_override("font_color", Color("#8FA5BE"))
+    missions_column.add_child(lobby_mission_reset_label)
     lobby_missions_label = Label.new()
     lobby_missions_label.text = "Sign in to load today's missions."
     lobby_missions_label.add_theme_font_size_override("font_size", 12)
