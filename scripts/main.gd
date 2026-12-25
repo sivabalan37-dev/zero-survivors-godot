@@ -138,6 +138,8 @@ var lobby_backdrop: Control
 var lobby_wallet_label: Button
 var lobby_account_status_label: Label
 var lobby_identity_label: Label
+var lobby_level_label: Label
+var lobby_xp_bar: ProgressBar
 var lobby_avatar_label: Button
 var lobby_account_status_elapsed := 0.0
 var lobby_profile_name_label: Label
@@ -1169,6 +1171,24 @@ func _build_lobby_hub() -> void:
     welcome.add_theme_color_override("font_color", Color("#FFFFFF"))
     feature_column.add_child(welcome)
 
+    var progression_card := PanelContainer.new()
+    progression_card.custom_minimum_size = Vector2(0, 66)
+    feature_column.add_child(progression_card)
+    var progression_column := VBoxContainer.new()
+    progression_column.add_theme_constant_override("separation", 5)
+    progression_card.add_child(progression_column)
+    lobby_level_label = Label.new()
+    lobby_level_label.text = "PLAYER LEVEL  —     XP  — / —"
+    lobby_level_label.add_theme_font_size_override("font_size", 14)
+    progression_column.add_child(lobby_level_label)
+    lobby_xp_bar = ProgressBar.new()
+    lobby_xp_bar.min_value = 0
+    lobby_xp_bar.max_value = 100
+    lobby_xp_bar.value = 0
+    lobby_xp_bar.show_percentage = false
+    lobby_xp_bar.custom_minimum_size = Vector2(0, 10)
+    progression_column.add_child(lobby_xp_bar)
+
     var description := Label.new()
     description.text = "Drop into Veyra Island. Build your squad, choose your hero, and be the last team standing."
     description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1662,10 +1682,26 @@ func _on_lobby_missions_received(result: Dictionary) -> void:
     lobby_missions_label.text = "No unclaimed daily missions." if displayed == 0 else ""
     lobby_missions_list.visible = displayed > 0
 
+func _refresh_lobby_progression(progression: Dictionary) -> void:
+    if not is_instance_valid(lobby_level_label) or not is_instance_valid(lobby_xp_bar):
+        return
+    var level := int(progression.get("level", 0))
+    var xp := int(progression.get("xp", 0))
+    var next_level_xp := int(progression.get("xpToNextLevel", 0))
+    if level <= 0 or next_level_xp <= 0:
+        lobby_level_label.text = "PLAYER LEVEL  —     XP PROGRESSION NOT SYNCED"
+        lobby_xp_bar.value = 0
+        return
+    var current_xp := maxi(0, xp)
+    lobby_level_label.text = "PLAYER LEVEL  %d     XP  %s / %s" % [level, _format_lobby_amount(current_xp), _format_lobby_amount(next_level_xp)]
+    lobby_xp_bar.value = clampf((float(current_xp) / float(next_level_xp)) * 100.0, 0.0, 100.0)
+
 func _on_lobby_profile_received(profile: Dictionary) -> void:
     if not is_instance_valid(lobby_profile_name_label) or not is_instance_valid(lobby_profile_stats_label):
         return
     var stats: Dictionary = profile.get("stats", {}) if profile.get("stats", {}) is Dictionary else {}
+    var progression: Dictionary = profile.get("progression", {}) if profile.get("progression", {}) is Dictionary else {}
+    _refresh_lobby_progression(progression)
     var username := str(profile.get("username", "PLAYER"))
     var matches := int(stats.get("matchesPlayed", 0))
     var wins := int(stats.get("victories", 0))
