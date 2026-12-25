@@ -438,6 +438,21 @@ export class MatchInstance {
       return json({ ok: false, code: "INVALID_AUTHORIZATION" }, 400);
     }
 
+    // Load mastery from the verified D1 match ledger. Never accept a level from
+    // the authorization request; missing/unmigrated data safely defaults to level 1.
+    let masteryLevel = 1;
+    if (this.env.DB) {
+      try {
+        const mastery = await this.env.DB.prepare(
+          "SELECT COALESCE(SUM(xp_earned), 0) AS totalXp FROM player_character_mastery_matches WHERE user_id = ? AND character_id = ?"
+        ).bind(playerId, characterId).first();
+        const totalXp = Number(mastery?.totalXp) || 0;
+        if (Number.isSafeInteger(totalXp) && totalXp >= 0) masteryLevel = Math.min(100, Math.floor(totalXp / 500) + 1);
+      } catch {
+        // Migration may not yet be applied. Do not block matchmaking.
+      }
+    }
+
     const grantKey = "grant:" + grantHash;
     const result = await this.storage.transaction(async (txn) => {
       const existingMeta = await txn.get("meta");
@@ -470,6 +485,7 @@ export class MatchInstance {
         instanceId,
         ticketId,
         characterId,
+        masteryLevel,
         team,
         spawn,
         expiresAt,
