@@ -31,11 +31,12 @@ Original mobile battle-royale project. Phase 7 adds a separate Cloudflare API so
 - Godot API client for obtaining the game session and claiming a username
 - Proximity pickups, collection notifications and BAG inventory panel
 - First enterable Greenfall Village house with interior floor, walls, doorway collision, nearby Android door button and animated open/close door
+- Two-level Rustyard City Garage blockout with workshop bay, upper office, external stairs, collision geometry and animated touch-operated shutter
 - Anchored HUD, 200 HP and MP bars, match timer and Null Storm phase/radius display
 - Server-authoritative health, bounded damage events, elimination placeholder and gradual MP-to-HP conversion source
 
 ## Not implemented yet
-Weapon/projectile hit detection, active storm/fall damage sources, MP pickups/objectives, armor damage absorption, healing items, crate looting and server-authoritative inventory, weapon firing, ammo consumption, item dropping, random loot tables, production multi-storey building interiors, vehicles, bot decision-making and navigation, native Google sign-in plugin, refresh-token renewal, deployed Cloudflare session services, live multiplayer validation, anti-cheat, production art/audio and Android export signing.
+Weapon/projectile hit detection, active storm/fall damage sources, MP pickups/objectives, armor damage absorption, healing items, crate looting and server-authoritative inventory, weapon firing, ammo consumption, item dropping, random loot tables, production multi-storey building interiors beyond the initial garage blockout, vehicles, bot decision-making and navigation, native Google sign-in plugin, refresh-token renewal, deployed Cloudflare session services, live multiplayer validation, anti-cheat, production art/audio and Android export signing.
 
 ## Planned phases
 1. Movement sandbox — source implemented; awaiting device verification.
@@ -81,3 +82,7 @@ Three original fictional energy-tool classes (Arc Tool, Pulse Carbine and Nova R
 
 ## Enterable building foundation — development branch
 The `feature/enterable-building-foundation` branch adds the first walk-in building at Greenfall Village. The house is built from procedural Godot 3D geometry and includes a physical doorway, an animated hinged door, an entrance proximity area, and an on-screen interaction button for touch devices. This is an initial playable building blockout, not final production art. The feature still needs an Android Godot import/run test and device verification before it can be marked validated.
+
+
+## City Garage — development branch
+The `feature/enterable-building-foundation` branch adds a two-level Rustyard City Garage blockout. It includes a ground-floor workshop bay, upper office deck, exterior stair access, equipment props, a physical sliding shutter and a nearby Android touch button. This is procedural placeholder geometry and has not yet been imported or tested in the Godot runtime on Android.
