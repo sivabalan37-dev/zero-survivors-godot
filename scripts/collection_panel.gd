@@ -337,6 +337,7 @@ func _on_collection_received(collection: Dictionary) -> void:
     if mastery_claim_sync_pending:
         status_label.text = "Mastery gift claim confirmed in your account  •  DEVICE TIME %s" % refreshed_at
         mastery_claim_sync_pending = false
+        _update_mastery_rewards(_selected_character_mastery_level())
     elif mastery_equip_sync_pending:
         status_label.text = "Mastery cosmetic confirmed in your account  •  DEVICE TIME %s" % refreshed_at
         mastery_equip_sync_pending = false
@@ -766,7 +767,13 @@ func _update_mastery_rewards(level: int) -> void:
         row.add_child(info)
         var claim := Button.new()
         claim.custom_minimum_size = Vector2(112, 34)
-        if level < milestone:
+        if mastery_claim_sync_pending:
+            claim.text = "SYNCING…"
+            claim.disabled = true
+        elif pending_mastery_level != 0:
+            claim.text = "CLAIMING…" if pending_mastery_level == milestone else "WAIT"
+            claim.disabled = true
+        elif level < milestone:
             claim.text = "LOCKED"
             claim.disabled = true
         elif mastery_claimed_local.has(selected_character + ":" + str(milestone)):
@@ -835,6 +842,7 @@ func _on_mastery_reward_claim_completed(result: Dictionary) -> void:
     pending_mastery_level = 0
     mastery_claim_sync_pending = true
     status_label.text = "Server accepted %s. Verifying your claimed gifts…" % reward_name
+    _update_mastery_rewards(_selected_character_mastery_level())
     # The backend requests a fresh collection after this signal; only that response
     # repopulates the claimed-gift inventory and confirms the claim.
 
