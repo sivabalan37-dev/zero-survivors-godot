@@ -553,12 +553,7 @@ func _update_mastery_rewards(level: int) -> void:
         unavailable.text = "SERVER PROGRESS NOT AVAILABLE"
         mastery_rewards_label.add_child(unavailable)
         return
-    var selected_character := equipped_character_id
-    for value in catalog_assets:
-        if value is Dictionary and int(value.get("abilityLevel", 0)) == level and str(value.get("type", "")) == "character":
-            selected_character = str(value.get("id", equipped_character_id))
-            if selected_character == previewing_asset_id:
-                break
+    var selected_character := previewing_asset_id if not previewing_asset_id.is_empty() else equipped_character_id
     for milestone in range(5, 101, 5):
         var reward_name := "MASTERY PROFILE BADGE"
         if milestone == 5:
