@@ -30,14 +30,14 @@ export async function getMissionCatalog(env, userId, now = Date.now()) {
 
   const dayStart = utcDayStart(now);
   const weekStart = utcWeekStart(now);
-  const earliestStart = Math.floor(Math.min(dayStart, weekStart) / 1000);
+  const earliestStart = Math.min(dayStart, weekStart);
   const rows = await env.DB.prepare(
     "SELECT match_id AS matchId, placement, damage_dealt AS damageDealt, survival_seconds AS survivalSeconds, completed_at AS completedAt FROM verified_match_results WHERE user_id = ? AND completed_at >= ? ORDER BY completed_at"
   ).bind(userId, earliestStart).all();
 
   const results = rows.results || [];
-  const dayResults = results.filter((row) => Number(row.completedAt) >= Math.floor(dayStart / 1000));
-  const weekResults = results.filter((row) => Number(row.completedAt) >= Math.floor(weekStart / 1000));
+  const dayResults = results.filter((row) => Number(row.completedAt) >= dayStart);
+  const weekResults = results.filter((row) => Number(row.completedAt) >= weekStart);
   const metrics = {
     daily_matches_completed: dayResults.length,
     daily_survival_seconds: dayResults.reduce((max, row) => Math.max(max, Number(row.survivalSeconds) || 0), 0),
