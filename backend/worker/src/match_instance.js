@@ -578,6 +578,7 @@ export class MatchInstance {
         playerRef: entry.playerRef,
         ticketId: entry.ticketId,
         masteryLevel: Number.isSafeInteger(entry.masteryLevel) ? Math.max(1, Math.min(100, entry.masteryLevel)) : 1,
+        masteryXp: Number.isSafeInteger(entry.masteryXp) ? Math.max(0, entry.masteryXp) : 0,
         characterId: existing?.characterId || entry.characterId || "kael_vanguard",
         petId: existing?.petId ?? entry.petId ?? "",
         teamId: entry.team.teamId,
