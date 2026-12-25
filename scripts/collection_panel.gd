@@ -350,7 +350,7 @@ func _show_unlock_notification(asset_type: String, asset_name: String) -> void:
     notice.modulate.a = 0.0
     add_child(notice)
     var message := Label.new()
-    message.text = "%s UNLOCKED\\n%s" % [asset_type, asset_name.to_upper()]
+    message.text = "%s UNLOCKED\n%s" % [asset_type, asset_name.to_upper()]
     message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
     message.add_theme_font_size_override("font_size", 19)
