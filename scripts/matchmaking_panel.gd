@@ -6,6 +6,7 @@ var backend: Node
 var mode_select: OptionButton
 var region_select: OptionButton
 var status_label: Label
+var connection_stage_label: Label
 var detail_label: Label
 var join_button: Button
 var leave_button: Button
@@ -127,6 +128,11 @@ func _build_ui() -> void:
     status_label.add_theme_font_size_override("font_size", 17)
     column.add_child(status_label)
 
+    connection_stage_label = Label.new()
+    connection_stage_label.text = "CONNECTION • NOT STARTED"
+    connection_stage_label.add_theme_font_size_override("font_size", 13)
+    column.add_child(connection_stage_label)
+
     detail_label = Label.new()
     detail_label.text = "Target group: 50 players. Server runtime is not deployed yet."
     detail_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -214,6 +220,10 @@ func _connect_to_match() -> void:
     match_finished = false
     _request_same_match_connection()
 
+func _set_connection_stage(stage: String) -> void:
+    if is_instance_valid(connection_stage_label):
+        connection_stage_label.text = "CONNECTION • " + stage
+
 func _request_same_match_connection() -> void:
     if not reconnect_enabled or match_finished or last_match_id.is_empty():
         return
@@ -222,8 +232,9 @@ func _request_same_match_connection() -> void:
         status_label.text = "SIGN-IN REQUIRED"
         detail_label.text = "Your game session expired. Sign in again before reconnecting."
         return
+    _set_connection_stage("1/3 • REQUESTING ASSIGNMENT")
     status_label.text = "REQUESTING SECURE MATCH CONNECTION"
-    detail_label.text = "Rejoining your assigned match. Your player state is restored by the server."
+    detail_label.text = "Checking your saved match assignment and requesting a secure connection."
     backend.request_match_connection(last_match_id, matched_mode, matched_region)
     _refresh_controls()
 
@@ -351,6 +362,7 @@ func _on_request_failed(action: String, message: String) -> void:
         _show_sign_in_required()
         return
     if action == "match_connect" and reconnect_enabled and not match_finished:
+        _set_connection_stage("CONNECTION FAILED • RETRY SCHEDULED")
         status_label.text = "RECONNECT ATTEMPT FAILED"
         detail_label.text = message
         _schedule_reconnect()
@@ -360,11 +372,13 @@ func _on_request_failed(action: String, message: String) -> void:
     _refresh_controls()
 
 func _on_match_instance_connecting() -> void:
+    _set_connection_stage("2/3 • OPENING SECURE SOCKET")
     status_label.text = "CONNECTING TO MATCH INSTANCE"
     detail_label.text = "Secure connection grant accepted. Reopening your live match."
     _refresh_controls()
 
 func _on_match_instance_connected(details: Dictionary) -> void:
+    _set_connection_stage("3/3 • MATCH STATE RECEIVED")
     reconnect_timer.stop()
     reconnect_attempt = 0
     reconnect_enabled = true
@@ -383,6 +397,7 @@ func _on_match_instance_state_updated(state: Dictionary) -> void:
     detail_label.text = "Players in instance: %d • Connected: %d" % [players.size(), online_count]
 
 func _on_match_instance_disconnected(code: int, reason: String) -> void:
+    _set_connection_stage("DISCONNECTED")
     status_label.text = "MATCH CONNECTION CLOSED"
     detail_label.text = "Connection code: %d • %s" % [code, reason]
     if code != 1000 and reconnect_enabled and not match_finished:
@@ -391,6 +406,7 @@ func _on_match_instance_disconnected(code: int, reason: String) -> void:
         _refresh_controls()
 
 func _on_match_results_received(_results: Dictionary) -> void:
+    _set_connection_stage("MATCH COMPLETE")
     match_finished = true
     _stop_auto_reconnect()
     status_label.text = "MATCH COMPLETE"
