@@ -5,7 +5,7 @@ import { getMissionCatalog, claimMissionReward } from "./missions.js";
 import { getMatchHistory } from "./match_history.js";
 import { getPlayerProfile } from "./player_profile.js";
 import { searchPlayers, getFriendsOverview, sendFriendRequest, respondToFriendRequest, updatePresence } from "./friends.js";
-import { getSquadOverview, createSquad, inviteSquadFriend, respondSquadInvite, setSquadReady, leaveSquad } from "./squads.js";
+import { getSquadOverview, createSquad, inviteSquadFriend, respondSquadInvite, setSquadReady, leaveSquad, removeSquadMember } from "./squads.js";
 export { Matchmaker, MatchInstance };
 
 const SESSION_ISSUER = "https://zero-survivors-api";
@@ -638,6 +638,11 @@ async function spendCurrencyItem(env, uid, body) {
         const session = await requireSession(request, env);
         const body = await readJson(request);
         return jsonResponse(request, { ok: true, ...(await setSquadReady(env, session.sub, body?.ready)) });
+      }
+      if (url.pathname === "/v1/squad/remove" && request.method === "POST") {
+        const session = await requireSession(request, env);
+        const body = await readJson(request);
+        return jsonResponse(request, { ok: true, ...(await removeSquadMember(env, session.sub, body?.username)) });
       }
       if (url.pathname === "/v1/squad/leave" && request.method === "POST") {
         const session = await requireSession(request, env);
