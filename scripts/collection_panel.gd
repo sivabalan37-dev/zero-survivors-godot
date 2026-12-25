@@ -23,6 +23,7 @@ var preview_hero: Node3D
 var preview_pet: Node3D
 var preview_name_label: Label
 var detail_label: Label
+var compare_character_ids: Array[String] = []
 var equipped_pet_id := ""
 var equipped_character_id := "kael_vanguard"
 var previewing_asset_id := "kael_vanguard"
@@ -308,6 +309,12 @@ func _render_assets(assets: Array) -> void:
         ]
         description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
         details.add_child(description)
+        if category == "character":
+            var compare_action := Button.new()
+            compare_action.text = "SELECTED FOR COMPARE" if asset_id in compare_character_ids else "COMPARE"
+            compare_action.custom_minimum_size = Vector2(150, 38)
+            compare_action.pressed.connect(_select_compare_character.bind(asset_id))
+            details.add_child(compare_action)
         var action := Button.new()
         action.custom_minimum_size = Vector2(150, 48)
         if is_equipped:
@@ -376,6 +383,69 @@ func _set_preview_pet(pet_id: String) -> void:
     if is_instance_valid(preview_name_label):
         preview_name_label.text = ("%s  •  3D PET PREVIEW" % pet_id.replace("_", " ").to_upper()) if not pet_id.is_empty() else "NO PET EQUIPPED  •  3D PREVIEW"
     _update_asset_details(pet_id)
+
+func _select_compare_character(asset_id: String) -> void:
+    if asset_id in compare_character_ids:
+        compare_character_ids.erase(asset_id)
+        _update_asset_details(previewing_asset_id)
+        _render_assets(catalog_assets)
+        return
+    if compare_character_ids.size() >= 2:
+        compare_character_ids.clear()
+    compare_character_ids.append(asset_id)
+    if compare_character_ids.size() == 2:
+        _show_character_comparison()
+    else:
+        detail_label.text = "COMPARE MODE  •  First character selected. Choose a second character."
+    _render_assets(catalog_assets)
+
+func _show_character_comparison() -> void:
+    if not is_instance_valid(detail_label) or compare_character_ids.size() != 2:
+        return
+    var first: Dictionary = {}
+    var second: Dictionary = {}
+    for value in catalog_assets:
+        if not value is Dictionary:
+            continue
+        var item_id := str(value.get("id", ""))
+        if item_id == compare_character_ids[0]:
+            first = value
+        elif item_id == compare_character_ids[1]:
+            second = value
+    if first.is_empty() or second.is_empty():
+        detail_label.text = "Comparison data is unavailable. Refresh your collection."
+        return
+    var lines: Array[String] = ["CHARACTER COMPARISON"]
+    for stat_key in ["health", "speed", "defense", "skillCooldown"]:
+        var first_has := first.has(stat_key)
+        var second_has := second.has(stat_key)
+        if first_has or second_has:
+            var first_value := str(first.get(stat_key, "—"))
+            var second_value := str(second.get(stat_key, "—"))
+            lines.append("%s  •  %s: %s  |  %s: %s" % [
+                str(stat_key).to_upper(),
+                str(first.get("name", compare_character_ids[0])),
+                first_value,
+                str(second.get("name", compare_character_ids[1])),
+                second_value
+            ])
+    lines.append("RARITY  •  %s: %s  |  %s: %s" % [
+        str(first.get("name", compare_character_ids[0])),
+        str(first.get("rarity", "common")).to_upper(),
+        str(second.get("name", compare_character_ids[1])),
+        str(second.get("rarity", "common")).to_upper()
+    ])
+    var first_ability := str(first.get("abilityName", first.get("ability", first.get("skill", "Not configured"))))
+    var second_ability := str(second.get("abilityName", second.get("ability", second.get("skill", "Not configured"))))
+    lines.append("ABILITY  •  %s: %s  |  %s: %s" % [
+        str(first.get("name", compare_character_ids[0])),
+        first_ability,
+        str(second.get("name", compare_character_ids[1])),
+        second_ability
+    ])
+    if lines.size() == 2:
+        lines.append("No numeric stats are configured for these characters yet.")
+    detail_label.text = "\n".join(PackedStringArray(lines))
 
 func _update_asset_details(asset_id: String) -> void:
     if not is_instance_valid(detail_label):
