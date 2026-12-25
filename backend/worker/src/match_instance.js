@@ -332,6 +332,8 @@ function publicPlayer(player) {
     characterId: player.characterId || "kael_vanguard",
     petId: player.petId || "",
     shield: Number.isFinite(player.shield) ? player.shield : 0,
+    masteryLevel: Number.isSafeInteger(player.masteryLevel) ? Math.max(1, Math.min(100, player.masteryLevel)) : 1,
+    masteryXp: Number.isSafeInteger(player.masteryXp) ? Math.max(0, player.masteryXp) : 0,
     skillCooldownUntil: player.skillCooldownUntil || 0,
     skillActive: player.activeSkill && player.activeSkill.expiresAt > Date.now() ? player.activeSkill : null,
     equipment: getPublicEquipment(player.inventory),
@@ -441,13 +443,17 @@ export class MatchInstance {
     // Load mastery from the verified D1 match ledger. Never accept a level from
     // the authorization request; missing/unmigrated data safely defaults to level 1.
     let masteryLevel = 1;
+    let masteryXp = 0;
     if (this.env.DB) {
       try {
         const mastery = await this.env.DB.prepare(
           "SELECT COALESCE(SUM(xp_earned), 0) AS totalXp FROM player_character_mastery_matches WHERE user_id = ? AND character_id = ?"
         ).bind(playerId, characterId).first();
         const totalXp = Number(mastery?.totalXp) || 0;
-        if (Number.isSafeInteger(totalXp) && totalXp >= 0) masteryLevel = Math.min(100, Math.floor(totalXp / 500) + 1);
+        if (Number.isSafeInteger(totalXp) && totalXp >= 0) {
+          masteryXp = totalXp;
+          masteryLevel = Math.min(100, Math.floor(totalXp / 500) + 1);
+        }
       } catch {
         // Migration may not yet be applied. Do not block matchmaking.
       }
@@ -486,6 +492,7 @@ export class MatchInstance {
         ticketId,
         characterId,
         masteryLevel,
+        masteryXp,
         team,
         spawn,
         expiresAt,
