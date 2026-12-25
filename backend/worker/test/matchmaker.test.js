@@ -242,3 +242,59 @@ test("does not expire a recent matched ticket during reconnect window", async ()
   const payload = await response.json();
   assert.equal(payload.ticket.status, "matched");
 });
+
+test("keeps an invited Duo party together when assembling a Squad match", async () => {
+  const { matchmaker, storage } = makeMatchmaker();
+  const partyId = "party_alpha_123";
+  const partyResponse = await send(matchmaker, "/queue", "POST", {
+    playerId: "party-leader",
+    playerIds: ["party-leader", "party-member"],
+    partyId,
+    mode: "squad",
+    region: "asia"
+  });
+  assert.equal(partyResponse.status, 200);
+
+  await Promise.all(Array.from({ length: 48 }, (_, index) =>
+    send(matchmaker, "/queue", "POST", {
+      playerId: "fill-player-" + index,
+      mode: "squad",
+      region: "asia"
+    })
+  ));
+
+  const leader = await (await send(matchmaker, "/status?playerId=party-leader", "GET")).json();
+  const member = await (await send(matchmaker, "/status?playerId=party-member", "GET")).json();
+  assert.equal(leader.ticket.status, "matched");
+  assert.equal(member.ticket.status, "matched");
+  assert.equal(leader.ticket.matchId, member.ticket.matchId);
+  assert.equal(leader.ticket.teamId, member.ticket.teamId);
+  assert.notEqual(leader.ticket.teamPosition, member.ticket.teamPosition);
+
+  const matches = await storage.list({ prefix: "match:" });
+  const match = [...matches.values()][0];
+  const partyTeam = match.teams.find((team) => team.teamId === leader.ticket.teamId);
+  assert.deepEqual(partyTeam.playerIds, ["party-leader", "party-member"]);
+});
+
+test("rejects a new party queue request when one member already has an active ticket", async () => {
+  const { matchmaker, storage } = makeMatchmaker();
+  await send(matchmaker, "/queue", "POST", {
+    playerId: "already-queued",
+    mode: "duo",
+    region: "asia"
+  });
+  const response = await send(matchmaker, "/queue", "POST", {
+    playerId: "new-leader",
+    playerIds: ["new-leader", "already-queued"],
+    partyId: "party_conflict_123",
+    mode: "duo",
+    region: "asia"
+  });
+  const payload = await response.json();
+  assert.equal(response.status, 429);
+  assert.equal(payload.code, "QUEUE_FULL");
+  assert.equal((await storage.list({ prefix: "waiting:" })).size, 1);
+  assert.equal((await storage.get("ticket:already-queued")).status, "queued");
+  assert.equal(await storage.get("ticket:new-leader"), undefined);
+});
