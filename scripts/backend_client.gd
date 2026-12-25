@@ -152,6 +152,9 @@ func respond_squad_invite(invite_id: String, accept: bool) -> void:
 func set_squad_ready(ready: bool) -> void:
     _send_squad_action("/v1/squad/ready", {"ready": ready})
 
+func remove_squad_member(username: String) -> void:
+    _send_squad_action("/v1/squad/remove", {"username": username})
+
 func leave_squad() -> void:
     _send_squad_action("/v1/squad/leave", {})
 
