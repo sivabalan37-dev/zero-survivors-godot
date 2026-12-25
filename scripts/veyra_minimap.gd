@@ -181,9 +181,11 @@ func _draw() -> void:
             continue
         var teammate_position: Vector3 = teammate.get("position", Vector3.ZERO)
         var teammate_point := _map_point(Vector2(teammate_position.x, teammate_position.z), center, scale_value)
-        draw_circle(teammate_point, 4.0, Color(0.18,0.92,0.72,1.0))
-        draw_arc(teammate_point, 5.8, 0.0, TAU, 20, Color(0.02,0.10,0.10,1.0), 1.2, true)
-        draw_string(get_theme_default_font(), teammate_point + Vector2(6,-4), "S", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.72,1.0,0.91,1.0))
+        var marker_label := str(teammate.get("label", "S"))
+        var marker_color := Color(0.18,0.92,0.72,1.0)
+        draw_circle(teammate_point, 5.0, Color(0.02,0.10,0.10,0.96))
+        draw_circle(teammate_point, 3.8, marker_color)
+        draw_string(get_theme_default_font(), teammate_point + Vector2(6,-5), marker_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.82,1.0,0.94,1.0))
         teammate_count += 1
 
     var player_point := _map_point(Vector2(player_world.x,player_world.z),center,scale_value)
