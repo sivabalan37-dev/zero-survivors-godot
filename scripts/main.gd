@@ -29,6 +29,7 @@ const PLAYER_PROFILE_PANEL_SCRIPT := preload("res://scripts/player_profile_panel
 const FRIENDS_PANEL_SCRIPT := preload("res://scripts/friends_panel.gd")
 const SQUAD_PANEL_SCRIPT := preload("res://scripts/squad_panel.gd")
 const TEAM_CHAT_PANEL_SCRIPT := preload("res://scripts/team_chat_panel.gd")
+const TEAM_STATUS_PANEL_SCRIPT := preload("res://scripts/team_status_panel.gd")
 
 var player: CharacterBody3D
 var status_label: Label
@@ -127,6 +128,7 @@ var player_profile_panel: Control
 var friends_panel: Control
 var squad_panel: Control
 var team_chat_panel: Control
+var team_status_panel: Control
 var lobby_hub: Control
 var lobby_wallet_label: Label
 var lobby_status_label: Label
@@ -150,6 +152,7 @@ func _ready() -> void:
     _build_inventory_ui()
     _build_backend_client()
     _build_team_chat_panel()
+    _build_team_status_panel()
     _build_account_panel()
     _build_player_profile_panel()
     _build_friends_panel()
@@ -459,6 +462,11 @@ func _build_team_chat_panel() -> void:
     team_chat_panel.backend = backend_client
     hud_layer.add_child(team_chat_panel)
 
+func _build_team_status_panel() -> void:
+    team_status_panel = TEAM_STATUS_PANEL_SCRIPT.new()
+    team_status_panel.name = "TeamStatusAndVoicePanel"
+    hud_layer.add_child(team_status_panel)
+
 func _on_team_chat_received(message: Dictionary) -> void:
     if is_instance_valid(team_chat_panel):
         team_chat_panel.call("add_message", message)
@@ -499,6 +507,8 @@ func _on_match_instance_state_updated(packet: Dictionary) -> void:
         return
 
     var roster: Array = packet.get("players", []) if packet.get("players", []) is Array else []
+    if is_instance_valid(team_status_panel):
+        team_status_panel.call("update_roster", roster, local_player_ref)
     var seen := {}
     for entry in roster:
         if not entry is Dictionary:
