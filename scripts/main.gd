@@ -136,6 +136,8 @@ var team_status_panel: Control
 var lobby_hub: Control
 var lobby_backdrop: Control
 var lobby_wallet_label: Label
+var lobby_account_status_label: Label
+var lobby_account_status_elapsed := 0.0
 var lobby_profile_name_label: Label
 var lobby_profile_stats_label: Label
 var lobby_profile_win_rate_label: Label
@@ -212,6 +214,10 @@ func _process(delta: float) -> void:
     var online_match := is_instance_valid(player) and player.network_mode_enabled
     if is_instance_valid(lobby_hub):
         lobby_hub.visible = not online_match
+    lobby_account_status_elapsed -= delta
+    if lobby_account_status_elapsed <= 0.0 and is_instance_valid(lobby_account_status_label):
+        lobby_account_status_elapsed = 2.0
+        _refresh_lobby_account_status()
     if is_instance_valid(lobby_backdrop) and lobby_hub.visible:
         lobby_backdrop.queue_redraw()
     if is_instance_valid(lobby_mission_reset_label) and lobby_hub.visible:
@@ -894,6 +900,13 @@ func _on_lobby_currency_changed(_result: Dictionary) -> void:
     if is_instance_valid(backend_client) and backend_client.has_valid_session():
         backend_client.get_currency_wallet()
 
+func _refresh_lobby_account_status() -> void:
+    if not is_instance_valid(lobby_account_status_label):
+        return
+    var signed_in := is_instance_valid(backend_client) and backend_client.has_valid_session()
+    lobby_account_status_label.text = "ACCOUNT • SIGNED IN" if signed_in else "ACCOUNT • GUEST"
+    lobby_account_status_label.add_theme_color_override("font_color", Color("#76E6B0") if signed_in else Color("#F2C477"))
+
 func _on_lobby_wallet_received(wallet: Dictionary) -> void:
     if not is_instance_valid(lobby_wallet_label):
         return
@@ -1054,6 +1067,12 @@ func _build_lobby_hub() -> void:
     lobby_wallet_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
     lobby_wallet_label.add_theme_font_size_override("font_size", 17)
     top_row.add_child(lobby_wallet_label)
+
+    lobby_account_status_label = Label.new()
+    lobby_account_status_label.text = "ACCOUNT • CHECKING"
+    lobby_account_status_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    lobby_account_status_label.add_theme_font_size_override("font_size", 13)
+    top_row.add_child(lobby_account_status_label)
 
     var profile := Button.new()
     profile.text = "PROFILE"
