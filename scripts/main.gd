@@ -465,6 +465,7 @@ func _build_team_chat_panel() -> void:
 func _build_team_status_panel() -> void:
     team_status_panel = TEAM_STATUS_PANEL_SCRIPT.new()
     team_status_panel.name = "TeamStatusAndVoicePanel"
+    team_status_panel.backend = backend_client
     hud_layer.add_child(team_status_panel)
 
 func _on_team_chat_received(message: Dictionary) -> void:
@@ -473,6 +474,8 @@ func _on_team_chat_received(message: Dictionary) -> void:
 
 func _on_match_instance_connected(details: Dictionary) -> void:
     var local_info: Dictionary = details.get("player", {}) if details.get("player", {}) is Dictionary else {}
+    if is_instance_valid(team_status_panel) and is_instance_valid(matchmaking_panel):
+        team_status_panel.call("configure_voice", backend_client, details, matchmaking_panel.matched_mode, matchmaking_panel.matched_region)
     local_player_ref = str(local_info.get("playerRef", ""))
     local_team_index = int(local_info.get("teamIndex", -1))
     _on_airdrop_state_updated(details.get("airdrops", []) if details.get("airdrops", []) is Array else [])
@@ -636,6 +639,8 @@ func _create_remote_player(player_ref: String, team_index: int, at: Vector3) -> 
     return remote
 
 func _on_match_instance_disconnected(_code: int, _reason: String) -> void:
+    if is_instance_valid(team_status_panel):
+        team_status_panel.call("end_match_voice")
     _set_status("MATCH CONNECTION LOST • RECONNECT TO RESUME")
 
 func _build_account_panel() -> void:
