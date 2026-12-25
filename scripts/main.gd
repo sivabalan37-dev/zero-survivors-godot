@@ -520,8 +520,12 @@ func _on_match_ping_updated(ping_ms: int, quality: String) -> void:
     if not is_instance_valid(network_status_label) or not backend_client.is_match_connected():
         return
     if ping_ms < 0:
-        network_status_label.text = "ONLINE • PING --"
-        network_status_label.add_theme_color_override("font_color", Color("#F4C66A"))
+        if quality == "timeout":
+            network_status_label.text = "NO RESPONSE • CHECKING"
+            network_status_label.add_theme_color_override("font_color", Color("#FFB36B"))
+        else:
+            network_status_label.text = "ONLINE • PING --"
+            network_status_label.add_theme_color_override("font_color", Color("#F4C66A"))
         return
 
     if quality == "poor":
