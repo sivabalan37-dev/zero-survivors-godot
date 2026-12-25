@@ -45,6 +45,36 @@ CREATE TABLE IF NOT EXISTS player_friends (
 CREATE INDEX IF NOT EXISTS idx_player_friends_friend
   ON player_friends (friend_user_id);
 
+CREATE TABLE IF NOT EXISTS player_squads (
+  squad_id TEXT PRIMARY KEY,
+  leader_user_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS player_squad_members (
+  squad_id TEXT NOT NULL,
+  user_id TEXT NOT NULL UNIQUE,
+  ready INTEGER NOT NULL DEFAULT 0 CHECK (ready IN (0, 1)),
+  joined_at INTEGER NOT NULL,
+  PRIMARY KEY (squad_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_squad_members_squad
+  ON player_squad_members (squad_id, joined_at);
+CREATE TABLE IF NOT EXISTS player_squad_invites (
+  invite_id TEXT PRIMARY KEY,
+  squad_id TEXT NOT NULL,
+  from_user_id TEXT NOT NULL,
+  to_user_id TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'declined', 'cancelled')),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  CHECK (from_user_id <> to_user_id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_squad_invites_pending
+  ON player_squad_invites (squad_id, to_user_id) WHERE status = 'pending';
+CREATE INDEX IF NOT EXISTS idx_squad_invites_recipient
+  ON player_squad_invites (to_user_id, status, created_at DESC);
+
 CREATE TABLE IF NOT EXISTS player_wallets (
   user_id TEXT PRIMARY KEY,
   diamonds INTEGER NOT NULL DEFAULT 0 CHECK (diamonds >= 0),
