@@ -5,6 +5,7 @@ extends Control
 var backend: Node
 var panel: PanelContainer
 var roster_box: VBoxContainer
+var roster_summary: Label
 var join_voice_button: Button
 var microphone_button: Button
 var leave_voice_button: Button
@@ -58,7 +59,7 @@ func _build_ui() -> void:
     panel.offset_left = -310
     panel.offset_right = -14
     panel.offset_top = 130
-    panel.offset_bottom = 470
+    panel.offset_bottom = 492
     panel.z_index = 29
     panel.visible = false
     add_child(panel)
@@ -69,7 +70,14 @@ func _build_ui() -> void:
     title.text = "TEAM STATUS"
     title.add_theme_font_size_override("font_size", 16)
     layout.add_child(title)
+    roster_summary = Label.new()
+    roster_summary.text = "SQUAD • WAITING FOR PLAYERS"
+    roster_summary.add_theme_font_size_override("font_size", 11)
+    roster_summary.modulate = Color(0.55, 0.88, 0.82)
+    layout.add_child(roster_summary)
+
     roster_box = VBoxContainer.new()
+    roster_box.add_theme_constant_override("separation", 7)
     layout.add_child(roster_box)
 
     layout.add_child(HSeparator.new())
@@ -138,26 +146,70 @@ func update_roster(roster: Array, local_player_ref: String) -> void:
         return int(a.get("teamPosition", 0)) < int(b.get("teamPosition", 0))
     )
     if team_entries.is_empty():
+        roster_summary.text = "SQUAD • WAITING FOR PLAYERS"
         var empty := Label.new()
-        empty.text = "Waiting for team roster..."
+        empty.text = "Your teammates will appear here."
+        empty.modulate = Color(0.68, 0.73, 0.80)
         roster_box.add_child(empty)
         return
+
+    var active_count := 0
     for entry in team_entries:
-        var row := HBoxContainer.new()
+        if bool(entry.get("connected", false)) and not bool(entry.get("eliminated", false)):
+            active_count += 1
+    roster_summary.text = "SQUAD • %d / %d ACTIVE" % [active_count, team_entries.size()]
+
+    for entry in team_entries:
+        var row := PanelContainer.new()
+        var row_style := StyleBoxFlat.new()
+        row_style.bg_color = Color(0.055, 0.085, 0.13, 0.92)
+        row_style.border_color = Color(0.20, 0.31, 0.40, 0.72)
+        row_style.set_border_width_all(1)
+        row_style.set_corner_radius_all(9)
+        row_style.content_margin_left = 9
+        row_style.content_margin_right = 9
+        row_style.content_margin_top = 6
+        row_style.content_margin_bottom = 6
+        row.add_theme_stylebox_override("panel", row_style)
+        roster_box.add_child(row)
+
+        var row_layout := VBoxContainer.new()
+        row_layout.add_theme_constant_override("separation", 3)
+        row.add_child(row_layout)
+
+        var top_line := HBoxContainer.new()
+        row_layout.add_child(top_line)
         var name_label := Label.new()
         var is_local := str(entry.get("playerRef", "")) == local_player_ref
-        name_label.text = ("YOU • " if is_local else "") + str(entry.get("playerRef", "TEAMMATE"))
+        var player_name := str(entry.get("playerRef", "TEAMMATE"))
+        name_label.text = ("YOU  •  " if is_local else "TEAMMATE  •  ") + player_name.left(18)
         name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        row.add_child(name_label)
+        name_label.add_theme_font_size_override("font_size", 12)
+        top_line.add_child(name_label)
+
         var state := Label.new()
         if bool(entry.get("eliminated", false)):
-            state.text = "ELIMINATED"
+            state.text = "OUT"
+            state.modulate = Color(0.95, 0.48, 0.48)
         elif not bool(entry.get("connected", false)):
-            state.text = "DISCONNECTED"
+            state.text = "OFFLINE"
+            state.modulate = Color(0.95, 0.68, 0.38)
         else:
-            state.text = "HP %d" % int(entry.get("health", 0))
-        row.add_child(state)
-        roster_box.add_child(row)
+            state.text = "ACTIVE"
+            state.modulate = Color(0.42, 0.91, 0.72)
+        state.add_theme_font_size_override("font_size", 10)
+        top_line.add_child(state)
+
+        var detail := Label.new()
+        if bool(entry.get("eliminated", false)):
+            detail.text = "Unavailable • eliminated"
+        elif not bool(entry.get("connected", false)):
+            detail.text = "Connection lost"
+        else:
+            detail.text = "Health  %d" % int(entry.get("health", 0))
+        detail.modulate = Color(0.68, 0.75, 0.83)
+        detail.add_theme_font_size_override("font_size", 10)
+        row_layout.add_child(detail)
 
 func _join_team_voice() -> void:
     if not Engine.has_singleton("ZeroSurvivorsLiveKit"):
