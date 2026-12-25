@@ -549,7 +549,13 @@ func _on_match_instance_connected(details: Dictionary) -> void:
             training_node.queue_free()
         _on_server_inventory_updated(details.get("inventory", {}))
         _on_loot_state_updated({"drops": details.get("loot", []), "crates": details.get("crates", [])})
-        _set_status("NETWORK TEST • SERVER INVENTORY ACTIVE")
+        # The welcome packet is a fresh authoritative snapshot. Apply its roster
+        # immediately so a reconnect restores local vitals, position, teammate HUD,
+        # remote-player visibility, and spectator state without waiting for the
+        # next periodic state broadcast.
+        if not initial_roster.is_empty():
+            _on_match_instance_state_updated({"players": initial_roster})
+        _set_status("NETWORK MATCH • SERVER STATE RESTORED")
 
 func _update_teammate_hud(roster: Array) -> void:
     if not is_instance_valid(teammate_hud_box):
