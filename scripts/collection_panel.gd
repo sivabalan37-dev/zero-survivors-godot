@@ -22,6 +22,7 @@ var preview_viewport: SubViewport
 var preview_hero: Node3D
 var preview_pet: Node3D
 var preview_name_label: Label
+var detail_label: Label
 var equipped_pet_id := ""
 var equipped_character_id := "kael_vanguard"
 var previewing_asset_id := "kael_vanguard"
@@ -129,6 +130,11 @@ func _build_ui() -> void:
     preview_hint.text = "Choose PREVIEW on any character card to inspect its original 3D model."
     preview_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     preview_details.add_child(preview_hint)
+    detail_label = Label.new()
+    detail_label.text = "Select a character or pet to view its details."
+    detail_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    detail_label.add_theme_font_size_override("font_size", 14)
+    preview_details.add_child(detail_label)
 
     var tabs := HBoxContainer.new()
     column.add_child(tabs)
@@ -355,6 +361,7 @@ func _set_preview_character(character_id: String) -> void:
         preview_pet.visible = false
     if is_instance_valid(preview_name_label):
         preview_name_label.text = "%s  •  3D CHARACTER PREVIEW" % character_id.replace("_", " ").to_upper()
+    _update_asset_details(character_id)
 
 func _set_preview_pet(pet_id: String) -> void:
     if not is_instance_valid(preview_pet):
@@ -368,6 +375,48 @@ func _set_preview_pet(pet_id: String) -> void:
         preview_hero.visible = false
     if is_instance_valid(preview_name_label):
         preview_name_label.text = ("%s  •  3D PET PREVIEW" % pet_id.replace("_", " ").to_upper()) if not pet_id.is_empty() else "NO PET EQUIPPED  •  3D PREVIEW"
+    _update_asset_details(pet_id)
+
+func _update_asset_details(asset_id: String) -> void:
+    if not is_instance_valid(detail_label):
+        return
+    if asset_id.is_empty():
+        detail_label.text = "No pet equipped."
+        return
+    for value in catalog_assets:
+        if not value is Dictionary or str(value.get("id", "")) != asset_id:
+            continue
+        var asset: Dictionary = value
+        var rarity := str(asset.get("rarity", "common")).to_upper()
+        var lines: Array[String] = ["RARITY  •  " + rarity]
+        var role := str(asset.get("role", asset.get("class", ""))).strip_edges()
+        var ability := str(asset.get("abilityName", asset.get("ability", asset.get("skill", "")))).strip_edges()
+        var ability_description := str(asset.get("abilityDescription", asset.get("skillDescription", ""))).strip_edges()
+        if not role.is_empty():
+            lines.append("ROLE  •  " + role)
+        if not ability.is_empty():
+            lines.append("ABILITY  •  " + ability)
+        if not ability_description.is_empty():
+            lines.append(ability_description)
+        var stat_names := {
+            "health": "HEALTH",
+            "speed": "SPEED",
+            "defense": "DEFENSE",
+            "skillCooldown": "SKILL COOLDOWN"
+        }
+        var stat_lines: Array[String] = []
+        for stat_key in stat_names:
+            if asset.has(stat_key):
+                stat_lines.append("%s  %s" % [str(stat_names[stat_key]), str(asset[stat_key])])
+        if not stat_lines.is_empty():
+            lines.append("STATS  •  " + "  |  ".join(stat_lines))
+        if str(asset.get("type", "")) == "pet":
+            lines.append("PET  •  COSMETIC COMPANION")
+        if lines.size() == 1:
+            lines.append("Ability and stat details are not configured for this item yet.")
+        detail_label.text = "\n".join(lines)
+        return
+    detail_label.text = "Details will appear when this item is available in your collection."
 
 func _on_wallet_received(wallet: Dictionary) -> void:
     wallet_label.text = "GOLD COINS  •  %s" % _format_amount(int(wallet.get("goldCoins", 0)))
