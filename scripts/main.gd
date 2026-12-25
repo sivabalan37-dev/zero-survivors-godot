@@ -162,6 +162,8 @@ var lobby_nav_buttons: Dictionary = {}
 var lobby_hero_title: Label
 var lobby_hero_role: Label
 var lobby_hero_portrait: Control
+var lobby_hero_preview_viewport: SubViewport
+var lobby_hero_preview: Node3D
 var survivor_count_label: Label
 var match_mode_hud_label: Label
 var network_status_label: Label
@@ -222,6 +224,9 @@ func _process(delta: float) -> void:
         _refresh_lobby_account_status()
     if is_instance_valid(lobby_backdrop) and lobby_hub.visible:
         lobby_backdrop.queue_redraw()
+    if lobby_hub.visible and is_instance_valid(lobby_hero_preview):
+        lobby_hero_preview.rotate_y(delta * 0.38)
+        lobby_hero_preview.call("animate", delta, 0.0)
     if is_instance_valid(lobby_mission_reset_label) and lobby_hub.visible:
         var seconds_today := int(Time.get_unix_time_from_system()) % 86400
         var until_reset := 86400 - seconds_today
@@ -1250,7 +1255,42 @@ func _build_lobby_hub() -> void:
     lobby_hero_portrait = HERO_PORTRAIT_SCRIPT.new()
     lobby_hero_portrait.custom_minimum_size = Vector2(88, 104)
     lobby_hero_portrait.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+    lobby_hero_portrait.visible = false
     hero_column.add_child(lobby_hero_portrait)
+    var hero_preview_container := SubViewportContainer.new()
+    hero_preview_container.name = "LobbyHero3DPreviewContainer"
+    hero_preview_container.custom_minimum_size = Vector2(156, 168)
+    hero_preview_container.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+    hero_preview_container.stretch = true
+    hero_column.add_child(hero_preview_container)
+    lobby_hero_preview_viewport = SubViewport.new()
+    lobby_hero_preview_viewport.name = "LobbyHero3DPreviewViewport"
+    lobby_hero_preview_viewport.size = Vector2i(320, 340)
+    lobby_hero_preview_viewport.transparent_bg = false
+    lobby_hero_preview_viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+    hero_preview_container.add_child(lobby_hero_preview_viewport)
+    var hero_preview_world := Node3D.new()
+    hero_preview_world.name = "LobbyHeroPreviewWorld"
+    lobby_hero_preview_viewport.add_child(hero_preview_world)
+    var hero_preview_camera := Camera3D.new()
+    hero_preview_camera.position = Vector3(0.0, 1.12, 4.35)
+    hero_preview_camera.look_at(Vector3(0.0, 1.0, 0.0))
+    hero_preview_camera.current = true
+    hero_preview_world.add_child(hero_preview_camera)
+    var hero_preview_light := DirectionalLight3D.new()
+    hero_preview_light.rotation_degrees = Vector3(-32.0, -25.0, 0.0)
+    hero_preview_light.light_energy = 1.2
+    hero_preview_light.shadow_enabled = false
+    hero_preview_world.add_child(hero_preview_light)
+    var hero_preview_fill := OmniLight3D.new()
+    hero_preview_fill.position = Vector3(2.0, 1.5, 2.0)
+    hero_preview_fill.light_energy = 0.4
+    hero_preview_fill.omni_range = 6.0
+    hero_preview_world.add_child(hero_preview_fill)
+    lobby_hero_preview = HERO_VISUAL_SCRIPT.new()
+    lobby_hero_preview.name = "LobbyActiveHero3D"
+    hero_preview_world.add_child(lobby_hero_preview)
+    lobby_hero_preview.call("build", "kael_vanguard")
     lobby_hero_title = Label.new()
     lobby_hero_title.text = "KAEL"
     lobby_hero_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1655,6 +1695,12 @@ func _on_lobby_profile_received(profile: Dictionary) -> void:
     if is_instance_valid(lobby_profile_win_rate_bar):
         lobby_profile_win_rate_bar.value = clampf(win_rate, 0.0, 100.0)
 
+func _set_lobby_3d_hero(character_id: String) -> void:
+    if not is_instance_valid(lobby_hero_preview):
+        return
+    lobby_hero_preview.call("build", character_id)
+    lobby_hero_preview.rotation = Vector3.ZERO
+
 func _set_lobby_character_badge(character_id: String) -> void:
     if not is_instance_valid(lobby_avatar_label):
         return
@@ -1669,6 +1715,7 @@ func _set_lobby_character_badge(character_id: String) -> void:
 
 func _on_lobby_loadout_visual_updated(character_id: String, pet_id: String) -> void:
     _set_lobby_character_badge(character_id)
+    _set_lobby_3d_hero(character_id)
     if is_instance_valid(player) and not player.network_mode_enabled:
         player.set_server_character_id(character_id)
         player.set_server_pet_id(pet_id)
@@ -2905,6 +2952,7 @@ func _on_character_selected(index: int) -> void:
     character_skill_status.text = "%s • %s" % [character.name, character.passive]
     if is_instance_valid(lobby_hero_portrait):
         lobby_hero_portrait.set_character(str(character.get("id", "kael_vanguard")))
+    _set_lobby_3d_hero(str(character.get("id", "kael_vanguard")))
     if is_instance_valid(lobby_hero_title):
         lobby_hero_title.text = str(character.get("name", "HERO")).to_upper()
     if is_instance_valid(lobby_hero_role):
