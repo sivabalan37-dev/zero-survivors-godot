@@ -32,6 +32,7 @@ signal currency_spend_completed(result: Dictionary)
 signal collection_received(collection: Dictionary)
 signal collection_purchase_completed(result: Dictionary)
 signal collection_equip_completed(result: Dictionary)
+signal mastery_reward_claim_completed(result: Dictionary)
 signal missions_received(result: Dictionary)
 signal mission_claim_completed(result: Dictionary)
 signal match_history_received(result: Dictionary)
@@ -215,6 +216,18 @@ func get_collection() -> void:
         request_failed.emit("collection", "Sign in to your game account to view characters and pets.")
         return
     _send_request("collection", "/v1/collection", {}, session_token, HTTPClient.METHOD_GET)
+
+func claim_mastery_milestone_reward(character_id: String, milestone_level: int) -> void:
+    if not has_valid_session():
+        request_failed.emit("mastery_reward_claim", "Sign in to claim mastery gifts.")
+        return
+    if not _is_valid_currency_item_id(character_id) or milestone_level < 5 or milestone_level > 100 or milestone_level % 5 != 0:
+        request_failed.emit("mastery_reward_claim", "That mastery milestone is invalid.")
+        return
+    _send_request("mastery_reward_claim", "/v1/collection/mastery/claim", {
+        "characterId": character_id,
+        "milestoneLevel": milestone_level
+    }, session_token)
 
 func purchase_collection_asset(asset_id: String) -> void:
     if not has_valid_session():
@@ -709,6 +722,9 @@ func _on_request_completed(_result: int, response_code: int, _headers: PackedStr
             collection_purchase_completed.emit(parsed)
         "collection_equip":
             collection_equip_completed.emit(parsed)
+        "mastery_reward_claim":
+            mastery_reward_claim_completed.emit(parsed)
+            get_collection()
         "matchmaking":
             var ticket = parsed.get("ticket", {})
             matchmaking_ticket_updated.emit(ticket if ticket is Dictionary else {})
