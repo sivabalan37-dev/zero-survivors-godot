@@ -5,6 +5,7 @@ const REGIONS = new Set(["asia", "europe", "north-america"]);
 const PLAYERS_PER_MATCH = 50;
 const MAX_WAITING_PER_QUEUE = 500;
 const QUEUE_TTL_MS = 30 * 60 * 1000;
+const MATCHED_TICKET_TTL_MS = 2 * 60 * 60 * 1000;
 const MAP_ID = "veyra_island";
 const MAP_VERSION = "greybox-220-v1";
 const SPAWN_PLAN_VERSION = "veyra-grid-v1";
@@ -191,6 +192,20 @@ export class Matchmaker {
       if (ticket && ticket.status === "queued") {
         await txn.put(value.ticketKey, { ...ticket, status: "expired", expiredAt: now, position: null });
       }
+    }
+
+    // Matched tickets are a reconnect/status handoff, not permanent queue locks.
+    // Expire the lock after the maximum expected match session window.
+    const tickets = await txn.list({ prefix: "ticket:", limit: MAX_WAITING_PER_QUEUE });
+    for (const [key, ticket] of tickets) {
+      if (ticket?.status !== "matched" || !Number.isFinite(ticket.matchedAt)) continue;
+      if (now - ticket.matchedAt < MATCHED_TICKET_TTL_MS) continue;
+      await txn.put(key, {
+        ...ticket,
+        status: "match_expired",
+        expiredAt: now,
+        position: null
+      });
     }
   }
 
