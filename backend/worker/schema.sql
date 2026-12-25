@@ -28,6 +28,13 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_friend_requests_pending_pair
 CREATE INDEX IF NOT EXISTS idx_friend_requests_recipient_status
   ON player_friend_requests (to_user_id, status, created_at DESC);
 
+CREATE TABLE IF NOT EXISTS player_presence (
+  user_id TEXT PRIMARY KEY,
+  last_seen INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_player_presence_last_seen
+  ON player_presence (last_seen);
+
 CREATE TABLE IF NOT EXISTS player_friends (
   user_id TEXT NOT NULL,
   friend_user_id TEXT NOT NULL,
