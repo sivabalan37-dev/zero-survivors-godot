@@ -139,6 +139,8 @@ var lobby_wallet_label: Button
 var lobby_account_status_label: Label
 var lobby_identity_label: Label
 var lobby_level_label: Label
+var last_known_player_level: int = 0
+var level_up_overlay: PanelContainer
 var lobby_xp_bar: ProgressBar
 var lobby_avatar_label: Button
 var lobby_account_status_elapsed := 0.0
@@ -1692,9 +1694,59 @@ func _refresh_lobby_progression(progression: Dictionary) -> void:
         lobby_level_label.text = "PLAYER LEVEL  —     XP PROGRESSION NOT SYNCED"
         lobby_xp_bar.value = 0
         return
+    var previous_level := last_known_player_level
     var current_xp := maxi(0, xp)
     lobby_level_label.text = "PLAYER LEVEL  %d     XP  %s / %s" % [level, _format_lobby_amount(current_xp), _format_lobby_amount(next_level_xp)]
     lobby_xp_bar.value = clampf((float(current_xp) / float(next_level_xp)) * 100.0, 0.0, 100.0)
+    last_known_player_level = level
+    if previous_level > 0 and level > previous_level:
+        _show_level_up_celebration(level)
+
+func _show_level_up_celebration(new_level: int) -> void:
+    if not is_instance_valid(hud_layer):
+        return
+    if is_instance_valid(level_up_overlay):
+        level_up_overlay.queue_free()
+    level_up_overlay = PanelContainer.new()
+    level_up_overlay.name = "LevelUpCelebration"
+    level_up_overlay.z_index = 80
+    level_up_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    level_up_overlay.anchor_left = 0.5
+    level_up_overlay.anchor_right = 0.5
+    level_up_overlay.anchor_top = 0.18
+    level_up_overlay.anchor_bottom = 0.18
+    level_up_overlay.offset_left = -150
+    level_up_overlay.offset_right = 150
+    level_up_overlay.offset_top = 0
+    level_up_overlay.offset_bottom = 76
+    level_up_overlay.modulate.a = 0.0
+    hud_layer.add_child(level_up_overlay)
+    var content := VBoxContainer.new()
+    content.alignment = BoxContainer.ALIGNMENT_CENTER
+    level_up_overlay.add_child(content)
+    var title := Label.new()
+    title.text = "LEVEL UP!"
+    title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    title.add_theme_font_size_override("font_size", 24)
+    title.add_theme_color_override("font_color", Color("#FFD166"))
+    content.add_child(title)
+    var detail := Label.new()
+    detail.text = "YOU REACHED LEVEL %d" % new_level
+    detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    detail.add_theme_font_size_override("font_size", 15)
+    content.add_child(detail)
+    var tween := create_tween()
+    tween.set_parallel(true)
+    tween.tween_property(level_up_overlay, "modulate:a", 1.0, 0.25)
+    tween.tween_property(level_up_overlay, "position:y", -12.0, 0.25).from(0.0)
+    tween.set_parallel(false)
+    tween.tween_interval(2.4)
+    tween.tween_property(level_up_overlay, "modulate:a", 0.0, 0.35)
+    tween.tween_callback(func():
+        if is_instance_valid(level_up_overlay):
+            level_up_overlay.queue_free()
+            level_up_overlay = null
+    )
 
 func _on_lobby_profile_received(profile: Dictionary) -> void:
     if not is_instance_valid(lobby_profile_name_label) or not is_instance_valid(lobby_profile_stats_label):
