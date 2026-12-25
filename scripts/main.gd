@@ -909,7 +909,8 @@ func _refresh_lobby_account_status() -> void:
     lobby_account_status_label.text = "ACCOUNT • SIGNED IN" if signed_in else "ACCOUNT • GUEST"
     lobby_account_status_label.add_theme_color_override("font_color", Color("#76E6B0") if signed_in else Color("#F2C477"))
     if not signed_in:
-        lobby_identity_label.text = "GUEST PLAYER" if is_instance_valid(lobby_identity_label) else ""
+        if is_instance_valid(lobby_identity_label):
+            lobby_identity_label.text = "GUEST PLAYER"
         if is_instance_valid(lobby_avatar_label):
             lobby_avatar_label.text = "G"
 
