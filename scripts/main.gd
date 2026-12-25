@@ -2886,8 +2886,18 @@ func _on_match_results_received(results: Dictionary) -> void:
         var player_ref := str(entry.get("playerRef", "UNKNOWN"))
         var survival := int(entry.get("survivalSeconds", 0))
         var row := Label.new()
-        row.text = "#%d   %s   K:%d   DMG:%.0f   %d:%02d" % [
-            place,
+        var placement_tag := "#%d" % place
+        if place == 1:
+            placement_tag = "1ST"
+            row.add_theme_color_override("font_color", Color(1.0, 0.82, 0.35))
+        elif place == 2:
+            placement_tag = "2ND"
+            row.add_theme_color_override("font_color", Color(0.78, 0.86, 0.96))
+        elif place == 3:
+            placement_tag = "3RD"
+            row.add_theme_color_override("font_color", Color(0.88, 0.62, 0.42))
+        row.text = "%s   %s   K:%d   DMG:%.0f   %d:%02d" % [
+            placement_tag,
             player_ref.left(16),
             int(entry.get("kills", 0)),
             float(entry.get("damageDealt", 0.0)),
