@@ -137,6 +137,7 @@ var lobby_hero_role: Label
 var lobby_hero_portrait: Control
 var survivor_count_label: Label
 var match_mode_hud_label: Label
+var teammate_hud_box: VBoxContainer
 
 func _ready() -> void:
     _build_world()
@@ -518,6 +519,51 @@ func _on_match_instance_connected(details: Dictionary) -> void:
         _on_loot_state_updated({"drops": details.get("loot", []), "crates": details.get("crates", [])})
         _set_status("NETWORK TEST • SERVER INVENTORY ACTIVE")
 
+func _update_teammate_hud(roster: Array) -> void:
+    if not is_instance_valid(teammate_hud_box):
+        return
+    for child in teammate_hud_box.get_children():
+        child.queue_free()
+    var squad: Array[Dictionary] = []
+    if local_team_index < 1:
+        teammate_hud_box.visible = false
+        return
+    for entry in roster:
+        if entry is Dictionary and int(entry.get("teamIndex", -2)) == local_team_index:
+            squad.append(entry)
+    squad.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+        return int(a.get("teamPosition", 0)) < int(b.get("teamPosition", 0))
+    )
+    teammate_hud_box.visible = not squad.is_empty()
+    for entry in squad:
+        var row := HBoxContainer.new()
+        row.add_theme_constant_override("separation", 5)
+        teammate_hud_box.add_child(row)
+        var slot := Label.new()
+        slot.text = str(int(entry.get("teamPosition", 0)) + 1)
+        slot.custom_minimum_size = Vector2(16, 0)
+        slot.add_theme_color_override("font_color", Color("#8EC7FF"))
+        slot.add_theme_font_size_override("font_size", 11)
+        row.add_child(slot)
+        var name_label := Label.new()
+        var player_ref := str(entry.get("playerRef", "TEAMMATE"))
+        name_label.text = ("YOU" if player_ref == local_player_ref else player_ref).left(12)
+        name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        name_label.add_theme_font_size_override("font_size", 10)
+        row.add_child(name_label)
+        var state := Label.new()
+        if bool(entry.get("eliminated", false)):
+            state.text = "OUT"
+            state.add_theme_color_override("font_color", Color("#F08A8A"))
+        elif not bool(entry.get("connected", false)):
+            state.text = "OFF"
+            state.add_theme_color_override("font_color", Color("#E9B36A"))
+        else:
+            state.text = "%d HP" % int(entry.get("health", 0))
+            state.add_theme_color_override("font_color", Color("#79E3BC"))
+        state.add_theme_font_size_override("font_size", 10)
+        row.add_child(state)
+
 func _on_match_instance_state_updated(packet: Dictionary) -> void:
     if str(packet.get("type", "")) == "player_update":
         var updated_player: Dictionary = packet.get("player", {}) if packet.get("player", {}) is Dictionary else {}
@@ -527,6 +573,7 @@ func _on_match_instance_state_updated(packet: Dictionary) -> void:
     var roster: Array = packet.get("players", []) if packet.get("players", []) is Array else []
     if is_instance_valid(team_status_panel):
         team_status_panel.call("update_roster", roster, local_player_ref)
+    _update_teammate_hud(roster)
     var alive_count := 0
     for roster_entry in roster:
         if roster_entry is Dictionary and bool(roster_entry.get("connected", false)) and not bool(roster_entry.get("eliminated", false)):
@@ -1922,6 +1969,24 @@ func _apply_apple_ui_theme() -> void:
     minimap.z_index = 8
     hud_layer.add_child(minimap)
     minimap.ping_requested.connect(_on_minimap_ping_requested)
+
+    var teammate_hud_panel := PanelContainer.new()
+    teammate_hud_panel.name = "TeammateQuickStatus"
+    teammate_hud_panel.anchor_left = 1.0
+    teammate_hud_panel.anchor_right = 1.0
+    teammate_hud_panel.anchor_top = 0.0
+    teammate_hud_panel.anchor_bottom = 0.0
+    teammate_hud_panel.offset_left = -174
+    teammate_hud_panel.offset_right = -14
+    teammate_hud_panel.offset_top = 308
+    teammate_hud_panel.offset_bottom = 408
+    teammate_hud_panel.z_index = 8
+    teammate_hud_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    hud_layer.add_child(teammate_hud_panel)
+    teammate_hud_box = VBoxContainer.new()
+    teammate_hud_box.add_theme_constant_override("separation", 5)
+    teammate_hud_panel.add_child(teammate_hud_box)
+    teammate_hud_box.visible = false
 
     # Compact top-center match strip: always readable in landscape without covering play space.
     var match_strip := PanelContainer.new()
