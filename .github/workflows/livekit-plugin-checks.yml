@@ -41,8 +41,11 @@ jobs:
       - name: Stage Godot Android plugin libraries
         run: |
           mkdir -p addons/zero_survivors_livekit/bin/debug addons/zero_survivors_livekit/bin/release
-          cp android-livekit-plugin/plugin/build/outputs/aar/plugin-debug.aar addons/zero_survivors_livekit/bin/debug/ZeroSurvivorsLiveKit-debug.aar
-          cp android-livekit-plugin/plugin/build/outputs/aar/plugin-release.aar addons/zero_survivors_livekit/bin/release/ZeroSurvivorsLiveKit-release.aar
+          debug_aar=$(find android-livekit-plugin/plugin/build/outputs/aar -maxdepth 1 -type f -name '*debug.aar' | head -n 1)
+          release_aar=$(find android-livekit-plugin/plugin/build/outputs/aar -maxdepth 1 -type f -name '*release.aar' | head -n 1)
+          test -n "$debug_aar" && test -n "$release_aar"
+          cp "$debug_aar" addons/zero_survivors_livekit/bin/debug/ZeroSurvivorsLiveKit-debug.aar
+          cp "$release_aar" addons/zero_survivors_livekit/bin/release/ZeroSurvivorsLiveKit-release.aar
 
       - name: Upload plugin AARs
         uses: actions/upload-artifact@v4
