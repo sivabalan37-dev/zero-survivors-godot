@@ -10,6 +10,10 @@ var connection_stage_label: Label
 var squad_status_label: Label
 var squad_ready_button: Button
 var squad_refresh_button: Button
+var squad_create_button: Button
+var squad_invite_input: LineEdit
+var squad_invite_button: Button
+var squad_invites_container: VBoxContainer
 var squad_ready_state := false
 var detail_label: Label
 var join_button: Button
@@ -149,6 +153,26 @@ func _build_ui() -> void:
     squad_refresh_button.pressed.connect(_refresh_squad)
     squad_actions.add_child(squad_refresh_button)
 
+    squad_create_button = Button.new()
+    squad_create_button.text = "CREATE SQUAD"
+    squad_create_button.pressed.connect(_create_squad)
+    column.add_child(squad_create_button)
+
+    var invite_row := HBoxContainer.new()
+    column.add_child(invite_row)
+    squad_invite_input = LineEdit.new()
+    squad_invite_input.placeholder_text = "Friend username"
+    squad_invite_input.max_length = 20
+    squad_invite_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    invite_row.add_child(squad_invite_input)
+    squad_invite_button = Button.new()
+    squad_invite_button.text = "INVITE"
+    squad_invite_button.pressed.connect(_invite_squad_friend)
+    invite_row.add_child(squad_invite_button)
+
+    squad_invites_container = VBoxContainer.new()
+    column.add_child(squad_invites_container)
+
     column.add_child(HSeparator.new())
     status_label = Label.new()
     status_label.text = "Sign in from ACCOUNT to connect."
@@ -201,6 +225,38 @@ func _build_ui() -> void:
     stop_reconnect_button.pressed.connect(_stop_auto_reconnect)
     column.add_child(stop_reconnect_button)
 
+func _create_squad() -> void:
+    if not is_instance_valid(backend) or not backend.has_valid_session():
+        squad_status_label.text = "Sign in to create a squad."
+        return
+    if backend.is_busy():
+        squad_status_label.text = "Server request in progress. Try again shortly."
+        return
+    squad_create_button.disabled = true
+    squad_status_label.text = "Creating your squad…"
+    backend.create_squad()
+
+func _invite_squad_friend() -> void:
+    var username := squad_invite_input.text.strip_edges()
+    if not username.is_valid_identifier() or username.length() < 2 or username.length() > 20:
+        squad_status_label.text = "Enter a valid username (2–20 letters, numbers or underscores)."
+        return
+    if not is_instance_valid(backend) or not backend.has_valid_session():
+        squad_status_label.text = "Sign in to invite a friend."
+        return
+    if backend.is_busy():
+        squad_status_label.text = "Server request in progress. Try again shortly."
+        return
+    squad_invite_button.disabled = true
+    squad_status_label.text = "Sending squad invitation…"
+    backend.invite_squad_friend(username)
+
+func _respond_to_squad_invite(invite_id: String, accept: bool) -> void:
+    if not is_instance_valid(backend) or not backend.has_valid_session() or backend.is_busy():
+        return
+    backend.respond_squad_invite(invite_id, accept)
+    squad_status_label.text = "Updating invitation…"
+
 func _refresh_squad() -> void:
     if not is_instance_valid(backend) or not backend.has_valid_session():
         squad_status_label.text = "Sign in to view your squad."
@@ -226,6 +282,32 @@ func _on_squad_action_completed(_result: Dictionary) -> void:
         backend.get_squad()
 
 func _on_squad_overview_received(result: Dictionary) -> void:
+    squad_create_button.disabled = false
+    squad_invite_button.disabled = false
+    for child in squad_invites_container.get_children():
+        child.queue_free()
+    var invites: Array = result.get("incomingInvites", []) if result.get("incomingInvites", []) is Array else []
+    for invite_value in invites:
+        if not invite_value is Dictionary:
+            continue
+        var invite: Dictionary = invite_value
+        var invite_id := str(invite.get("inviteId", ""))
+        if invite_id.is_empty():
+            continue
+        var invite_row := HBoxContainer.new()
+        var invite_label := Label.new()
+        invite_label.text = "%s invited you" % str(invite.get("username", "A player"))
+        invite_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        invite_row.add_child(invite_label)
+        var accept_button := Button.new()
+        accept_button.text = "ACCEPT"
+        accept_button.pressed.connect(func(): _respond_to_squad_invite(invite_id, true))
+        invite_row.add_child(accept_button)
+        var decline_button := Button.new()
+        decline_button.text = "DECLINE"
+        decline_button.pressed.connect(func(): _respond_to_squad_invite(invite_id, false))
+        invite_row.add_child(decline_button)
+        squad_invites_container.add_child(invite_row)
     var squad: Dictionary = result.get("squad", {}) if result.get("squad", {}) is Dictionary else {}
     if squad.is_empty():
         squad_ready_state = false
@@ -233,6 +315,9 @@ func _on_squad_overview_received(result: Dictionary) -> void:
         squad_ready_button.text = "SQUAD NOT JOINED"
         squad_ready_button.disabled = true
         squad_refresh_button.disabled = false
+        squad_create_button.visible = true
+        squad_invite_input.editable = false
+        squad_invite_button.disabled = true
         return
     var members: Array = squad.get("members", []) if squad.get("members", []) is Array else []
     var ready_count := 0
@@ -261,6 +346,9 @@ func _on_squad_overview_received(result: Dictionary) -> void:
     squad_ready_button.text = "SET NOT READY" if squad_ready_state else "SET READY"
     squad_ready_button.disabled = not self_found or members.is_empty()
     squad_refresh_button.disabled = false
+    squad_create_button.visible = false
+    squad_invite_input.editable = true
+    squad_invite_button.disabled = false
     if members.size() > 1 and ready_count == members.size():
         squad_status_label.text += "\nSQUAD READY • MATCHMAKING ELIGIBLE"
 
@@ -451,6 +539,8 @@ func _on_request_failed(action: String, message: String) -> void:
     if action == "squad" or action == "squad_action":
         squad_status_label.text = message
         squad_ready_button.disabled = false
+        squad_create_button.disabled = false
+        squad_invite_button.disabled = false
         return
     if action != "matchmaking" and action != "match_connect":
         return
