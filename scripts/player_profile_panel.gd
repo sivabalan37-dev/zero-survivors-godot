@@ -2,6 +2,8 @@ extends Control
 ## Player profile populated exclusively from authenticated server statistics.
 var backend: Node
 var username_label: Label
+var mastery_title_label: Label
+var mastery_badge_label: Label
 var character_label: Label
 var pet_label: Label
 var mastery_cosmetics_label: Label
@@ -68,6 +70,18 @@ func _build_ui() -> void:
     username_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     username_label.add_theme_font_size_override("font_size", 32)
     hero_column.add_child(username_label)
+    mastery_title_label = Label.new()
+    mastery_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    mastery_title_label.add_theme_font_size_override("font_size", 14)
+    mastery_title_label.add_theme_color_override("font_color", Color("#FFD166"))
+    mastery_title_label.visible = false
+    hero_column.add_child(mastery_title_label)
+    mastery_badge_label = Label.new()
+    mastery_badge_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    mastery_badge_label.add_theme_font_size_override("font_size", 11)
+    mastery_badge_label.add_theme_color_override("font_color", Color("#B8D8FF"))
+    mastery_badge_label.visible = false
+    hero_column.add_child(mastery_badge_label)
     var level_note := Label.new()
     level_note.text = "PLAYER LEVEL • PROGRESSION SYSTEM COMING SOON"
     level_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -155,7 +169,41 @@ func _on_profile_received(profile: Dictionary) -> void:
                         reward_id.replace("mastery_", "LV ").replace("_", " ").to_upper()
                     ])
     mastery_cosmetics_label.text = "MASTERY COSMETICS  •  " + ("\n".join(cosmetic_lines) if not cosmetic_lines.is_empty() else "None equipped")
+    _apply_profile_mastery_identity(equipped_cosmetics, hero_card)
     status_label.text = "Statistics and equipped cosmetics from your server account."
+
+
+func _apply_profile_mastery_identity(cosmetics: Variant, hero_card: PanelContainer) -> void:
+    var title_level := 0
+    var badge_level := 0
+    var frame_level := 0
+    if cosmetics is Array:
+        for cosmetic in cosmetics:
+            if not cosmetic is Dictionary:
+                continue
+            var slot := str(cosmetic.get("slot", ""))
+            var reward_id := str(cosmetic.get("rewardId", ""))
+            var parts := reward_id.split("_")
+            if parts.size() < 3 or parts[0] != "mastery":
+                continue
+            var level := int(parts[1])
+            match slot:
+                "profile_title":
+                    title_level = level
+                "profile_badge":
+                    badge_level = level
+                "profile_frame":
+                    frame_level = level
+    mastery_title_label.visible = title_level > 0
+    mastery_title_label.text = "MASTERY TITLE  •  LEVEL %d" % title_level if title_level > 0 else ""
+    mastery_badge_label.visible = badge_level > 0
+    mastery_badge_label.text = "✦ MASTERY BADGE  •  M%d" % badge_level if badge_level > 0 else ""
+    var style := StyleBoxFlat.new()
+    style.bg_color = Color("#102235")
+    style.border_color = Color("#FFD166") if frame_level >= 40 else (Color("#B58BFF") if frame_level >= 20 else Color("#38516A"))
+    style.set_border_width_all(3 if frame_level > 0 else 1)
+    style.set_corner_radius_all(10)
+    hero_card.add_theme_stylebox_override("panel", style)
 
 func _on_request_failed(action: String, message: String) -> void:
     if action == "player_profile":
