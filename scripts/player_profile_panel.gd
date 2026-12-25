@@ -4,6 +4,7 @@ var backend: Node
 var username_label: Label
 var character_label: Label
 var pet_label: Label
+var mastery_cosmetics_label: Label
 var stats_label: Label
 var status_label: Label
 var refresh_button: Button
@@ -100,6 +101,11 @@ func _build_ui() -> void:
     pet_label = Label.new()
     pet_label.text = "PET • Loading…"
     column.add_child(pet_label)
+    mastery_cosmetics_label = Label.new()
+    mastery_cosmetics_label.text = "MASTERY COSMETICS • Loading…"
+    mastery_cosmetics_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    mastery_cosmetics_label.add_theme_color_override("font_color", Color("#FFD166"))
+    column.add_child(mastery_cosmetics_label)
 
     status_label = Label.new()
     status_label.text = "Sign in to load your server profile."
@@ -130,7 +136,26 @@ func _on_profile_received(profile: Dictionary) -> void:
     var pet_id := str(equipped.get("petId", ""))
     character_label.text = "CHARACTER  •  " + str(CHARACTER_NAMES.get(character_id, "Kael Vanguard"))
     pet_label.text = "PET  •  " + (str(PET_NAMES.get(pet_id, "Unequipped")) if not pet_id.is_empty() else "Unequipped")
-    status_label.text = "Statistics from completed, server-verified online matches."
+    var cosmetic_labels := {
+        "profile_frame": "Profile Frame",
+        "profile_title": "Profile Title",
+        "profile_badge": "Mastery Badge",
+        "skill_aura": "Skill Aura"
+    }
+    var equipped_cosmetics: Variant = profile.get("equippedMasteryCosmetics", [])
+    var cosmetic_lines: Array[String] = []
+    if equipped_cosmetics is Array:
+        for cosmetic in equipped_cosmetics:
+            if cosmetic is Dictionary:
+                var slot := str(cosmetic.get("slot", ""))
+                var reward_id := str(cosmetic.get("rewardId", ""))
+                if not reward_id.is_empty():
+                    cosmetic_lines.append("%s: %s" % [
+                        str(cosmetic_labels.get(slot, slot.capitalize())),
+                        reward_id.replace("mastery_", "LV ").replace("_", " ").to_upper()
+                    ])
+    mastery_cosmetics_label.text = "MASTERY COSMETICS  •  " + ("\n".join(cosmetic_lines) if not cosmetic_lines.is_empty() else "None equipped")
+    status_label.text = "Statistics and equipped cosmetics from your server account."
 
 func _on_request_failed(action: String, message: String) -> void:
     if action == "player_profile":
