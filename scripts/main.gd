@@ -182,17 +182,22 @@ func _process(delta: float) -> void:
         lobby_hub.visible = not online_match
     if is_instance_valid(match_rules) and not online_match:
         match_rules.advance(delta)
-    if is_instance_valid(ping_compass) and not active_squad_ping.is_empty() and is_instance_valid(player):
-        var expires := int(active_squad_ping.get("expiresAt", 0))
-        if expires <= int(Time.get_unix_time_from_system() * 1000.0):
-            active_squad_ping.clear()
-            ping_compass.text = ""
-        else:
-            var dx := float(active_squad_ping.get("x", 0.0)) - player.global_position.x
-            var dz := float(active_squad_ping.get("z", 0.0)) - player.global_position.z
-            var angle := wrapf(rad_to_deg(atan2(dx, dz)) - rad_to_deg(player.rotation.y), -180.0, 180.0)
-            var direction := "AHEAD" if absf(angle) < 45.0 else ("RIGHT" if angle < 135.0 and angle > 0.0 else ("BEHIND" if absf(angle) >= 135.0 else "LEFT"))
-            ping_compass.text = "SQUAD PING  •  %s  •  %.0f m" % [direction, Vector2(dx,dz).length()]
+    if is_instance_valid(ping_compass) and is_instance_valid(player):
+        var heading_degrees := fposmod(rad_to_deg(player.rotation.y), 360.0)
+        var cardinal_points := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+        var cardinal_index := int(round(heading_degrees / 45.0)) % cardinal_points.size()
+        var compass_text := "COMPASS  %s  •  %03d°" % [cardinal_points[cardinal_index], roundi(heading_degrees)]
+        if not active_squad_ping.is_empty():
+            var expires := int(active_squad_ping.get("expiresAt", 0))
+            if expires <= int(Time.get_unix_time_from_system() * 1000.0):
+                active_squad_ping.clear()
+            else:
+                var dx := float(active_squad_ping.get("x", 0.0)) - player.global_position.x
+                var dz := float(active_squad_ping.get("z", 0.0)) - player.global_position.z
+                var angle := wrapf(rad_to_deg(atan2(dx, dz)) - rad_to_deg(player.rotation.y), -180.0, 180.0)
+                var direction := "AHEAD" if absf(angle) < 45.0 else ("RIGHT" if angle < 135.0 and angle > 0.0 else ("BEHIND" if absf(angle) >= 135.0 else "LEFT"))
+                compass_text += "     •     PING %s  %.0f m" % [direction, Vector2(dx,dz).length()]
+        ping_compass.text = compass_text
     if character_notice_time > 0.0:
         character_notice_time -= delta
         if character_notice_time <= 0.0 and is_instance_valid(character_skill_status):
@@ -2085,10 +2090,12 @@ func _apply_apple_ui_theme() -> void:
     ping_compass.anchor_right = 0.5
     ping_compass.anchor_top = 0.0
     ping_compass.anchor_bottom = 0.0
-    ping_compass.offset_left = -130
-    ping_compass.offset_right = 130
+    ping_compass.offset_left = -230
+    ping_compass.offset_right = 230
     ping_compass.offset_top = 52
-    ping_compass.offset_bottom = 78
+    ping_compass.offset_bottom = 82
+    ping_compass.add_theme_font_size_override("font_size", 12)
+    ping_compass.add_theme_color_override("font_color", Color("#DCEBFA"))
     ping_compass.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     ping_compass.z_index = 9
     hud_layer.add_child(ping_compass)
