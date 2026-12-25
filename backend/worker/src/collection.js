@@ -31,11 +31,14 @@ export async function getPlayerCollection(env, uid) {
   await env.DB.prepare(
     "INSERT OR IGNORE INTO player_collection_loadouts (user_id, character_id, pet_id, updated_at) VALUES (?, 'kael_vanguard', NULL, ?)"
   ).bind(uid, now).run();
-  const [ownedResult, loadout, masteryResult] = await Promise.all([
+  const [ownedResult, loadout, masteryResult, claimedRewardsResult] = await Promise.all([
     env.DB.prepare("SELECT asset_id AS assetId FROM player_collection_ownership WHERE user_id = ?").bind(uid).all(),
     env.DB.prepare("SELECT character_id AS characterId, pet_id AS petId FROM player_collection_loadouts WHERE user_id = ? LIMIT 1").bind(uid).first(),
     env.DB.prepare(
       "SELECT character_id AS characterId, COALESCE(SUM(xp_earned), 0) AS totalXp FROM player_character_mastery_matches WHERE user_id = ? GROUP BY character_id"
+    ).bind(uid).all(),
+    env.DB.prepare(
+      "SELECT character_id AS characterId, milestone_level AS milestoneLevel, reward_id AS rewardId, claimed_at AS claimedAt FROM player_mastery_milestone_rewards WHERE user_id = ? ORDER BY character_id, milestone_level"
     ).bind(uid).all()
   ]);
   const owned = new Set((ownedResult.results || []).map((row) => row.assetId));
@@ -48,6 +51,12 @@ export async function getPlayerCollection(env, uid) {
         : {})
     })),
     ownedAssetIds: [...owned],
+    masteryClaimedRewards: (claimedRewardsResult.results || []).map((row) => ({
+      characterId: row.characterId,
+      milestoneLevel: Number(row.milestoneLevel),
+      rewardId: row.rewardId,
+      claimedAt: Number(row.claimedAt)
+    })),
     equipped: loadout || { characterId: "kael_vanguard", petId: null }
   };
 }
