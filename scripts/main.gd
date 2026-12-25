@@ -26,6 +26,7 @@ const COLLECTION_PANEL_SCRIPT := preload("res://scripts/collection_panel.gd")
 const MISSIONS_PANEL_SCRIPT := preload("res://scripts/missions_panel.gd")
 const MATCH_HISTORY_PANEL_SCRIPT := preload("res://scripts/match_history_panel.gd")
 const PLAYER_PROFILE_PANEL_SCRIPT := preload("res://scripts/player_profile_panel.gd")
+const FRIENDS_PANEL_SCRIPT := preload("res://scripts/friends_panel.gd")
 
 var player: CharacterBody3D
 var status_label: Label
@@ -121,6 +122,7 @@ var collection_panel: Control
 var missions_panel: Control
 var match_history_panel: Control
 var player_profile_panel: Control
+var friends_panel: Control
 var lobby_hub: Control
 var lobby_wallet_label: Label
 var lobby_status_label: Label
@@ -145,6 +147,7 @@ func _ready() -> void:
     _build_backend_client()
     _build_account_panel()
     _build_player_profile_panel()
+    _build_friends_panel()
     _build_matchmaking_panel()
     _build_currency_shop_panel()
     _build_collection_panel()
@@ -716,8 +719,11 @@ func _open_lobby_section(section: String) -> void:
             match_history_panel.call("refresh_history")
         "play":
             matchmaking_panel.visible = true
-        "events", "friends":
-            lobby_status_label.text = "%s • NOT AVAILABLE YET" % section.to_upper()
+        "friends":
+            friends_panel.visible = true
+            friends_panel.call("refresh_friends")
+        "events":
+            lobby_status_label.text = "EVENTS • NOT AVAILABLE YET"
 
 func _build_missions_panel() -> void:
     missions_panel = MISSIONS_PANEL_SCRIPT.new()
@@ -726,6 +732,14 @@ func _build_missions_panel() -> void:
     missions_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
     missions_panel.visible = false
     hud_layer.add_child(missions_panel)
+
+func _build_friends_panel() -> void:
+    friends_panel = FRIENDS_PANEL_SCRIPT.new()
+    friends_panel.name = "FriendsPanel"
+    friends_panel.backend = backend_client
+    friends_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+    friends_panel.visible = false
+    hud_layer.add_child(friends_panel)
 
 func _build_player_profile_panel() -> void:
     player_profile_panel = PLAYER_PROFILE_PANEL_SCRIPT.new()
