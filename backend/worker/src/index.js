@@ -4,7 +4,7 @@ import { getPlayerCollection, purchaseCollectionAsset, equipCollectionAsset } fr
 import { getMissionCatalog, claimMissionReward } from "./missions.js";
 import { getMatchHistory } from "./match_history.js";
 import { getPlayerProfile } from "./player_profile.js";
-import { searchPlayers, getFriendsOverview, sendFriendRequest, respondToFriendRequest } from "./friends.js";
+import { searchPlayers, getFriendsOverview, sendFriendRequest, respondToFriendRequest, updatePresence } from "./friends.js";
 export { Matchmaker, MatchInstance };
 
 const SESSION_ISSUER = "https://zero-survivors-api";
@@ -589,6 +589,11 @@ async function spendCurrencyItem(env, uid, body) {
         const body = await readJson(request);
         const result = await spendCurrencyItem(env, session.sub, body);
         return jsonResponse(request, { ok: true, ...result }, result.replayed ? 200 : 201);
+      }
+
+      if (url.pathname === "/v1/presence/heartbeat" && request.method === "POST") {
+        const session = await requireSession(request, env);
+        return jsonResponse(request, { ok: true, ...(await updatePresence(env, session.sub)) });
       }
 
       if (url.pathname === "/v1/friends" && request.method === "GET") {
