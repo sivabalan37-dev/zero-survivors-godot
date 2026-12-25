@@ -295,6 +295,11 @@ func _build_locations() -> void:
         _build_landmark(root, str(poi.kind), poi.color)
         _add_location_label(root, str(poi.name), poi.color)
         _add_location_buildings(root, str(poi.kind), poi.color)
+        if str(poi.kind) == "village":
+            var enterable_house := load("res://scripts/enterable_building.gd").new()
+            enterable_house.name = "GreenfallEnterableHouse"
+            enterable_house.position = Vector3(17.0, 0.0, -7.0)
+            root.add_child(enterable_house)
 
 func _build_landmark(root: Node3D, kind: String, color: Color) -> void:
     if kind == "tower" or kind == "lighthouse":
