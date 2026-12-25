@@ -312,11 +312,26 @@ func _on_ticket_updated(ticket: Dictionary) -> void:
             poll_timer.stop()
             status_label.text = "QUEUE CANCELLED"
             detail_label.text = "You have left matchmaking."
+        "match_expired", "expired":
+            queue_active = false
+            poll_timer.stop()
+            reconnect_enabled = false
+            reconnect_timer.stop()
+            last_match_id = ""
+            status_label.text = "MATCH ASSIGNMENT EXPIRED"
+            detail_label.text = "The server confirms this match assignment is no longer available. Find a new match to continue."
         _:
             queue_active = false
             poll_timer.stop()
-            status_label.text = "NOT IN QUEUE"
-            detail_label.text = "Choose a mode and region, then find a match."
+            if not last_match_id.is_empty():
+                reconnect_enabled = false
+                reconnect_timer.stop()
+                last_match_id = ""
+                status_label.text = "MATCH ASSIGNMENT NOT FOUND"
+                detail_label.text = "The server could not find your previous match assignment. Find a new match to continue."
+            else:
+                status_label.text = "NOT IN QUEUE"
+                detail_label.text = "Choose a mode and region, then find a match."
     _refresh_controls()
 
 func _is_session_expired_message(message: String) -> bool:
@@ -382,8 +397,13 @@ func _on_match_results_received(_results: Dictionary) -> void:
     detail_label.text = "Results received. Reconnect is disabled for this match."
 
 func _on_session_created(_token: String, _expires_at: int) -> void:
-    status_label.text = "Game server connected. Ready to search."
-    detail_label.text = "Choose Solo, Duo or Squad and your region."
+    if not last_match_id.is_empty() and is_instance_valid(backend):
+        status_label.text = "CHECKING MATCH ASSIGNMENT"
+        detail_label.text = "Your account is signed in again. Asking the server whether your previous match is still available."
+        backend.get_matchmaking_status(matched_mode, matched_region)
+    else:
+        status_label.text = "Game server connected. Ready to search."
+        detail_label.text = "Choose Solo, Duo or Squad and your region."
     _refresh_controls()
 
 func _refresh_controls() -> void:
