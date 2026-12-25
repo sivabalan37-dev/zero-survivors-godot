@@ -27,6 +27,7 @@ const MISSIONS_PANEL_SCRIPT := preload("res://scripts/missions_panel.gd")
 const MATCH_HISTORY_PANEL_SCRIPT := preload("res://scripts/match_history_panel.gd")
 const PLAYER_PROFILE_PANEL_SCRIPT := preload("res://scripts/player_profile_panel.gd")
 const FRIENDS_PANEL_SCRIPT := preload("res://scripts/friends_panel.gd")
+const SQUAD_PANEL_SCRIPT := preload("res://scripts/squad_panel.gd")
 
 var player: CharacterBody3D
 var status_label: Label
@@ -123,6 +124,7 @@ var missions_panel: Control
 var match_history_panel: Control
 var player_profile_panel: Control
 var friends_panel: Control
+var squad_panel: Control
 var lobby_hub: Control
 var lobby_wallet_label: Label
 var lobby_status_label: Label
@@ -148,6 +150,7 @@ func _ready() -> void:
     _build_account_panel()
     _build_player_profile_panel()
     _build_friends_panel()
+    _build_squad_panel()
     _build_matchmaking_panel()
     _build_currency_shop_panel()
     _build_collection_panel()
@@ -719,6 +722,9 @@ func _open_lobby_section(section: String) -> void:
             match_history_panel.call("refresh_history")
         "play":
             matchmaking_panel.visible = true
+        "squad":
+            squad_panel.visible = true
+            squad_panel.call("refresh_squad")
         "friends":
             friends_panel.visible = true
             friends_panel.call("refresh_friends")
@@ -732,6 +738,14 @@ func _build_missions_panel() -> void:
     missions_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
     missions_panel.visible = false
     hud_layer.add_child(missions_panel)
+
+func _build_squad_panel() -> void:
+    squad_panel = SQUAD_PANEL_SCRIPT.new()
+    squad_panel.name = "SquadPanel"
+    squad_panel.backend = backend_client
+    squad_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+    squad_panel.visible = false
+    hud_layer.add_child(squad_panel)
 
 func _build_friends_panel() -> void:
     friends_panel = FRIENDS_PANEL_SCRIPT.new()
@@ -815,6 +829,7 @@ func _build_lobby_hub() -> void:
         {"label":"ACCOUNT", "id":"account"},
         {"label":"EVENTS", "id":"events"},
         {"label":"FRIENDS", "id":"friends"},
+        {"label":"SQUAD", "id":"squad"},
         {"label":"SETTINGS", "id":"settings"}
     ]:
         var button := Button.new()
