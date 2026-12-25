@@ -146,6 +146,7 @@ var lobby_hero_role: Label
 var lobby_hero_portrait: Control
 var survivor_count_label: Label
 var match_mode_hud_label: Label
+var network_status_label: Label
 var teammate_hud_box: VBoxContainer
 
 func _ready() -> void:
@@ -469,6 +470,7 @@ func _build_backend_client() -> void:
     backend_client.name = "GameBackend"
     add_child(backend_client)
     player.configure_multiplayer_backend(backend_client)
+    backend_client.match_instance_connecting.connect(_on_match_instance_connecting)
     backend_client.match_instance_connected.connect(_on_match_instance_connected)
     backend_client.match_instance_state_updated.connect(_on_match_instance_state_updated)
     backend_client.match_results_received.connect(_on_match_results_received)
@@ -510,7 +512,17 @@ func _on_team_chat_received(message: Dictionary) -> void:
     if is_instance_valid(team_chat_panel):
         team_chat_panel.call("add_message", message)
 
+func _on_match_instance_connecting() -> void:
+    if is_instance_valid(network_status_label):
+        network_status_label.visible = true
+        network_status_label.text = "CONNECTING"
+        network_status_label.add_theme_color_override("font_color", Color("#F4C66A"))
+
 func _on_match_instance_connected(details: Dictionary) -> void:
+    if is_instance_valid(network_status_label):
+        network_status_label.visible = true
+        network_status_label.text = "ONLINE"
+        network_status_label.add_theme_color_override("font_color", Color("#65D6A5"))
     var local_info: Dictionary = details.get("player", {}) if details.get("player", {}) is Dictionary else {}
     if is_instance_valid(team_status_panel) and is_instance_valid(matchmaking_panel):
         team_status_panel.call("configure_voice", backend_client, details, matchmaking_panel.matched_mode, matchmaking_panel.matched_region)
@@ -746,6 +758,11 @@ func _create_remote_player(player_ref: String, team_index: int, at: Vector3) -> 
     return remote
 
 func _on_match_instance_disconnected(_code: int, _reason: String) -> void:
+    if is_instance_valid(network_status_label):
+        network_status_label.visible = true
+        network_status_label.text = "RECONNECTING" if _code != 1000 else "OFFLINE"
+        var status_color := Color("#F4C66A") if _code != 1000 else Color("#AAB6C5")
+        network_status_label.add_theme_color_override("font_color", status_color)
     if is_instance_valid(team_status_panel):
         team_status_panel.call("end_match_voice")
     _set_status("MATCH CONNECTION LOST • RECONNECT TO RESUME")
@@ -2270,6 +2287,25 @@ func _apply_apple_ui_theme() -> void:
     match_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
     match_strip.z_index = 7
     hud_layer.add_child(match_strip)
+
+    network_status_label = Label.new()
+    network_status_label.name = "NetworkQualityStatus"
+    network_status_label.text = "CONNECTING"
+    network_status_label.anchor_left = 0.0
+    network_status_label.anchor_right = 0.0
+    network_status_label.anchor_top = 0.02
+    network_status_label.anchor_bottom = 0.02
+    network_status_label.offset_left = 18
+    network_status_label.offset_top = 8
+    network_status_label.offset_right = 190
+    network_status_label.offset_bottom = 34
+    network_status_label.add_theme_font_size_override("font_size", 11)
+    network_status_label.add_theme_color_override("font_color", Color("#F4C66A"))
+    network_status_label.visible = false
+    network_status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    network_status_label.z_index = 8
+    hud_layer.add_child(network_status_label)
+
     var match_strip_row := HBoxContainer.new()
     match_strip_row.alignment = BoxContainer.ALIGNMENT_CENTER
     match_strip_row.add_theme_constant_override("separation", 18)
