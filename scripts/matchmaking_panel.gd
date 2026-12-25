@@ -32,6 +32,8 @@ var connect_button: Button
 var stop_reconnect_button: Button
 var poll_timer: Timer
 var reconnect_timer: Timer
+var squad_auto_refresh_timer: Timer
+const SQUAD_AUTO_REFRESH_SECONDS := 10.0
 var queue_active := false
 var last_match_id := ""
 var matched_mode := "solo"
@@ -58,6 +60,13 @@ func _ready() -> void:
     reconnect_timer.timeout.connect(_attempt_reconnect)
     add_child(reconnect_timer)
 
+    squad_auto_refresh_timer = Timer.new()
+    squad_auto_refresh_timer.name = "SquadAutoRefreshTimer"
+    squad_auto_refresh_timer.wait_time = SQUAD_AUTO_REFRESH_SECONDS
+    squad_auto_refresh_timer.one_shot = false
+    squad_auto_refresh_timer.timeout.connect(_auto_refresh_squad)
+    add_child(squad_auto_refresh_timer)
+
     if is_instance_valid(backend):
         backend.matchmaking_ticket_updated.connect(_on_ticket_updated)
         backend.request_failed.connect(_on_request_failed)
@@ -72,6 +81,7 @@ func _ready() -> void:
         backend.squad_action_completed.connect(_on_squad_action_completed)
     if is_instance_valid(backend) and backend.has_valid_session():
         backend.get_squad()
+        squad_auto_refresh_timer.start()
         status_label.text = "Game server connected. Ready to search."
         detail_label.text = "Choose Solo, Duo or Squad and your region."
     _refresh_controls()
@@ -287,6 +297,13 @@ func _respond_to_squad_invite(invite_id: String, accept: bool) -> void:
         return
     backend.respond_squad_invite(invite_id, accept)
     squad_status_label.text = "Updating invitation…"
+
+func _auto_refresh_squad() -> void:
+    if not is_visible_in_tree():
+        return
+    if not is_instance_valid(backend) or not backend.has_valid_session() or backend.is_busy():
+        return
+    backend.get_squad()
 
 func _refresh_squad() -> void:
     if not is_instance_valid(backend) or not backend.has_valid_session():
@@ -758,6 +775,8 @@ func _on_match_results_received(_results: Dictionary) -> void:
 func _on_session_created(_token: String, _expires_at: int) -> void:
     if is_instance_valid(backend):
         backend.get_squad()
+        if is_instance_valid(squad_auto_refresh_timer):
+            squad_auto_refresh_timer.start()
     if not last_match_id.is_empty() and is_instance_valid(backend):
         status_label.text = "CHECKING MATCH ASSIGNMENT"
         detail_label.text = "Your account is signed in again. Asking the server whether your previous match is still available."
