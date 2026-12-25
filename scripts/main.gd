@@ -87,6 +87,9 @@ var character_skill_button: Button
 var character_skill_status: Label
 var mastery_progress_label: Label
 var mastery_progress_bar: ProgressBar
+var mastery_levelup_notice: Label
+var last_mastery_level := 0
+var mastery_levelup_notice_time := 0.0
 var character_notice_time := 0.0
 var character_roster: Array = []
 var hero_portrait: ZeroSurvivorsHeroPortrait
@@ -229,6 +232,10 @@ func _process(delta: float) -> void:
     if lobby_account_status_elapsed <= 0.0 and is_instance_valid(lobby_account_status_label):
         lobby_account_status_elapsed = 2.0
         _refresh_lobby_account_status()
+    if mastery_levelup_notice_time > 0.0:
+        mastery_levelup_notice_time = maxf(0.0, mastery_levelup_notice_time - delta)
+        if mastery_levelup_notice_time <= 0.0 and is_instance_valid(mastery_levelup_notice):
+            mastery_levelup_notice.visible = false
     if is_instance_valid(lobby_backdrop) and lobby_hub.visible:
         lobby_backdrop.queue_redraw()
     if lobby_hub.visible and is_instance_valid(lobby_hero_preview):
@@ -724,6 +731,12 @@ func _update_mastery_progress_hud(entry: Dictionary) -> void:
         return
     var level := clampi(int(entry.get("masteryLevel", 1)), 1, 100)
     var total_xp := maxi(0, int(entry.get("masteryXp", 0)))
+    if last_mastery_level > 0 and level > last_mastery_level and is_instance_valid(mastery_levelup_notice):
+        mastery_levelup_notice.text = "MASTERY LEVEL UP  •  LEVEL %d" % level
+        mastery_levelup_notice.visible = true
+        mastery_levelup_notice.modulate.a = 1.0
+        mastery_levelup_notice_time = 4.0
+    last_mastery_level = level
     var tier := "NOVICE"
     if level >= 15:
         tier = "ELITE"
@@ -3086,6 +3099,26 @@ func _build_character_ui() -> void:
     mastery_fill.set_corner_radius_all(5)
     mastery_progress_bar.add_theme_stylebox_override("fill", mastery_fill)
     hud_layer.add_child(mastery_progress_bar)
+
+    mastery_levelup_notice = Label.new()
+    mastery_levelup_notice.anchor_left = 0.5
+    mastery_levelup_notice.anchor_right = 0.5
+    mastery_levelup_notice.anchor_top = 0.0
+    mastery_levelup_notice.anchor_bottom = 0.0
+    mastery_levelup_notice.offset_left = -170
+    mastery_levelup_notice.offset_right = 170
+    mastery_levelup_notice.offset_top = 184
+    mastery_levelup_notice.offset_bottom = 214
+    mastery_levelup_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    mastery_levelup_notice.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    mastery_levelup_notice.add_theme_font_size_override("font_size", 16)
+    mastery_levelup_notice.add_theme_color_override("font_color", Color("#FFD166"))
+    mastery_levelup_notice.add_theme_color_override("font_shadow_color", Color("#101418"))
+    mastery_levelup_notice.add_theme_constant_override("shadow_offset_x", 2)
+    mastery_levelup_notice.add_theme_constant_override("shadow_offset_y", 2)
+    mastery_levelup_notice.text = ""
+    mastery_levelup_notice.visible = false
+    hud_layer.add_child(mastery_levelup_notice)
 
     character_skill_button = Button.new()
     character_skill_button.text = "USE SKILL"
