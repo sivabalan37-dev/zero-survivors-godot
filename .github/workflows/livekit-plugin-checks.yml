@@ -38,9 +38,15 @@ jobs:
         working-directory: android-livekit-plugin
         run: gradle :plugin:assembleDebug :plugin:assembleRelease
 
+      - name: Stage Godot Android plugin libraries
+        run: |
+          mkdir -p addons/zero_survivors_livekit/bin/debug addons/zero_survivors_livekit/bin/release
+          cp android-livekit-plugin/plugin/build/outputs/aar/plugin-debug.aar addons/zero_survivors_livekit/bin/debug/ZeroSurvivorsLiveKit-debug.aar
+          cp android-livekit-plugin/plugin/build/outputs/aar/plugin-release.aar addons/zero_survivors_livekit/bin/release/ZeroSurvivorsLiveKit-release.aar
+
       - name: Upload plugin AARs
         uses: actions/upload-artifact@v4
         with:
-          name: zero-survivors-livekit-android-aar
-          path: android-livekit-plugin/plugin/build/outputs/aar/*.aar
+          name: zero-survivors-livekit-godot-libraries
+          path: addons/zero_survivors_livekit/bin/**/*.aar
           if-no-files-found: error
