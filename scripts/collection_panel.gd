@@ -25,7 +25,9 @@ var preview_name_label: Label
 var detail_label: Label
 var mastery_label: Label
 var mastery_bar: ProgressBar
-var mastery_rewards_label: Label
+var mastery_rewards_label: VBoxContainer
+var mastery_claimed_local: Dictionary = {}
+var pending_mastery_level := 0
 var compare_character_ids: Array[String] = []
 var equipped_pet_id := ""
 var equipped_character_id := "kael_vanguard"
@@ -41,6 +43,7 @@ func _ready() -> void:
         backend.currency_wallet_received.connect(_on_wallet_received)
         backend.collection_purchase_completed.connect(_on_purchase_completed)
         backend.collection_equip_completed.connect(_on_equip_completed)
+        backend.mastery_reward_claim_completed.connect(_on_mastery_reward_claim_completed)
         backend.request_failed.connect(_on_request_failed)
 
 func _build_ui() -> void:
@@ -151,10 +154,8 @@ func _build_ui() -> void:
     mastery_bar.custom_minimum_size.y = 8
     mastery_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     preview_details.add_child(mastery_bar)
-    mastery_rewards_label = Label.new()
-    mastery_rewards_label.text = "MASTERY REWARDS  •  SYNCING"
-    mastery_rewards_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-    mastery_rewards_label.add_theme_font_size_override("font_size", 12)
+    mastery_rewards_label = VBoxContainer.new()
+    mastery_rewards_label.add_theme_constant_override("separation", 4)
     preview_details.add_child(mastery_rewards_label)
 
     var tabs := HBoxContainer.new()
@@ -541,13 +542,23 @@ func _update_asset_details(asset_id: String) -> void:
 func _update_mastery_rewards(level: int) -> void:
     if not is_instance_valid(mastery_rewards_label):
         return
+    for child in mastery_rewards_label.get_children():
+        child.queue_free()
+    var heading := Label.new()
+    heading.text = "MASTERY MILESTONE GIFTS"
+    heading.add_theme_font_size_override("font_size", 13)
+    mastery_rewards_label.add_child(heading)
     if level <= 0:
-        mastery_rewards_label.text = "MASTERY REWARDS  •  SERVER PROGRESS NOT AVAILABLE"
+        var unavailable := Label.new()
+        unavailable.text = "SERVER PROGRESS NOT AVAILABLE"
+        mastery_rewards_label.add_child(unavailable)
         return
-    var tier_names := {
-        5: "SKILLED", 10: "EXPERT", 15: "ELITE"
-    }
-    var lines: Array[String] = ["MASTERY MILESTONE GIFTS"]
+    var selected_character := equipped_character_id
+    for value in catalog_assets:
+        if value is Dictionary and int(value.get("abilityLevel", 0)) == level and str(value.get("type", "")) == "character":
+            selected_character = str(value.get("id", equipped_character_id))
+            if selected_character == previewing_asset_id:
+                break
     for milestone in range(5, 101, 5):
         var reward_name := "MASTERY PROFILE BADGE"
         if milestone == 5:
@@ -560,12 +571,52 @@ func _update_mastery_rewards(level: int) -> void:
             reward_name = "SPECIAL PROFILE FRAME"
         elif milestone % 10 == 0:
             reward_name = "RARE PROFILE TITLE"
-        var state := "REACHED" if level >= milestone else "UPCOMING"
-        var tier_note := "  •  " + str(tier_names[milestone]) if tier_names.has(milestone) else ""
-        lines.append("LV %d%s  •  %s  •  %s" % [milestone, tier_note, reward_name, state])
-    lines.append("Milestone gift roadmap • cosmetic-only concepts")
-    lines.append("Rewards are previews; automatic granting and claiming are not enabled yet.")
-    mastery_rewards_label.text = "\n".join(PackedStringArray(lines))
+        var row := HBoxContainer.new()
+        mastery_rewards_label.add_child(row)
+        var info := Label.new()
+        info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        info.text = "LV %d  •  %s  •  %s" % [milestone, reward_name, "UNLOCKED" if level >= milestone else "LOCKED"]
+        info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+        row.add_child(info)
+        var claim := Button.new()
+        claim.custom_minimum_size = Vector2(112, 34)
+        if level < milestone:
+            claim.text = "LOCKED"
+            claim.disabled = true
+        elif mastery_claimed_local.has(selected_character + ":" + str(milestone)):
+            claim.text = "CLAIMED"
+            claim.disabled = true
+        else:
+            claim.text = "CLAIM"
+            claim.pressed.connect(_claim_mastery_reward.bind(selected_character, milestone))
+        row.add_child(claim)
+    var footer := Label.new()
+    footer.text = "Cosmetic rewards • one claim per character and milestone"
+    footer.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    mastery_rewards_label.add_child(footer)
+
+func _claim_mastery_reward(character_id: String, milestone_level: int) -> void:
+    if not is_instance_valid(backend) or pending_mastery_level != 0:
+        return
+    pending_mastery_level = milestone_level
+    status_label.text = "Verifying mastery level and claiming your gift…"
+    _update_mastery_rewards(_selected_character_mastery_level())
+    backend.claim_mastery_milestone_reward(character_id, milestone_level)
+
+func _selected_character_mastery_level() -> int:
+    for value in catalog_assets:
+        if value is Dictionary and str(value.get("id", "")) == previewing_asset_id:
+            return int(value.get("abilityLevel", 0))
+    return 0
+
+func _on_mastery_reward_claim_completed(result: Dictionary) -> void:
+    var character_id := str(result.get("characterId", previewing_asset_id))
+    var milestone := int(result.get("milestoneLevel", pending_mastery_level))
+    if milestone >= 5:
+        mastery_claimed_local[character_id + ":" + str(milestone)] = true
+    pending_mastery_level = 0
+    status_label.text = "Gift claimed: %s" % str(result.get("rewardName", "MASTERY REWARD"))
+    refresh_collection()
 
 func _on_wallet_received(wallet: Dictionary) -> void:
     wallet_label.text = "GOLD COINS  •  %s" % _format_amount(int(wallet.get("goldCoins", 0)))
@@ -648,7 +699,8 @@ func _on_equip_completed(_result: Dictionary) -> void:
     refresh_collection()
 
 func _on_request_failed(action: String, message: String) -> void:
-    if action in ["collection", "collection_purchase", "collection_equip"]:
+    if action in ["collection", "collection_purchase", "collection_equip", "mastery_reward_claim"]:
+        pending_mastery_level = 0
         _set_actions_disabled(false)
         status_label.text = message
         pending_asset_id = ""
