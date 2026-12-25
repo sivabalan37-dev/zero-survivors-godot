@@ -604,7 +604,8 @@ func _apply_remote_player_entry(entry: Dictionary) -> void:
     var remote_team_index := int(entry.get("teamIndex", -2))
     var remote_connected := bool(entry.get("connected", false))
     if local_team_index >= 0 and remote_team_index == local_team_index and remote_connected and not eliminated:
-        teammate_positions[player_ref] = {"position": target, "label": "S"}
+        var teammate_slot := int(entry.get("teamPosition", 0)) + 1
+        teammate_positions[player_ref] = {"position": target, "label": str(teammate_slot)}
     else:
         teammate_positions.erase(player_ref)
     if is_instance_valid(minimap):
