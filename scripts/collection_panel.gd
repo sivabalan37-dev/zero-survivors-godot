@@ -544,19 +544,28 @@ func _update_mastery_rewards(level: int) -> void:
     if level <= 0:
         mastery_rewards_label.text = "MASTERY REWARDS  •  SERVER PROGRESS NOT AVAILABLE"
         return
-    var reward_rows := [
-        {"tier": "NOVICE", "min": 1, "reward": "STANDARD SKILL AURA", "color": "#63C7FF"},
-        {"tier": "SKILLED", "min": 5, "reward": "BRIGHT SKILL AURA", "color": "#55D6A0"},
-        {"tier": "EXPERT", "min": 10, "reward": "RADIANT SKILL AURA", "color": "#B58BFF"},
-        {"tier": "ELITE", "min": 15, "reward": "PRISMATIC SKILL AURA", "color": "#FFD166"}
-    ]
-    var lines: Array[String] = ["MASTERY COSMETIC REWARDS"]
-    for reward in reward_rows:
-        var unlocked := level >= int(reward.min)
-        var state := "UNLOCKED" if unlocked else "LOCKED • LV %d" % int(reward.min)
-        lines.append("%s  •  %s  •  %s" % [str(reward.tier), str(reward.reward), state])
-    lines.append("Cosmetic effects only • no gameplay stat bonuses")
-    mastery_rewards_label.text = "\n".join(PackedStringArray(lines))
+    var tier_names := {
+        5: "SKILLED", 10: "EXPERT", 15: "ELITE"
+    }
+    var lines: Array[String] = ["MASTERY MILESTONE GIFTS"]
+    for milestone in range(5, 101, 5):
+        var reward_name := "MASTERY PROFILE BADGE"
+        if milestone == 5:
+            reward_name = "BRIGHT SKILL AURA"
+        elif milestone == 10:
+            reward_name = "RADIANT SKILL AURA"
+        elif milestone == 15:
+            reward_name = "PRISMATIC SKILL AURA"
+        elif milestone % 20 == 0:
+            reward_name = "SPECIAL PROFILE FRAME"
+        elif milestone % 10 == 0:
+            reward_name = "RARE PROFILE TITLE"
+        var state := "REACHED" if level >= milestone else "UPCOMING"
+        var tier_note := "  •  " + str(tier_names[milestone]) if tier_names.has(milestone) else ""
+        lines.append("LV %d%s  •  %s  •  %s" % [milestone, tier_note, reward_name, state])
+    lines.append("Milestone gift roadmap • cosmetic-only concepts")
+    lines.append("Rewards are previews; automatic granting and claiming are not enabled yet.")
+    mastery_rewards_label.text = "\\n".join(PackedStringArray(lines))
 
 func _on_wallet_received(wallet: Dictionary) -> void:
     wallet_label.text = "GOLD COINS  •  %s" % _format_amount(int(wallet.get("goldCoins", 0)))
