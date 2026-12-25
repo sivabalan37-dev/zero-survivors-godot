@@ -66,3 +66,27 @@ export async function claimMasteryMilestoneReward(env, uid, body) {
     alreadyClaimed: Number(insertResult?.meta?.changes || 0) === 0
   };
 }
+
+const EQUIPPABLE_REWARD_TYPES = new Set(["profile_frame", "profile_title", "profile_badge", "skill_aura_bright", "skill_aura_radiant", "skill_aura_prismatic"]);
+
+export async function equipMasteryCosmetic(env, uid, body) {
+  if (!env.DB) throw rewardError("DATABASE_UNAVAILABLE", "Mastery rewards are not configured.", 503);
+  const rewardId = body?.rewardId;
+  if (typeof rewardId !== "string" || !/^mastery_(?:[5-9]|[1-9][0-9]|100)_[a-z_]{3,40}$/.test(rewardId)) {
+    throw rewardError("INVALID_REWARD", "Choose a valid mastery gift.", 400);
+  }
+  const owned = await env.DB.prepare(
+    "SELECT reward_id AS rewardId FROM player_mastery_milestone_rewards WHERE user_id = ? AND reward_id = ? LIMIT 1"
+  ).bind(uid, rewardId).first();
+  if (!owned) throw rewardError("MASTERY_REWARD_NOT_OWNED", "Claim this mastery gift before equipping it.", 403);
+  const reward = Object.values(MASTERY_REWARD_CATALOG).find((entry) => entry.rewardId === rewardId);
+  if (!reward || !EQUIPPABLE_REWARD_TYPES.has(reward.rewardType)) {
+    throw rewardError("REWARD_NOT_EQUIPPABLE", "This mastery gift cannot be equipped.", 400);
+  }
+  const slot = reward.rewardType.startsWith("skill_aura_") ? "skill_aura" : reward.rewardType;
+  const now = Math.floor(Date.now() / 1000);
+  await env.DB.prepare(
+    "INSERT INTO player_mastery_equipped_cosmetics (user_id, slot, reward_id, equipped_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, slot) DO UPDATE SET reward_id = excluded.reward_id, equipped_at = excluded.equipped_at"
+  ).bind(uid, slot, rewardId, now).run();
+  return { rewardId, rewardType: reward.rewardType, slot, equippedAt: now };
+}
