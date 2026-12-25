@@ -26,6 +26,7 @@ var detail_label: Label
 var mastery_label: Label
 var mastery_bar: ProgressBar
 var mastery_rewards_label: VBoxContainer
+var mastery_title_preview_label: Label
 var mastery_claimed_local: Dictionary = {}
 var mastery_claim_history: Array = []
 var equipped_mastery_cosmetics: Dictionary = {}
@@ -161,6 +162,11 @@ func _build_ui() -> void:
     mastery_rewards_label = VBoxContainer.new()
     mastery_rewards_label.add_theme_constant_override("separation", 4)
     preview_details.add_child(mastery_rewards_label)
+    mastery_title_preview_label = Label.new()
+    mastery_title_preview_label.text = "TITLE PREVIEW  •  NO TITLE SELECTED"
+    mastery_title_preview_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    mastery_title_preview_label.add_theme_color_override("font_color", Color("#FFD166"))
+    preview_details.add_child(mastery_title_preview_label)
 
     var tabs := HBoxContainer.new()
     column.add_child(tabs)
@@ -336,6 +342,12 @@ func _render_claimed_gifts() -> void:
         else:
             reward_type = "profile_badge"
         var slot := "skill_aura" if reward_type.begins_with("skill_aura_") else reward_type
+        if reward_type == "profile_title":
+            var preview_title := Button.new()
+            preview_title.text = "PREVIEW TITLE"
+            preview_title.custom_minimum_size = Vector2(120, 32)
+            preview_title.pressed.connect(_preview_mastery_title.bind(reward_id))
+            row.add_child(preview_title)
         var equip := Button.new()
         equip.custom_minimum_size = Vector2(96, 32)
         if equipped_mastery_cosmetics.get(slot, "") == reward_id:
@@ -710,6 +722,18 @@ func _selected_character_mastery_level() -> int:
         if value is Dictionary and str(value.get("id", "")) == previewing_asset_id:
             return int(value.get("abilityLevel", 0))
     return 0
+
+func _preview_mastery_title(reward_id: String) -> void:
+    if not reward_id.begins_with("mastery_") or not reward_id.ends_with("_profile_title"):
+        return
+    var parts := reward_id.split("_")
+    if parts.size() < 4 or not parts[1].is_valid_int():
+        return
+    var level := int(parts[1])
+    if level < 5 or level > 100 or level % 5 != 0:
+        return
+    mastery_title_preview_label.text = "TITLE PREVIEW  •  MASTERY LV %d" % level
+    status_label.text = "Previewing the Level %d mastery title. Preview only — not equipped." % level
 
 func _equip_mastery_gift(reward_id: String) -> void:
     if not is_instance_valid(backend):
