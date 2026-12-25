@@ -186,10 +186,13 @@ func _build_ui() -> void:
     member_manage_row.add_child(squad_member_remove_input)
     squad_remove_button = Button.new()
     squad_remove_button.text = "REMOVE"
+    squad_remove_button.visible = false
+    squad_member_remove_input.visible = false
     squad_remove_button.pressed.connect(_remove_squad_member)
     member_manage_row.add_child(squad_remove_button)
     squad_leave_button = Button.new()
     squad_leave_button.text = "LEAVE SQUAD"
+    squad_leave_button.visible = false
     squad_leave_button.pressed.connect(_leave_squad)
     column.add_child(squad_leave_button)
 
