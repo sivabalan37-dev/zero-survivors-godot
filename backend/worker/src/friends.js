@@ -96,5 +96,11 @@ export async function respondToFriendRequest(env, userId, requestId, accept) {
       "INSERT OR IGNORE INTO player_friends (user_id, friend_user_id, created_at) SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM player_friend_requests WHERE request_id = ? AND status = 'accepted')"
     ).bind(request.fromUserId, userId, now, requestId)
   ]);
+  const finalState = await env.DB.prepare(
+    "SELECT status FROM player_friend_requests WHERE request_id = ? AND to_user_id = ? LIMIT 1"
+  ).bind(requestId, userId).first();
+  if (finalState?.status !== "accepted") {
+    throw friendError("REQUEST_ALREADY_HANDLED", "This friend request was already handled.", 409);
+  }
   return { accepted: true };
 }
