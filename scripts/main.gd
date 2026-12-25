@@ -135,7 +135,7 @@ var team_chat_panel: Control
 var team_status_panel: Control
 var lobby_hub: Control
 var lobby_backdrop: Control
-var lobby_wallet_label: Label
+var lobby_wallet_label: Button
 var lobby_account_status_label: Label
 var lobby_identity_label: Label
 var lobby_avatar_label: Button
@@ -1075,10 +1075,12 @@ func _build_lobby_hub() -> void:
     brand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     top_row.add_child(brand)
 
-    lobby_wallet_label = Label.new()
+    lobby_wallet_label = Button.new()
     lobby_wallet_label.text = "DIAMONDS  —     GOLD  —"
-    lobby_wallet_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-    lobby_wallet_label.add_theme_font_size_override("font_size", 17)
+    lobby_wallet_label.tooltip_text = "Open Shop and view your server wallet"
+    lobby_wallet_label.custom_minimum_size = Vector2(210, 42)
+    lobby_wallet_label.add_theme_font_size_override("font_size", 15)
+    lobby_wallet_label.pressed.connect(_open_lobby_section.bind("shop"))
     top_row.add_child(lobby_wallet_label)
 
     lobby_account_status_label = Label.new()
@@ -1094,21 +1096,6 @@ func _build_lobby_hub() -> void:
     lobby_avatar_label.add_theme_font_size_override("font_size", 15)
     lobby_avatar_label.add_theme_color_override("font_color", Color("#8EC7FF"))
     lobby_avatar_label.pressed.connect(_open_lobby_section.bind("collection"))
-    top_row.add_child(lobby_avatar_label)
-
-    lobby_identity_label = Label.new()
-    lobby_identity_label.text = "GUEST PLAYER"
-    lobby_identity_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-    lobby_identity_label.add_theme_font_size_override("font_size", 13)
-    top_row.add_child(lobby_identity_label)
-
-    lobby_avatar_label = Label.new()
-    lobby_avatar_label.text = "G"
-    lobby_avatar_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    lobby_avatar_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-    lobby_avatar_label.custom_minimum_size = Vector2(36, 36)
-    lobby_avatar_label.add_theme_font_size_override("font_size", 17)
-    lobby_avatar_label.add_theme_color_override("font_color", Color("#8EC7FF"))
     top_row.add_child(lobby_avatar_label)
 
     lobby_identity_label = Label.new()
