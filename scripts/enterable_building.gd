@@ -12,6 +12,7 @@ var door_pivot: Node3D
 var door_is_open := false
 var player_in_range := false
 var interact_button: Button
+var interaction_panel: PanelContainer
 var status_label: Label
 
 func _ready() -> void:
@@ -145,19 +146,19 @@ func _build_interaction_ui() -> void:
 	var layer := CanvasLayer.new()
 	layer.name = "BuildingInteractionUI"
 	add_child(layer)
-	var panel := PanelContainer.new()
-	panel.visible = false
-	panel.anchor_left = 1.0
-	panel.anchor_top = 1.0
-	panel.anchor_right = 1.0
-	panel.anchor_bottom = 1.0
-	panel.offset_left = -210
-	panel.offset_top = -112
-	panel.offset_right = -24
-	panel.offset_bottom = -24
-	layer.add_child(panel)
+	interaction_panel = PanelContainer.new()
+	interaction_panel.visible = false
+	interaction_panel.anchor_left = 1.0
+	interaction_panel.anchor_top = 1.0
+	interaction_panel.anchor_right = 1.0
+	interaction_panel.anchor_bottom = 1.0
+	interaction_panel.offset_left = -210
+	interaction_panel.offset_top = -112
+	interaction_panel.offset_right = -24
+	interaction_panel.offset_bottom = -24
+	layer.add_child(interaction_panel)
 	var column := VBoxContainer.new()
-	panel.add_child(column)
+	interaction_panel.add_child(column)
 	status_label = Label.new()
 	status_label.text = "GREENFALL HOUSE"
 	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -171,12 +172,12 @@ func _build_interaction_ui() -> void:
 func _on_doorway_body_entered(body: Node3D) -> void:
 	if body is CharacterBody3D:
 		player_in_range = true
-		interact_button.get_parent().get_parent().visible = true
+		interaction_panel.visible = true
 
 func _on_doorway_body_exited(body: Node3D) -> void:
 	if body is CharacterBody3D:
 		player_in_range = false
-		interact_button.get_parent().get_parent().visible = false
+		interaction_panel.visible = false
 
 func _toggle_door() -> void:
 	if not player_in_range or not is_instance_valid(door_pivot):
