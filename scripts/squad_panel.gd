@@ -160,11 +160,27 @@ func _on_squad_received(result: Dictionary) -> void:
             members_list.add_child(row)
             var label := Label.new()
             var role := " • LEADER" if bool(member.get("isLeader", false)) else ""
-            var state := "READY" if bool(member.get("ready", false)) else "NOT READY"
-            var online := "ONLINE" if bool(member.get("online", false)) else "OFFLINE"
-            label.text = "%s%s\n%s • %s" % [username, role, state, online]
+            label.text = "%s%s" % [username, role]
             label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
             row.add_child(label)
+
+            var status_column := VBoxContainer.new()
+            status_column.add_theme_constant_override("separation", 2)
+            row.add_child(status_column)
+            var is_online := bool(member.get("online", false))
+            var connection := Label.new()
+            connection.text = "● ONLINE" if is_online else "○ OFFLINE"
+            connection.add_theme_font_size_override("font_size", 11)
+            connection.add_theme_color_override("font_color", Color("#72D69A") if is_online else Color("#8995A3"))
+            connection.tooltip_text = "Connection status from the latest squad server update."
+            status_column.add_child(connection)
+
+            var is_ready := bool(member.get("ready", false))
+            var ready_status := Label.new()
+            ready_status.text = "✓ READY" if is_ready else "— NOT READY"
+            ready_status.add_theme_font_size_override("font_size", 11)
+            ready_status.add_theme_color_override("font_color", Color("#72D69A") if is_ready else Color("#E2B86B"))
+            status_column.add_child(ready_status)
             if is_self:
                 self_ready = bool(member.get("ready", false))
             elif leader_mode:
