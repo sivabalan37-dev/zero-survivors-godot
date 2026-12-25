@@ -25,7 +25,7 @@ class AndroidLiveKitExportPlugin extends EditorExportPlugin:
     func _get_android_libraries(_platform: EditorExportPlatform, debug: bool) -> PackedStringArray:
         var variant := "debug" if debug else "release"
         return PackedStringArray([
-            "res://addons/zero_survivors_livekit/bin/%s/ZeroSurvivorsLiveKit-%s.aar" % [variant, variant]
+            "zero_survivors_livekit/bin/%s/ZeroSurvivorsLiveKit-%s.aar" % [variant, variant]
         ])
 
     func _get_android_dependencies(_platform: EditorExportPlatform, _debug: bool) -> PackedStringArray:
