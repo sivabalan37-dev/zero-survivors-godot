@@ -506,7 +506,7 @@ func _process(delta: float) -> void:
         elif match_ping_sent_at_ms > 0 and now_ms - match_ping_sent_at_ms > 10000:
             match_ping_sent_at_ms = 0
             match_ping_ms = -1
-            match_ping_updated.emit(-1, "unknown")
+            match_ping_updated.emit(-1, "timeout")
             match_ping_timer = 0.0
         while match_socket.get_available_packet_count() > 0:
             var packet := match_socket.get_packet()
