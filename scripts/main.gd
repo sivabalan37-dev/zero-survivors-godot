@@ -152,6 +152,8 @@ var lobby_friend_request_count := 0
 var lobby_squad_invite_count := 0
 var lobby_friend_invite_previews: Array[String] = []
 var lobby_squad_invite_previews: Array[String] = []
+var lobby_notification_refreshing := false
+var lobby_notification_refresh_button: Button
 var lobby_nav_buttons: Dictionary = {}
 var lobby_hero_title: Label
 var lobby_hero_role: Label
@@ -1359,20 +1361,10 @@ func _build_lobby_hub() -> void:
     lobby_notification_summary.text = "Waiting for social updates."
     lobby_notification_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     inbox_column.add_child(lobby_notification_summary)
-    var inbox_refresh := Button.new()
-    inbox_refresh.text = "REFRESH INVITATIONS"
-    inbox_refresh.pressed.connect(func():
-        if not is_instance_valid(backend_client):
-            lobby_notification_summary.text = "Social service is unavailable."
-            return
-        if not backend_client.has_method("get_friends") or not backend_client.has_method("get_squad"):
-            lobby_notification_summary.text = "Refresh is unavailable right now."
-            return
-        lobby_notification_summary.text = "Refreshing friend requests and squad invitations..."
-        backend_client.call("get_friends")
-        backend_client.call("get_squad")
-    )
-    inbox_column.add_child(inbox_refresh)
+    lobby_notification_refresh_button = Button.new()
+    lobby_notification_refresh_button.text = "REFRESH INVITATIONS"
+    lobby_notification_refresh_button.pressed.connect(_start_lobby_notification_refresh)
+    inbox_column.add_child(lobby_notification_refresh_button)
     var friend_inbox := Button.new()
     friend_inbox.text = "OPEN FRIEND REQUESTS"
     friend_inbox.pressed.connect(func():
@@ -1444,6 +1436,10 @@ func _on_lobby_friends_updated(result: Dictionary) -> void:
                 sender = "PLAYER"
             lobby_friend_invite_previews.append(sender)
     _refresh_lobby_notification_summary()
+    if lobby_notification_refreshing:
+        lobby_notification_refresh_button.disabled = true
+        lobby_notification_refresh_button.text = "REFRESHING SQUAD INVITATIONS..."
+        backend_client.call("get_squad")
 
 func _on_lobby_squad_updated(result: Dictionary) -> void:
     if not is_instance_valid(lobby_social_status_label):
@@ -1459,6 +1455,8 @@ func _on_lobby_squad_updated(result: Dictionary) -> void:
                 sender = "PLAYER"
             lobby_squad_invite_previews.append(sender)
     _refresh_lobby_notification_summary()
+    if lobby_notification_refreshing:
+        _finish_lobby_notification_refresh("Invitations updated.")
     if squad.is_empty():
         lobby_social_status_label.text += "\nNO ACTIVE SQUAD"
         return
@@ -1469,6 +1467,18 @@ func _on_lobby_squad_updated(result: Dictionary) -> void:
             ready_count += 1
     var friend_summary := lobby_social_status_label.text.split("\n")[0]
     lobby_social_status_label.text = "%s\nSQUAD  •  %d/%d READY" % [friend_summary, ready_count, members.size()]
+
+func _start_lobby_notification_refresh() -> void:
+    if lobby_notification_refreshing:
+        return
+    if not is_instance_valid(backend_client) or not backend_client.has_valid_session():
+        _finish_lobby_notification_refresh("Sign in to refresh invitations.")
+        return
+    lobby_notification_refreshing = true
+    lobby_notification_refresh_button.disabled = true
+    lobby_notification_refresh_button.text = "REFRESHING FRIEND REQUESTS..."
+    lobby_notification_summary.text = "Refreshing friend requests..."
+    backend_client.call("get_friends")
 
 func _toggle_lobby_notifications() -> void:
     if is_instance_valid(lobby_notification_panel):
@@ -1802,10 +1812,20 @@ func _on_item_use_updated(details: Dictionary) -> void:
     ]
     notice_time = 3.0
 
-func _on_backend_request_failed(_action: String, message: String) -> void:
+func _on_backend_request_failed(action: String, message: String) -> void:
+    if lobby_notification_refreshing and action in ["friends", "squad"]:
+        _finish_lobby_notification_refresh("Refresh failed: %s" % message)
     if is_instance_valid(pickup_notice):
         pickup_notice.text = message
         notice_time = 4.0
+
+func _finish_lobby_notification_refresh(message: String) -> void:
+    lobby_notification_refreshing = false
+    if is_instance_valid(lobby_notification_refresh_button):
+        lobby_notification_refresh_button.disabled = false
+        lobby_notification_refresh_button.text = "REFRESH INVITATIONS"
+    if is_instance_valid(lobby_notification_summary):
+        lobby_notification_summary.text = "%s\n\n%s" % [message, lobby_notification_summary.text]
 
 func _on_arsenal_equip_requested(weapon_id: String) -> void:
     if weapon_id not in ["arc_tool", "pulse_carbine", "nova_repeater"]:
