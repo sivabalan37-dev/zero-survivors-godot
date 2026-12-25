@@ -16,7 +16,7 @@ export function createEnergyWall({ wallId, ownerId, x, z, facing, now = Date.now
   return Object.freeze({
     wallId,
     ownerId,
-    position: { x, z },
+    position: Object.freeze({ x, z }),
     facing: Math.atan2(Math.sin(facing), Math.cos(facing)),
     width: ENERGY_WALL.width,
     height: ENERGY_WALL.height,
