@@ -1,16 +1,39 @@
 extends Control
-## Team roster status and a permission-safe voice UI foundation.
-## Voice transport is intentionally inactive until a trusted voice service is integrated.
+## Team roster and opt-in LiveKit voice controls.
+## Joining voice is player initiated; microphone remains muted until separately enabled.
+
+var backend: Node
 var panel: PanelContainer
 var roster_box: VBoxContainer
-var mic_button: Button
-var mute_button: Button
+var join_voice_button: Button
+var microphone_button: Button
+var leave_voice_button: Button
 var voice_status: Label
+var voice_singleton: Object
+var active_match_id := ""
+var active_mode := "solo"
+var active_region := "asia"
+var voice_request_pending := false
+var voice_connected := false
+var microphone_enabled := false
 var muted := true
-var microphone_permission_requested := false
+var poll_accumulator := 0.0
 
 func _ready() -> void:
     _build_ui()
+    if is_instance_valid(backend):
+        if backend.has_signal("voice_join_grant_received"):
+            backend.voice_join_grant_received.connect(_on_voice_join_grant)
+        if backend.has_signal("request_failed"):
+            backend.request_failed.connect(_on_backend_request_failed)
+    _refresh_voice_controls()
+
+func _process(delta: float) -> void:
+    poll_accumulator += delta
+    if poll_accumulator < 0.25:
+        return
+    poll_accumulator = 0.0
+    _poll_voice_state()
 
 func _build_ui() -> void:
     var toggle := Button.new()
@@ -32,10 +55,10 @@ func _build_ui() -> void:
     panel.anchor_right = 1.0
     panel.anchor_top = 0.0
     panel.anchor_bottom = 0.0
-    panel.offset_left = -300
+    panel.offset_left = -310
     panel.offset_right = -14
     panel.offset_top = 130
-    panel.offset_bottom = 390
+    panel.offset_bottom = 470
     panel.z_index = 29
     panel.visible = false
     add_child(panel)
@@ -49,28 +72,50 @@ func _build_ui() -> void:
     roster_box = VBoxContainer.new()
     layout.add_child(roster_box)
 
-    var divider := HSeparator.new()
-    layout.add_child(divider)
+    layout.add_child(HSeparator.new())
     var voice_title := Label.new()
-    voice_title.text = "VOICE CONTROLS"
+    voice_title.text = "OPTIONAL TEAM VOICE"
     voice_title.add_theme_font_size_override("font_size", 14)
     layout.add_child(voice_title)
+
     voice_status = Label.new()
-    voice_status.text = "LiveKit authorization is prepared. Android audio client is not installed yet."
+    voice_status.text = "Voice is optional. Your microphone starts muted."
     voice_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     layout.add_child(voice_status)
 
-    mic_button = Button.new()
-    mic_button.text = "VOICE CLIENT NOT INSTALLED"
-    mic_button.disabled = true
-    layout.add_child(mic_button)
-    mute_button = Button.new()
-    mute_button.text = "VOICE CONTROLS UNAVAILABLE"
-    mute_button.disabled = true
-    layout.add_child(mute_button)
+    join_voice_button = Button.new()
+    join_voice_button.text = "JOIN TEAM VOICE (MUTED)"
+    join_voice_button.pressed.connect(_join_team_voice)
+    layout.add_child(join_voice_button)
+
+    microphone_button = Button.new()
+    microphone_button.text = "ENABLE MICROPHONE"
+    microphone_button.disabled = true
+    microphone_button.pressed.connect(_toggle_microphone)
+    layout.add_child(microphone_button)
+
+    leave_voice_button = Button.new()
+    leave_voice_button.text = "LEAVE VOICE"
+    leave_voice_button.disabled = true
+    leave_voice_button.pressed.connect(_leave_team_voice)
+    layout.add_child(leave_voice_button)
 
 func _toggle_panel() -> void:
     panel.visible = not panel.visible
+
+func configure_voice(backend_ref: Node, match_details: Dictionary, mode: String, region: String) -> void:
+    if voice_connected or voice_request_pending:
+        _leave_team_voice()
+    backend = backend_ref
+    active_match_id = str(match_details.get("matchId", ""))
+    active_mode = mode
+    active_region = region
+    voice_request_pending = false
+    voice_connected = false
+    microphone_enabled = false
+    muted = true
+    voice_singleton = null
+    _refresh_voice_controls()
 
 func update_roster(roster: Array, local_player_ref: String) -> void:
     if not is_instance_valid(roster_box):
@@ -114,22 +159,127 @@ func update_roster(roster: Array, local_player_ref: String) -> void:
         row.add_child(state)
         roster_box.add_child(row)
 
-func _request_microphone_permission() -> void:
-    if OS.get_name() != "Android":
-        voice_status.text = "Microphone permission can be requested on Android."
+func _join_team_voice() -> void:
+    if not Engine.has_singleton("ZeroSurvivorsLiveKit"):
+        voice_status.text = "Android voice plugin is not built or installed yet."
+        _refresh_voice_controls()
         return
-    microphone_permission_requested = true
-    var granted := OS.request_permissions()
-    if granted:
-        voice_status.text = "Android permissions granted. Voice transport is not connected."
-        mic_button.text = "PERMISSION GRANTED"
-        mic_button.disabled = true
+    if not is_instance_valid(backend) or not backend.has_valid_session():
+        voice_status.text = "Sign in before joining team voice."
+        return
+    if active_mode not in ["duo", "squad"] or active_match_id.is_empty():
+        voice_status.text = "Team voice is available only in an active Duo or Squad match."
+        return
+    if voice_request_pending or voice_connected or backend.is_busy():
+        return
+    voice_request_pending = true
+    voice_status.text = "Checking your active team assignment..."
+    _refresh_voice_controls()
+    backend.request_team_voice_join(active_match_id, active_mode, active_region)
+
+func _on_voice_join_grant(grant: Dictionary) -> void:
+    if not voice_request_pending:
+        return
+    voice_request_pending = false
+    if str(grant.get("provider", "")) != "livekit":
+        voice_status.text = "The voice provider returned an unsupported response."
+        _refresh_voice_controls()
+        return
+    var server_url := str(grant.get("serverUrl", ""))
+    var token := str(grant.get("token", ""))
+    if not server_url.begins_with("wss://") or token.is_empty():
+        voice_status.text = "The secure voice connection grant was invalid."
+        _refresh_voice_controls()
+        return
+    if not Engine.has_singleton("ZeroSurvivorsLiveKit"):
+        voice_status.text = "Android voice plugin is not installed."
+        _refresh_voice_controls()
+        return
+    voice_singleton = Engine.get_singleton("ZeroSurvivorsLiveKit")
+    var accepted := bool(voice_singleton.connectToRoom(server_url, token))
+    if not accepted:
+        voice_status.text = "Voice connection could not start. Try again."
     else:
-        voice_status.text = "Permission not granted yet. Check Android app permissions."
-        mic_button.text = "RETRY MICROPHONE PERMISSION"
+        voice_status.text = "Connecting to team voice. Microphone stays OFF."
+    _refresh_voice_controls()
 
-func _toggle_mute() -> void:
-    muted = not muted
-    mute_button.text = "MIC MUTED" if muted else "MIC UNMUTED"
-    voice_status.text = "Voice service not connected. Mute preference saved for this session."
+func _on_backend_request_failed(action: String, message: String) -> void:
+    if action != "voice_join":
+        return
+    voice_request_pending = false
+    voice_status.text = message
+    _refresh_voice_controls()
 
+func _poll_voice_state() -> void:
+    if voice_singleton == null:
+        return
+    var state := str(voice_singleton.getState())
+    microphone_enabled = bool(voice_singleton.isMicrophoneEnabled())
+    voice_connected = state == "connected_muted" or state == "connected_unmuted"
+    muted = not microphone_enabled
+    match state:
+        "connected_muted":
+            voice_status.text = "Connected to your team • MICROPHONE OFF"
+        "connected_unmuted":
+            voice_status.text = "Connected to your team • MICROPHONE ON"
+        "connecting":
+            voice_status.text = "Connecting securely... microphone remains OFF."
+        "disconnecting":
+            voice_status.text = "Leaving team voice..."
+        "disconnected":
+            if not voice_request_pending:
+                voice_status.text = "Not connected. Voice is optional."
+            voice_singleton = null
+        _:
+            if state.begins_with("error:"):
+                voice_status.text = "Voice connection error. Microphone remains OFF."
+                voice_singleton.disconnectFromRoom()
+    _refresh_voice_controls()
+
+func _toggle_microphone() -> void:
+    if not voice_connected or voice_singleton == null:
+        return
+    if microphone_enabled:
+        voice_singleton.setMicrophoneEnabled(false)
+        voice_status.text = "Microphone turning OFF..."
+        return
+    if OS.get_name() != "Android":
+        voice_status.text = "Microphone permission is available in the Android app."
+        return
+    var permission_granted := OS.request_permissions()
+    if not permission_granted:
+        voice_status.text = "Microphone permission was not granted. Voice remains muted."
+        return
+    if bool(voice_singleton.setMicrophoneEnabled(true)):
+        voice_status.text = "Enabling microphone..."
+    else:
+        voice_status.text = "Microphone could not be enabled. Voice remains muted."
+
+func _leave_team_voice() -> void:
+    voice_request_pending = false
+    if voice_singleton != null:
+        voice_singleton.disconnectFromRoom()
+    voice_connected = false
+    microphone_enabled = false
+    muted = true
+    voice_status.text = "Leaving voice. Microphone is OFF."
+    _refresh_voice_controls()
+
+func end_match_voice() -> void:
+    _leave_team_voice()
+    active_match_id = ""
+    active_mode = "solo"
+    active_region = "asia"
+    voice_status.text = "Match ended. Team voice disconnected."
+    _refresh_voice_controls()
+
+func _refresh_voice_controls() -> void:
+    if not is_instance_valid(join_voice_button):
+        return
+    var plugin_available := Engine.has_singleton("ZeroSurvivorsLiveKit")
+    var valid_team_match := not active_match_id.is_empty() and active_mode in ["duo", "squad"]
+    join_voice_button.disabled = not plugin_available or not valid_team_match or voice_request_pending or voice_connected
+    join_voice_button.text = "CONNECTING..." if voice_request_pending else "JOIN TEAM VOICE (MUTED)"
+    microphone_button.disabled = not voice_connected
+    microphone_button.text = "MUTE MICROPHONE" if microphone_enabled else "ENABLE MICROPHONE"
+    leave_voice_button.disabled = not voice_connected and not voice_request_pending
