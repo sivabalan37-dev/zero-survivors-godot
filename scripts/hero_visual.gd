@@ -181,6 +181,40 @@ func play_reload_action(weapon_id: String, duration: float = 1.0) -> void:
 func play_hit_reaction() -> void:
     play_action("hit", 0.28)
 
+
+func play_mastery_skill_visual(effect_id: String) -> void:
+    # Server-provided visual IDs affect cosmetics only; reject unknown variants.
+    var accent := Color("#72eaff")
+    if effect_id.ends_with("_bright"):
+        accent = Color("#8dffcf")
+    elif effect_id.ends_with("_radiant"):
+        accent = Color("#c69aff")
+    elif effect_id.ends_with("_prismatic"):
+        accent = Color("#ffe58a")
+    elif not effect_id.ends_with("_standard"):
+        return
+    var ring := MeshInstance3D.new()
+    ring.name = "MasterySkillVisual"
+    var mesh := TorusMesh.new()
+    mesh.inner_radius = 0.52
+    mesh.outer_radius = 0.68
+    ring.mesh = mesh
+    ring.position = Vector3(0.0, 0.88, 0.0)
+    ring.rotation.x = PI * 0.5
+    ring.scale = Vector3.ONE * 0.45
+    var material := StandardMaterial3D.new()
+    material.albedo_color = Color(accent, 0.92)
+    material.emission_enabled = true
+    material.emission = accent
+    material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    ring.material_override = material
+    add_child(ring)
+    var tween := create_tween()
+    tween.set_parallel(true)
+    tween.tween_property(ring, "scale", Vector3.ONE * 1.9, 0.48)
+    tween.tween_property(material, "albedo_color:a", 0.0, 0.48)
+    tween.chain().tween_callback(ring.queue_free)
+
 func play_shield_break() -> void:
     var ring := MeshInstance3D.new()
     ring.name = "ShieldBreakFlash"
