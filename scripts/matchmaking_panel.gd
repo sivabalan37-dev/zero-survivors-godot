@@ -1,5 +1,6 @@
 extends Control
 ## Mobile-friendly matchmaking overlay using the shared authenticated backend client.
+## Reconnects to the same assigned match after transient socket loss.
 
 var backend: Node
 var mode_select: OptionButton
@@ -10,11 +11,18 @@ var join_button: Button
 var leave_button: Button
 var refresh_button: Button
 var connect_button: Button
+var stop_reconnect_button: Button
 var poll_timer: Timer
+var reconnect_timer: Timer
 var queue_active := false
 var last_match_id := ""
 var matched_mode := "solo"
 var matched_region := "asia"
+var reconnect_enabled := false
+var reconnect_attempt := 0
+var match_finished := false
+const RECONNECT_DELAYS := [2.0, 4.0, 8.0, 16.0, 30.0]
+const MAX_RECONNECT_ATTEMPTS := 5
 
 func _ready() -> void:
     mouse_filter = Control.MOUSE_FILTER_STOP
@@ -26,6 +34,12 @@ func _ready() -> void:
     poll_timer.timeout.connect(_poll_status)
     add_child(poll_timer)
 
+    reconnect_timer = Timer.new()
+    reconnect_timer.name = "MatchReconnectTimer"
+    reconnect_timer.one_shot = true
+    reconnect_timer.timeout.connect(_attempt_reconnect)
+    add_child(reconnect_timer)
+
     if is_instance_valid(backend):
         backend.matchmaking_ticket_updated.connect(_on_ticket_updated)
         backend.request_failed.connect(_on_request_failed)
@@ -34,6 +48,8 @@ func _ready() -> void:
         backend.match_instance_connected.connect(_on_match_instance_connected)
         backend.match_instance_state_updated.connect(_on_match_instance_state_updated)
         backend.match_instance_disconnected.connect(_on_match_instance_disconnected)
+        if backend.has_signal("match_results_received"):
+            backend.match_results_received.connect(_on_match_results_received)
     if is_instance_valid(backend) and backend.has_valid_session():
         status_label.text = "Game server connected. Ready to search."
         detail_label.text = "Choose Solo, Duo or Squad and your region."
@@ -138,6 +154,12 @@ func _build_ui() -> void:
     connect_button.pressed.connect(_connect_to_match)
     column.add_child(connect_button)
 
+    stop_reconnect_button = Button.new()
+    stop_reconnect_button.text = "STOP AUTO-RECONNECT"
+    stop_reconnect_button.visible = false
+    stop_reconnect_button.pressed.connect(_stop_auto_reconnect)
+    column.add_child(stop_reconnect_button)
+
 func _add_field(parent: VBoxContainer, caption: String, selector: OptionButton) -> void:
     var row := HBoxContainer.new()
     parent.add_child(row)
@@ -167,7 +189,9 @@ func _join_queue() -> void:
     if backend.is_busy():
         status_label.text = "Another server request is running."
         return
+    _stop_auto_reconnect()
     last_match_id = ""
+    match_finished = false
     status_label.text = "Connecting to the matchmaking queue…"
     detail_label.text = "Mode: %s • Region: %s • Ready party members will stay together." % [mode_select.get_item_text(mode_select.selected), region_select.get_item_text(region_select.selected)]
     backend.join_matchmaking(_selected_mode(), _selected_region())
@@ -176,11 +200,62 @@ func _join_queue() -> void:
 func _connect_to_match() -> void:
     if last_match_id.is_empty() or not is_instance_valid(backend):
         return
-    if backend.is_busy() or backend.is_match_connected():
+    if backend.is_busy() or backend.is_match_connected() or backend.is_match_connecting():
+        return
+    reconnect_enabled = true
+    reconnect_attempt = 0
+    match_finished = false
+    _request_same_match_connection()
+
+func _request_same_match_connection() -> void:
+    if not reconnect_enabled or match_finished or last_match_id.is_empty():
+        return
+    if not is_instance_valid(backend) or not backend.has_valid_session():
+        _stop_auto_reconnect()
+        status_label.text = "SIGN-IN REQUIRED"
+        detail_label.text = "Your game session expired. Sign in again before reconnecting."
         return
     status_label.text = "REQUESTING SECURE MATCH CONNECTION"
-    detail_label.text = "Verifying your player assignment and preparing the one-time connection grant."
+    detail_label.text = "Rejoining your assigned match. Your player state is restored by the server."
     backend.request_match_connection(last_match_id, matched_mode, matched_region)
+    _refresh_controls()
+
+func _schedule_reconnect() -> void:
+    if not reconnect_enabled or match_finished or last_match_id.is_empty():
+        return
+    if reconnect_attempt >= MAX_RECONNECT_ATTEMPTS:
+        reconnect_enabled = false
+        status_label.text = "AUTO-RECONNECT PAUSED"
+        detail_label.text = "Five attempts were unsuccessful. You can manually try CONNECT TO MATCH."
+        _refresh_controls()
+        return
+    var delay_seconds: float = RECONNECT_DELAYS[reconnect_attempt]
+    reconnect_attempt += 1
+    status_label.text = "CONNECTION INTERRUPTED • RETRYING"
+    detail_label.text = "Reconnect attempt %d of %d in %.0f seconds. Your match assignment is being kept." % [reconnect_attempt, MAX_RECONNECT_ATTEMPTS, delay_seconds]
+    reconnect_timer.start(delay_seconds)
+    _refresh_controls()
+
+func _attempt_reconnect() -> void:
+    if not reconnect_enabled or match_finished or last_match_id.is_empty():
+        return
+    if not is_instance_valid(backend) or not backend.has_valid_session():
+        _stop_auto_reconnect()
+        status_label.text = "SIGN-IN REQUIRED"
+        detail_label.text = "Sign in again to reconnect to this match."
+        return
+    if backend.is_busy() or backend.is_match_connected() or backend.is_match_connecting():
+        reconnect_timer.start(1.0)
+        return
+    _request_same_match_connection()
+
+func _stop_auto_reconnect() -> void:
+    reconnect_enabled = false
+    reconnect_attempt = 0
+    if is_instance_valid(reconnect_timer):
+        reconnect_timer.stop()
+    if is_instance_valid(stop_reconnect_button):
+        stop_reconnect_button.visible = false
     _refresh_controls()
 
 func _leave_queue() -> void:
@@ -212,6 +287,8 @@ func _on_ticket_updated(ticket: Dictionary) -> void:
             last_match_id = str(ticket.get("matchId", ""))
             matched_mode = _selected_mode()
             matched_region = _selected_region()
+            match_finished = false
+            reconnect_attempt = 0
             status_label.text = "MATCH ASSIGNMENT RESERVED"
             var instance: Dictionary = ticket.get("instance", {}) if ticket.get("instance", {}) is Dictionary else {}
             var spawn: Dictionary = ticket.get("spawn", {}) if ticket.get("spawn", {}) is Dictionary else {}
@@ -236,6 +313,11 @@ func _on_ticket_updated(ticket: Dictionary) -> void:
     _refresh_controls()
 
 func _on_request_failed(action: String, message: String) -> void:
+    if action == "match_connect" and reconnect_enabled and not match_finished:
+        status_label.text = "RECONNECT ATTEMPT FAILED"
+        detail_label.text = message
+        _schedule_reconnect()
+        return
     if action != "matchmaking" and action != "match_connect":
         return
     status_label.text = "MATCHMAKING ERROR" if action == "matchmaking" else "MATCH CONNECTION ERROR"
@@ -244,13 +326,16 @@ func _on_request_failed(action: String, message: String) -> void:
 
 func _on_match_instance_connecting() -> void:
     status_label.text = "CONNECTING TO MATCH INSTANCE"
-    detail_label.text = "Secure one-time connection grant accepted. Opening the live room."
+    detail_label.text = "Secure connection grant accepted. Reopening your live match."
     _refresh_controls()
 
 func _on_match_instance_connected(details: Dictionary) -> void:
+    reconnect_timer.stop()
+    reconnect_attempt = 0
+    reconnect_enabled = true
     status_label.text = "CONNECTED TO MATCH INSTANCE"
     var player: Dictionary = details.get("player", {}) if details.get("player", {}) is Dictionary else {}
-    detail_label.text = "Player: %s • Network movement test connected." % str(player.get("playerRef", "Survivor"))
+    detail_label.text = "Player: %s • Match state restored by server." % str(player.get("playerRef", "Survivor"))
     _refresh_controls()
 
 func _on_match_instance_state_updated(state: Dictionary) -> void:
@@ -265,7 +350,16 @@ func _on_match_instance_state_updated(state: Dictionary) -> void:
 func _on_match_instance_disconnected(code: int, reason: String) -> void:
     status_label.text = "MATCH CONNECTION CLOSED"
     detail_label.text = "Connection code: %d • %s" % [code, reason]
-    _refresh_controls()
+    if code != 1000 and reconnect_enabled and not match_finished:
+        _schedule_reconnect()
+    else:
+        _refresh_controls()
+
+func _on_match_results_received(_results: Dictionary) -> void:
+    match_finished = true
+    _stop_auto_reconnect()
+    status_label.text = "MATCH COMPLETE"
+    detail_label.text = "Results received. Reconnect is disabled for this match."
 
 func _on_session_created(_token: String, _expires_at: int) -> void:
     status_label.text = "Game server connected. Ready to search."
@@ -283,4 +377,7 @@ func _refresh_controls() -> void:
     join_button.disabled = not ready_to_search or queue_active or request_busy or has_match
     leave_button.disabled = not queue_active or request_busy
     refresh_button.disabled = not queue_active or request_busy
-    connect_button.disabled = not has_match or request_busy or connected or connecting
+    connect_button.disabled = not has_match or request_busy or connected or connecting or reconnect_timer.time_left > 0.0
+    connect_button.text = "RECONNECT NOW" if has_match and not connected else "CONNECT TO MATCH"
+    stop_reconnect_button.visible = reconnect_enabled and not match_finished
+    stop_reconnect_button.disabled = not reconnect_enabled
