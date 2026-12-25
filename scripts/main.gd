@@ -132,6 +132,8 @@ var team_status_panel: Control
 var lobby_hub: Control
 var lobby_backdrop: Control
 var lobby_wallet_label: Label
+var lobby_profile_name_label: Label
+var lobby_profile_stats_label: Label
 var lobby_status_label: Label
 var lobby_hero_title: Label
 var lobby_hero_role: Label
@@ -172,6 +174,8 @@ func _ready() -> void:
     _build_lobby_hub()
     if backend_client.has_signal("currency_wallet_received"):
         backend_client.currency_wallet_received.connect(_on_lobby_wallet_received)
+    if backend_client.has_signal("player_profile_received"):
+        backend_client.player_profile_received.connect(_on_lobby_profile_received)
     player.inventory.inventory_changed.connect(_refresh_inventory)
     player.inventory.item_collected.connect(_show_pickup_notice)
     _refresh_inventory(player.inventory.get_snapshot())
@@ -1108,6 +1112,36 @@ func _build_lobby_hub() -> void:
     change_hero.pressed.connect(_open_lobby_section.bind("collection"))
     hero_column.add_child(change_hero)
 
+    var profile_card := PanelContainer.new()
+    profile_card.anchor_left = 0.805
+    profile_card.anchor_right = 0.985
+    profile_card.anchor_top = 0.755
+    profile_card.anchor_bottom = 0.91
+    lobby_hub.add_child(profile_card)
+    var profile_column := VBoxContainer.new()
+    profile_column.add_theme_constant_override("separation", 3)
+    profile_card.add_child(profile_column)
+    var profile_heading := Label.new()
+    profile_heading.text = "PLAYER OVERVIEW"
+    profile_heading.add_theme_font_size_override("font_size", 10)
+    profile_heading.add_theme_color_override("font_color", Color("#8EC7FF"))
+    profile_column.add_child(profile_heading)
+    lobby_profile_name_label = Label.new()
+    lobby_profile_name_label.text = "GUEST PLAYER"
+    lobby_profile_name_label.add_theme_font_size_override("font_size", 16)
+    lobby_profile_name_label.clip_text = true
+    profile_column.add_child(lobby_profile_name_label)
+    lobby_profile_stats_label = Label.new()
+    lobby_profile_stats_label.text = "CAREER  •  Sign in to load"
+    lobby_profile_stats_label.add_theme_font_size_override("font_size", 10)
+    lobby_profile_stats_label.add_theme_color_override("font_color", Color("#B7C6D8"))
+    profile_column.add_child(lobby_profile_stats_label)
+    var open_profile := Button.new()
+    open_profile.text = "VIEW PROFILE"
+    open_profile.custom_minimum_size = Vector2(0, 30)
+    open_profile.pressed.connect(_open_lobby_section.bind("profile"))
+    profile_column.add_child(open_profile)
+
     var play := Button.new()
     play.text = "PLAY  •  SOLO / DUO / SQUAD"
     play.anchor_left = 0.5
@@ -1137,6 +1171,19 @@ func _build_lobby_hub() -> void:
 
     if is_instance_valid(backend_client) and backend_client.has_valid_session():
         backend_client.get_currency_wallet()
+        backend_client.get_player_profile()
+
+func _on_lobby_profile_received(profile: Dictionary) -> void:
+    if not is_instance_valid(lobby_profile_name_label) or not is_instance_valid(lobby_profile_stats_label):
+        return
+    var stats: Dictionary = profile.get("stats", {}) if profile.get("stats", {}) is Dictionary else {}
+    var username := str(profile.get("username", "PLAYER"))
+    lobby_profile_name_label.text = username.to_upper()
+    lobby_profile_stats_label.text = "MATCHES %d   •   WINS %d   •   ELIMS %d\nLEVEL & XP • NOT AVAILABLE YET" % [
+        int(stats.get("matchesPlayed", 0)),
+        int(stats.get("victories", 0)),
+        int(stats.get("totalKills", 0))
+    ]
 
 func _on_lobby_loadout_visual_updated(character_id: String, pet_id: String) -> void:
     if is_instance_valid(player) and not player.network_mode_enabled:
