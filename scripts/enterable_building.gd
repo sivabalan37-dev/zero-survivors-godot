@@ -10,6 +10,7 @@ const DOOR_HEIGHT := 2.35
 
 var door_pivot: Node3D
 var door_is_open := false
+var player_in_range := false
 var interact_button: Button
 var status_label: Label
 
@@ -129,10 +130,22 @@ func _add_window_frame(parent: Node, center: Vector3, dimensions: Vector2) -> vo
 	_add_box(parent, "WindowFrameRight", center + Vector3(dimensions.x * 0.5, 0, 0), Vector3(0.12, dimensions.y, 0.16), frame_color, false)
 
 func _build_interaction_ui() -> void:
+	var doorway_area := Area3D.new()
+	 doorway_area.name = "DoorwayInteractionArea"
+	add_child(layer)
+	var area_shape := CollisionShape3D.new()
+	var range_shape := BoxShape3D.new()
+	range_shape.size = Vector3(4.2, 2.8, 3.0)
+	area_shape.shape = range_shape
+	area_shape.position = Vector3(0, 1.2, HOUSE_DEPTH * 0.5 + 1.0)
+	doorway_area.add_child(area_shape)
+	add_child(doorway_area)
+	doorway_area.body_entered.connect(_on_doorway_body_entered)
+	doorway_area.body_exited.connect(_on_doorway_body_exited)
+
 	var layer := CanvasLayer.new()
 	layer.name = "BuildingInteractionUI"
-	add_child(layer)
-	var panel := PanelContainer.new()
+	panel.visible = false
 	panel.anchor_left = 1.0
 	panel.anchor_top = 1.0
 	panel.anchor_right = 1.0
@@ -154,8 +167,18 @@ func _build_interaction_ui() -> void:
 	interact_button.pressed.connect(_toggle_door)
 	column.add_child(interact_button)
 
+func _on_doorway_body_entered(body: Node3D) -> void:
+	if body is CharacterBody3D:
+		player_in_range = true
+		interact_button.get_parent().get_parent().visible = true
+
+func _on_doorway_body_exited(body: Node3D) -> void:
+	if body is CharacterBody3D:
+		player_in_range = false
+		interact_button.get_parent().get_parent().visible = false
+
 func _toggle_door() -> void:
-	if not is_instance_valid(door_pivot):
+	if not player_in_range or not is_instance_valid(door_pivot):
 		return
 	door_is_open = not door_is_open
 	var target_angle := -PI * 0.48 if door_is_open else 0.0
