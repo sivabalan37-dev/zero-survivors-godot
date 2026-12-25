@@ -810,9 +810,7 @@ func _open_lobby_mode(mode: String) -> void:
     if not is_instance_valid(matchmaking_panel):
         return
     var mode_index := {"solo": 0, "duo": 1, "squad": 2}.get(mode, 0)
-    if matchmaking_panel.has_method("set_lobby_mode"):
-        matchmaking_panel.call("set_lobby_mode", mode)
-    elif "mode_select" in matchmaking_panel and is_instance_valid(matchmaking_panel.mode_select):
+    if is_instance_valid(matchmaking_panel.mode_select):
         matchmaking_panel.mode_select.select(mode_index)
     matchmaking_panel.visible = true
 
