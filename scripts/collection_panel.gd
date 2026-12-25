@@ -20,6 +20,8 @@ var preview_hero: Node3D
 var preview_pet: Node3D
 var preview_name_label: Label
 var equipped_pet_id := ""
+var equipped_character_id := "kael_vanguard"
+var previewing_asset_id := "kael_vanguard"
 
 func _ready() -> void:
     mouse_filter = Control.MOUSE_FILTER_STOP
@@ -174,6 +176,7 @@ func _on_collection_received(collection: Dictionary) -> void:
     loadout_visual_updated.emit(equipped_character, equipped_pet)
     _set_preview_character(equipped_character)
     equipped_pet_id = equipped_pet
+    equipped_character_id = equipped_character
     balance_label.text = "EQUIPPED  •  %s  |  PET  •  %s" % [
         str(equipped.get("characterId", "kael_vanguard")).replace("_", " ").capitalize(),
         str(equipped.get("petId", "None")).replace("_", " ").capitalize()
@@ -212,20 +215,28 @@ func _render_assets(assets: Array) -> void:
         var details := VBoxContainer.new()
         details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         line.add_child(details)
+        var is_equipped := asset_id == (equipped_character_id if category == "character" else equipped_pet_id)
+        var is_previewing := asset_id == previewing_asset_id
         var name := Label.new()
         name.text = "%s  •  %s" % [str(asset.get("name", asset_id)), str(asset.get("rarity", "common")).to_upper()]
         name.add_theme_font_size_override("font_size", 18)
         details.add_child(name)
         var description := Label.new()
+        var state_text := "EQUIPPED" if is_equipped else ("OWNED" if owned else ("%s GOLD COINS" % _format_amount(price)))
+        if is_previewing:
+            state_text += "  •  PREVIEWING"
         description.text = "%s  •  %s" % [
             str(asset.get("description", "")),
-            "OWNED" if owned else ("%s GOLD COINS" % _format_amount(price))
+            state_text
         ]
         description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
         details.add_child(description)
         var action := Button.new()
         action.custom_minimum_size = Vector2(150, 48)
-        if owned:
+        if is_equipped:
+            action.text = "EQUIPPED"
+            action.disabled = true
+        elif owned:
             action.text = "EQUIP"
             action.pressed.connect(_equip.bind(asset_id))
         else:
@@ -234,8 +245,9 @@ func _render_assets(assets: Array) -> void:
         line.add_child(action)
         action_buttons.append(action)
         var preview_action := Button.new()
-        preview_action.text = "PREVIEW"
+        preview_action.text = "VIEWING" if is_previewing else "PREVIEW"
         preview_action.custom_minimum_size = Vector2(118, 48)
+        preview_action.disabled = is_previewing
         if category == "character":
             preview_action.pressed.connect(_set_preview_character.bind(asset_id))
         else:
@@ -259,6 +271,7 @@ func _set_preview_character(character_id: String) -> void:
     if not is_instance_valid(preview_hero):
         return
     preview_hero.call("build", character_id)
+    previewing_asset_id = character_id
     preview_hero.visible = true
     preview_hero.rotation = Vector3.ZERO
     if is_instance_valid(preview_pet):
@@ -271,6 +284,7 @@ func _set_preview_pet(pet_id: String) -> void:
         return
     preview_pet.set("base_offset", Vector3(0.0, 0.38, 0.15))
     preview_pet.call("build", pet_id)
+    previewing_asset_id = pet_id
     preview_pet.visible = not pet_id.is_empty()
     preview_pet.rotation = Vector3.ZERO
     if is_instance_valid(preview_hero):
