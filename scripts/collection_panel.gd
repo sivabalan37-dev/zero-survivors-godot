@@ -393,9 +393,10 @@ func _update_asset_details(asset_id: String) -> void:
         var ability := str(asset.get("abilityName", asset.get("ability", asset.get("skill", "")))).strip_edges()
         var ability_description := str(asset.get("abilityDescription", asset.get("skillDescription", ""))).strip_edges()
         if not role.is_empty():
-            lines.append("ROLE  •  " + role)
+            lines.append("ROLE  •  " + role.to_upper())
         if not ability.is_empty():
-            lines.append("ABILITY  •  " + ability)
+            var ability_icon := _ability_icon(ability + " " + ability_description)
+            lines.append("%s  ABILITY  •  %s" % [ability_icon, ability.to_upper()])
         if not ability_description.is_empty():
             lines.append(ability_description)
         var stat_names := {
@@ -508,6 +509,22 @@ func _set_actions_disabled(disabled: bool) -> void:
     for button in action_buttons:
         if is_instance_valid(button):
             button.disabled = disabled
+
+func _ability_icon(description: String) -> String:
+    var value := description.to_lower()
+    if value.contains("shield") or value.contains("defen") or value.contains("protect"):
+        return "⬡"
+    if value.contains("heal") or value.contains("recover") or value.contains("restore"):
+        return "+"
+    if value.contains("speed") or value.contains("dash") or value.contains("move"):
+        return "»"
+    if value.contains("energy") or value.contains("electric") or value.contains("shock"):
+        return "⚡"
+    if value.contains("scan") or value.contains("reveal") or value.contains("detect"):
+        return "◎"
+    if value.contains("wall") or value.contains("barrier"):
+        return "▥"
+    return "✦"
 
 func _rarity_color(rarity: String) -> Color:
     match rarity:
