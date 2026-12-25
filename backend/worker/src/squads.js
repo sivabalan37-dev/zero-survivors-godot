@@ -71,6 +71,10 @@ export async function inviteSquadFriend(env, userId, username) {
   if (targetSquad) throw squadError("PLAYER_IN_SQUAD", "That player is already in a squad.", 409);
   const count = await env.DB.prepare("SELECT COUNT(*) AS total FROM player_squad_members WHERE squad_id = ?").bind(squad.squadId).first();
   if (Number(count?.total || 0) >= SQUAD_LIMIT) throw squadError("SQUAD_FULL", "Your squad already has four players.", 409);
+  const pendingInvite = await env.DB.prepare(
+    "SELECT invite_id AS inviteId FROM player_squad_invites WHERE squad_id = ? AND to_user_id = ? AND status = 'pending' LIMIT 1"
+  ).bind(squad.squadId, target.userId).first();
+  if (pendingInvite) return { sent: true, alreadyPending: true, username: target.username };
   const now = Date.now();
   const inviteId = crypto.randomUUID();
   await env.DB.prepare(
