@@ -230,7 +230,8 @@ export class Matchmaker {
         }
         if (existingTickets.length) {
           if (existingTickets.length === playerIds.length
-            && existingTickets.every((entry) => entry.partyId === partyId && entry.mode === mode && entry.region === region)) {
+            && existingTickets.every((entry) => entry.partyLeaderId === playerId
+              && entry.partySize === playerIds.length && entry.mode === mode && entry.region === region)) {
             return txn.get("ticket:" + playerId);
           }
           throw new QueueCapacityError("One or more squad members already have an active queue ticket.");
