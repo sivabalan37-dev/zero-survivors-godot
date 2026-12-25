@@ -164,6 +164,7 @@ func _build_ui() -> void:
         {"id": "locked", "label": "LOCKED"}
     ]:
         var filter_button := Button.new()
+        filter_button.name = str(filter_data.id)
         filter_button.text = str(filter_data.label)
         filter_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         filter_button.pressed.connect(_set_ownership_filter.bind(str(filter_data.id)))
@@ -240,7 +241,6 @@ func _render_assets(assets: Array) -> void:
     for button in filter_buttons:
         if is_instance_valid(button):
             button.disabled = button.name == ownership_filter
-            button.name = ownership_filter if button.text.to_lower() == ownership_filter else button.name
     if is_instance_valid(gallery_summary):
         gallery_summary.text = "%s  •  %d OWNED  •  %d LOCKED" % [
             category.to_upper() + " GALLERY", owned_count, locked_count
