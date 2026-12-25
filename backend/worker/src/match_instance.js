@@ -1,6 +1,7 @@
 import { WORLD_LIMIT, PLAYER_COLLISION_RADIUS, isWorldPositionBlocked, isWorldPositionSafe } from "./world_collision.js";
 import { deleteLiveKitTeamRoom, removeLiveKitParticipant } from "./voice.js";
 import { CHARACTER_SKILLS, activateCharacterSkill, absorbShieldDamage } from "./character_skills.js";
+import { masteryXpForVerifiedMatch } from "./character_mastery.js";
 import { GAME_ITEMS, addInventoryItem, consumeInventoryItem, createPlayerInventory, equipInventoryItem, getPublicEquipment, publicInventory, splitInventoryForLoot, transferInventoryContents } from "./game_items.js";
 import { ARC_TOOL, WEAPONS, normalizeCombatMessage, findArcToolTarget } from "./combat_rules.js";
 import { STORM_DAMAGE_PER_TICK, STORM_TICK_MS, getStormState, isOutsideStorm } from "./storm_rules.js";
@@ -2150,18 +2151,27 @@ export class MatchInstance {
     const rows = Array.isArray(meta.matchSettlement) ? meta.matchSettlement : [];
     if (!rows.length) return false;
     const statements = rows.filter((row) => validText(row.userId, 1, 128))
-      .map((row) => this.env.DB.prepare(
-        "INSERT OR IGNORE INTO verified_match_results (match_id, user_id, placement, kills, damage_dealt, survival_seconds, winner, completed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
-      ).bind(
-        matchId,
-        row.userId,
-        row.placement,
-        row.kills,
-        row.damageDealt,
-        row.survivalSeconds,
-        row.winner ? 1 : 0,
-        meta.matchResults.completedAt
-      ));
+      .flatMap((row) => {
+        const characterId = validText(row.characterId, 2, 48) ? row.characterId : "kael_vanguard";
+        const masteryXp = masteryXpForVerifiedMatch(row);
+        return [
+          this.env.DB.prepare(
+            "INSERT OR IGNORE INTO verified_match_results (match_id, user_id, placement, kills, damage_dealt, survival_seconds, winner, completed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+          ).bind(
+            matchId,
+            row.userId,
+            row.placement,
+            row.kills,
+            row.damageDealt,
+            row.survivalSeconds,
+            row.winner ? 1 : 0,
+            meta.matchResults.completedAt
+          ),
+          this.env.DB.prepare(
+            "INSERT OR IGNORE INTO player_character_mastery_matches (match_id, user_id, character_id, xp_earned, completed_at) VALUES (?, ?, ?, ?, ?)"
+          ).bind(matchId, row.userId, characterId, masteryXp, meta.matchResults.completedAt)
+        ];
+      });
     if (!statements.length) return false;
     try {
       await this.env.DB.batch(statements);
@@ -2284,7 +2294,11 @@ export class MatchInstance {
             winner: row.winner
           });
           if (validText(member.playerId, 1, 128)) {
-            settlementPlayers.push({ userId: member.playerId, ...row });
+            settlementPlayers.push({
+              userId: member.playerId,
+              characterId: member.characterId || "kael_vanguard",
+              ...row
+            });
           }
         }
       });
