@@ -19,6 +19,10 @@ var squad_remove_button: Button
 var squad_leave_button: Button
 var squad_is_leader := false
 var squad_ready_state := false
+var squad_roster_loaded := false
+var squad_party_ready := false
+var squad_member_count := 0
+var squad_online_count := 0
 var detail_label: Label
 var join_button: Button
 var leave_button: Button
@@ -328,6 +332,10 @@ func _on_squad_action_completed(_result: Dictionary) -> void:
         backend.get_squad()
 
 func _on_squad_overview_received(result: Dictionary) -> void:
+    squad_roster_loaded = true
+    squad_party_ready = false
+    squad_member_count = 0
+    squad_online_count = 0
     squad_create_button.disabled = false
     squad_invite_button.disabled = false
     squad_remove_button.disabled = false
@@ -363,13 +371,16 @@ func _on_squad_overview_received(result: Dictionary) -> void:
         squad_member_remove_input.visible = false
         squad_leave_button.visible = false
         squad_ready_state = false
-        squad_status_label.text = "No squad joined • Solo matchmaking is available."
+        squad_member_count = 0
+        squad_online_count = 0
+        squad_status_label.text = "SQUAD SUMMARY • 0 MEMBERS\nSolo matchmaking is available. Join a squad for Duo or Squad."
         squad_ready_button.text = "SQUAD NOT JOINED"
         squad_ready_button.disabled = true
         squad_refresh_button.disabled = false
         squad_create_button.visible = true
         squad_invite_input.editable = false
         squad_invite_button.disabled = true
+        _refresh_controls()
         return
     squad_is_leader = bool(squad.get("isLeader", false))
     squad_member_remove_input.visible = squad_is_leader
@@ -405,7 +416,6 @@ func _on_squad_overview_received(result: Dictionary) -> void:
     squad_create_button.visible = false
     squad_invite_input.editable = squad_is_leader
     squad_invite_button.disabled = not squad_is_leader
-    squad_invite_button.disabled = false
     if members.size() > 1 and ready_count == members.size():
         squad_status_label.text += "\nSQUAD READY • MATCHMAKING ELIGIBLE"
 
@@ -420,13 +430,19 @@ func _add_field(parent: VBoxContainer, caption: String, selector: OptionButton) 
     selector.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     row.add_child(selector)
 
-func _selected_mode() -> String:
-    return mode_select.get_item_text(mode_select.selected).to_lower()
+func _party_readiness_message() -> String:
+    var mode := _selected_mode()\n    if mode == "solo":\n        return ""\n    if not squad_roster_loaded:\n        return "Refresh the squad roster before starting Duo or Squad matchmaking."\n    if squad_member_count == 0:\n        return "Create or join a squad before choosing Duo or Squad."\n    var capacity := 2 if mode == "duo" else 4\n    if squad_member_count > capacity:\n        return "This mode supports up to %d squad members." % capacity\n    if squad_online_count != squad_member_count:\n        return "Every squad member must be online. Refresh the roster and check connections."\n    if not squad_party_ready:\n        return "Every squad member, including you, must set READY before the leader starts matchmaking."\n    if not squad_is_leader:\n        return "Only the squad leader can start party matchmaking."\n    return ""\n\nfunc _selected_mode() -> String:\n    return mode_select.get_item_text(mode_select.selected).to_lower()
 
 func _selected_region() -> String:
     return str(region_select.get_item_metadata(region_select.selected))
 
 func _join_queue() -> void:
+    var readiness_message := _party_readiness_message()
+    if not readiness_message.is_empty():
+        status_label.text = "SQUAD NOT READY"
+        detail_label.text = readiness_message
+        _refresh_controls()
+        return
     if not is_instance_valid(backend) or not backend.is_configured():
         status_label.text = "Game server is not configured."
         detail_label.text = "Check the HTTPS API URL in Project Settings."
@@ -700,14 +716,14 @@ func _on_session_created(_token: String, _expires_at: int) -> void:
     _refresh_controls()
 
 func _refresh_controls() -> void:
-    var ready_to_search := is_instance_valid(backend) and backend.is_configured() and backend.has_valid_session()
+    var readiness_message := _party_readiness_message()\n    var ready_to_search := is_instance_valid(backend) and backend.is_configured() and backend.has_valid_session()
     var request_busy := is_instance_valid(backend) and backend.is_busy()
     var has_match := not last_match_id.is_empty()
     var connected := is_instance_valid(backend) and backend.is_match_connected()
     var connecting := is_instance_valid(backend) and backend.is_match_connecting()
     mode_select.disabled = queue_active or request_busy or has_match
     region_select.disabled = queue_active or request_busy or has_match
-    join_button.disabled = not ready_to_search or queue_active or request_busy or has_match
+    join_button.disabled = not ready_to_search or queue_active or request_busy or has_match or not readiness_message.is_empty()\n    join_button.tooltip_text = readiness_message if not readiness_message.is_empty() else "Find a match"
     leave_button.disabled = not queue_active or request_busy
     refresh_button.disabled = not queue_active or request_busy
     connect_button.disabled = not has_match or request_busy or connected or connecting or reconnect_timer.time_left > 0.0
