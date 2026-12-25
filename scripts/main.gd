@@ -137,6 +137,7 @@ var lobby_profile_stats_label: Label
 var lobby_profile_win_rate_label: Label
 var lobby_profile_win_rate_bar: ProgressBar
 var lobby_missions_label: Label
+var lobby_missions_list: VBoxContainer
 var lobby_status_label
 var lobby_hero_title: Label
 var lobby_hero_role: Label
@@ -1182,6 +1183,10 @@ func _build_lobby_hub() -> void:
     lobby_missions_label.add_theme_color_override("font_color", Color("#D7E4F2"))
     lobby_missions_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     missions_column.add_child(lobby_missions_label)
+    lobby_missions_list = VBoxContainer.new()
+    lobby_missions_list.add_theme_constant_override("separation", 4)
+    lobby_missions_list.visible = false
+    missions_column.add_child(lobby_missions_list)
     var open_missions := Button.new()
     open_missions.text = "MISSION BOARD"
     open_missions.custom_minimum_size = Vector2(130, 38)
@@ -1221,30 +1226,55 @@ func _build_lobby_hub() -> void:
         backend_client.get_missions()
 
 func _on_lobby_missions_received(result: Dictionary) -> void:
-    if not is_instance_valid(lobby_missions_label):
+    if not is_instance_valid(lobby_missions_label) or not is_instance_valid(lobby_missions_list):
         return
+    for child in lobby_missions_list.get_children():
+        child.queue_free()
     if not bool(result.get("progressEnabled", false)):
+        lobby_missions_list.visible = false
+        lobby_missions_label.visible = true
         lobby_missions_label.text = "Mission progress is temporarily unavailable."
         return
     var missions: Array = result.get("missions", []) if result.get("missions", []) is Array else []
-    var summaries: Array[String] = []
+    var displayed := 0
     for value in missions:
         if not value is Dictionary:
             continue
         var mission: Dictionary = value
-        if str(mission.get("category", "daily")) != "daily":
-            continue
-        if bool(mission.get("claimed", false)):
+        if str(mission.get("category", "daily")) != "daily" or bool(mission.get("claimed", false)):
             continue
         var title := str(mission.get("title", "Daily mission"))
-        var progress := str(mission.get("progress", 0))
-        var target := str(mission.get("target", 0))
-        var reward := str(mission.get("rewardGoldCoins", 0))
-        var state := "READY TO CLAIM" if bool(mission.get("claimable", false)) else "%s / %s" % [progress, target]
-        summaries.append("%s  •  %s  •  %s Gold" % [title, state, reward])
-        if summaries.size() >= 2:
+        var progress := maxf(0.0, float(mission.get("progress", 0)))
+        var target := maxf(0.0, float(mission.get("target", 0)))
+        var reward := int(mission.get("rewardGoldCoins", 0))
+        var row := VBoxContainer.new()
+        row.add_theme_constant_override("separation", 1)
+        lobby_missions_list.add_child(row)
+        var line := HBoxContainer.new()
+        row.add_child(line)
+        var title_label := Label.new()
+        title_label.text = title
+        title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        title_label.add_theme_font_size_override("font_size", 11)
+        title_label.clip_text = true
+        line.add_child(title_label)
+        var progress_label := Label.new()
+        progress_label.text = "READY  •  %d GOLD" % reward if bool(mission.get("claimable", false)) else "%s/%s  •  %d GOLD" % [str(mission.get("progress", 0)), str(mission.get("target", 0)), reward]
+        progress_label.add_theme_font_size_override("font_size", 10)
+        progress_label.add_theme_color_override("font_color", Color("#8EC7FF"))
+        line.add_child(progress_label)
+        var meter := ProgressBar.new()
+        meter.custom_minimum_size = Vector2(0, 5)
+        meter.max_value = maxf(target, 1.0)
+        meter.value = clampf(progress, 0.0, meter.max_value)
+        meter.show_percentage = false
+        row.add_child(meter)
+        displayed += 1
+        if displayed >= 2:
             break
-    lobby_missions_label.text = "No unclaimed daily missions." if summaries.is_empty() else "\n".join(summaries)
+    lobby_missions_label.visible = displayed == 0
+    lobby_missions_label.text = "No unclaimed daily missions." if displayed == 0 else ""
+    lobby_missions_list.visible = displayed > 0
 
 func _on_lobby_profile_received(profile: Dictionary) -> void:
     if not is_instance_valid(lobby_profile_name_label) or not is_instance_valid(lobby_profile_stats_label):
