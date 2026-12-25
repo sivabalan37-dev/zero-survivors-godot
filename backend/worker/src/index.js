@@ -5,6 +5,7 @@ import { getMissionCatalog, claimMissionReward } from "./missions.js";
 import { getMatchHistory } from "./match_history.js";
 import { getPlayerProfile } from "./player_profile.js";
 import { searchPlayers, getFriendsOverview, sendFriendRequest, respondToFriendRequest, updatePresence } from "./friends.js";
+import { getSquadOverview, createSquad, inviteSquadFriend, respondSquadInvite, setSquadReady, leaveSquad } from "./squads.js";
 export { Matchmaker, MatchInstance };
 
 const SESSION_ISSUER = "https://zero-survivors-api";
@@ -613,6 +614,34 @@ async function spendCurrencyItem(env, uid, body) {
         const session = await requireSession(request, env);
         const body = await readJson(request);
         return jsonResponse(request, { ok: true, ...(await respondToFriendRequest(env, session.sub, body?.requestId, body?.accept)) });
+      }
+
+      if (url.pathname === "/v1/squad" && request.method === "GET") {
+        const session = await requireSession(request, env);
+        return jsonResponse(request, { ok: true, ...(await getSquadOverview(env, session.sub)) });
+      }
+      if (url.pathname === "/v1/squad/create" && request.method === "POST") {
+        const session = await requireSession(request, env);
+        return jsonResponse(request, { ok: true, ...(await createSquad(env, session.sub)) }, 201);
+      }
+      if (url.pathname === "/v1/squad/invite" && request.method === "POST") {
+        const session = await requireSession(request, env);
+        const body = await readJson(request);
+        return jsonResponse(request, { ok: true, ...(await inviteSquadFriend(env, session.sub, body?.username)) }, 201);
+      }
+      if (url.pathname === "/v1/squad/respond" && request.method === "POST") {
+        const session = await requireSession(request, env);
+        const body = await readJson(request);
+        return jsonResponse(request, { ok: true, ...(await respondSquadInvite(env, session.sub, body?.inviteId, body?.accept)) });
+      }
+      if (url.pathname === "/v1/squad/ready" && request.method === "POST") {
+        const session = await requireSession(request, env);
+        const body = await readJson(request);
+        return jsonResponse(request, { ok: true, ...(await setSquadReady(env, session.sub, body?.ready)) });
+      }
+      if (url.pathname === "/v1/squad/leave" && request.method === "POST") {
+        const session = await requireSession(request, env);
+        return jsonResponse(request, { ok: true, ...(await leaveSquad(env, session.sub)) });
       }
 
       if (url.pathname === "/v1/profile" && request.method === "GET") {
