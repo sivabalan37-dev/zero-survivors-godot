@@ -353,6 +353,9 @@ export class MatchInstance {
     if (request.method === "POST" && url.pathname === "/authorize") {
       return this.authorize(request);
     }
+    if (request.method === "POST" && url.pathname === "/voice/eligibility") {
+      return this.checkVoiceEligibility(request);
+    }
     if (request.method === "GET" && url.pathname === "/health") {
       const meta = await this.storage.get("meta");
       const players = await this.storage.list({ prefix: "player:", limit: MAX_PLAYERS });
@@ -370,6 +373,30 @@ export class MatchInstance {
       return this.connect(url);
     }
     return json({ ok: false, code: "NOT_FOUND" }, 404);
+  }
+
+  async checkVoiceEligibility(request) {
+    let body;
+    try {
+      const raw = await request.text();
+      if (new TextEncoder().encode(raw).length > 1024) return json({ ok: false, eligible: false }, 413);
+      body = JSON.parse(raw);
+    } catch {
+      return json({ ok: false, eligible: false }, 400);
+    }
+    const userId = body?.userId;
+    const matchId = body?.matchId;
+    const teamId = body?.teamId;
+    if (!validText(userId, 1, 128) || !/^zs_[A-Za-z0-9]{10,30}$/.test(matchId || "")
+      || !validText(teamId, 8, 128)) {
+      return json({ ok: false, eligible: false }, 400);
+    }
+    const meta = await this.storage.get("meta");
+    if (!meta || meta.matchId !== matchId) return json({ ok: true, eligible: false }, 200);
+    const player = await this.storage.get("player:" + userId);
+    const eligible = !!player && player.connected === true && player.eliminated !== true
+      && player.teamId === teamId;
+    return json({ ok: true, eligible }, 200);
   }
 
   async authorize(request) {
