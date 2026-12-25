@@ -537,8 +537,9 @@ async function spendCurrencyItem(env, uid, body) {
       }
 
       if (url.pathname === "/v1/missions" && request.method === "GET") {
-        await requireSession(request, env);
-        return jsonResponse(request, { ok: true, ...getMissionCatalog() });
+        const session = await requireSession(request, env);
+        const missions = await getMissionCatalog(env, session.sub);
+        return jsonResponse(request, { ok: true, ...missions });
       }
 
       if (url.pathname === "/v1/collection" && request.method === "GET") {
