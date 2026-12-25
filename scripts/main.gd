@@ -2891,9 +2891,17 @@ func _on_match_results_received(results: Dictionary) -> void:
     # even if the server response arrives in a different order.
     var sorted_entries: Array = entries.duplicate()
     sorted_entries.sort_custom(func(a: Variant, b: Variant) -> bool:
-        var place_a := int(a.get("placement", 999999)) if a is Dictionary else 999999
-        var place_b := int(b.get("placement", 999999)) if b is Dictionary else 999999
-        return place_a < place_b
+        if not a is Dictionary or not b is Dictionary:
+            return a is Dictionary
+        var place_a := int(a.get("placement", 999999))
+        var place_b := int(b.get("placement", 999999))
+        if place_a != place_b:
+            return place_a < place_b
+        var kills_a := int(a.get("kills", 0))
+        var kills_b := int(b.get("kills", 0))
+        if kills_a != kills_b:
+            return kills_a > kills_b
+        return float(a.get("damageDealt", 0.0)) > float(b.get("damageDealt", 0.0))
     )
     for entry_value in sorted_entries:
         if not entry_value is Dictionary:
