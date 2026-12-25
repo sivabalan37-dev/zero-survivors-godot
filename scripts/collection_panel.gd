@@ -10,7 +10,10 @@ var balance_label: Label
 var status_label: Label
 var assets_list: VBoxContainer
 var category := "character"
+var ownership_filter := "all"
 var catalog_assets: Array = []
+var filter_buttons: Array[Button] = []
+var gallery_summary: Label
 var equipped_label: Label
 var wallet_label: Label
 var pending_asset_id := ""
@@ -151,6 +154,25 @@ func _build_ui() -> void:
     refresh.pressed.connect(refresh_collection)
     tabs.add_child(refresh)
 
+    var filter_row := HBoxContainer.new()
+    filter_row.add_theme_constant_override("separation", 8)
+    column.add_child(filter_row)
+    filter_buttons.clear()
+    for filter_data in [
+        {"id": "all", "label": "ALL"},
+        {"id": "owned", "label": "OWNED"},
+        {"id": "locked", "label": "LOCKED"}
+    ]:
+        var filter_button := Button.new()
+        filter_button.text = str(filter_data.label)
+        filter_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        filter_button.pressed.connect(_set_ownership_filter.bind(str(filter_data.id)))
+        filter_row.add_child(filter_button)
+        filter_buttons.append(filter_button)
+    gallery_summary = Label.new()
+    gallery_summary.text = "YOUR COLLECTION"
+    column.add_child(gallery_summary)
+
     var scroll := ScrollContainer.new()
     scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
     column.add_child(scroll)
@@ -188,16 +210,54 @@ func _on_collection_received(collection: Dictionary) -> void:
     if is_instance_valid(backend):
         backend.get_currency_wallet()
 
+func _set_ownership_filter(filter_id: String) -> void:
+    if filter_id not in ["all", "owned", "locked"]:
+        return
+    ownership_filter = filter_id
+    _render_assets(catalog_assets)
+
 func _render_assets(assets: Array) -> void:
     for child in assets_list.get_children():
         child.queue_free()
     action_buttons.clear()
-    var found := 0
+    var total := 0
+    var owned_count := 0
+    var locked_count := 0
+    var visible_count := 0
     for value in assets:
         if not value is Dictionary or str(value.get("type", "")) != category:
             continue
-        found += 1
         var asset: Dictionary = value
+        var asset_id := str(asset.get("id", ""))
+        if not _valid_id(asset_id):
+            continue
+        total += 1
+        var owned := bool(asset.get("owned", false))
+        if owned:
+            owned_count += 1
+        else:
+            locked_count += 1
+    for button in filter_buttons:
+        if is_instance_valid(button):
+            button.disabled = button.name == ownership_filter
+            button.name = ownership_filter if button.text.to_lower() == ownership_filter else button.name
+    if is_instance_valid(gallery_summary):
+        gallery_summary.text = "%s  •  %d OWNED  •  %d LOCKED" % [
+            category.to_upper() + " GALLERY", owned_count, locked_count
+        ]
+    for value in assets:
+        if not value is Dictionary or str(value.get("type", "")) != category:
+            continue
+        var asset: Dictionary = value
+        var asset_id := str(asset.get("id", ""))
+        if not _valid_id(asset_id):
+            continue
+        var owned := bool(asset.get("owned", false))
+        if ownership_filter == "owned" and not owned:
+            continue
+        if ownership_filter == "locked" and owned:
+            continue
+        visible_count += 1
         var asset_id := str(asset.get("id", ""))
         if not _valid_id(asset_id):
             continue
@@ -254,9 +314,15 @@ func _render_assets(assets: Array) -> void:
         else:
             preview_action.pressed.connect(_set_preview_pet.bind(asset_id))
         line.add_child(preview_action)
-    if found == 0:
+    if visible_count == 0:
         var empty := Label.new()
-        empty.text = "No %s are configured yet." % ("characters" if category == "character" else "pets")
+        if total == 0:
+            empty.text = "No %s are configured yet." % ("characters" if category == "character" else "pets")
+        else:
+            empty.text = "No %s %s items yet." % [
+                ownership_filter,
+                "character" if category == "character" else "pet"
+            ]
         assets_list.add_child(empty)
 
 func _process(delta: float) -> void:
