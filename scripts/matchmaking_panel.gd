@@ -7,6 +7,10 @@ var mode_select: OptionButton
 var region_select: OptionButton
 var status_label: Label
 var connection_stage_label: Label
+var squad_status_label: Label
+var squad_ready_button: Button
+var squad_refresh_button: Button
+var squad_ready_state := false
 var detail_label: Label
 var join_button: Button
 var leave_button: Button
@@ -51,7 +55,10 @@ func _ready() -> void:
         backend.match_instance_disconnected.connect(_on_match_instance_disconnected)
         if backend.has_signal("match_results_received"):
             backend.match_results_received.connect(_on_match_results_received)
+        backend.squad_overview_received.connect(_on_squad_overview_received)
+        backend.squad_action_completed.connect(_on_squad_action_completed)
     if is_instance_valid(backend) and backend.has_valid_session():
+        backend.get_squad()
         status_label.text = "Game server connected. Ready to search."
         detail_label.text = "Choose Solo, Duo or Squad and your region."
     _refresh_controls()
@@ -121,6 +128,27 @@ func _build_ui() -> void:
     team_note.add_theme_font_size_override("font_size", 12)
     column.add_child(team_note)
 
+    var squad_header := Label.new()
+    squad_header.text = "SQUAD READINESS"
+    squad_header.add_theme_font_size_override("font_size", 14)
+    column.add_child(squad_header)
+    squad_status_label = Label.new()
+    squad_status_label.text = "Checking squad roster…"
+    squad_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    column.add_child(squad_status_label)
+    var squad_actions := HBoxContainer.new()
+    column.add_child(squad_actions)
+    squad_ready_button = Button.new()
+    squad_ready_button.text = "SET READY"
+    squad_ready_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    squad_ready_button.pressed.connect(_toggle_squad_ready)
+    squad_actions.add_child(squad_ready_button)
+    squad_refresh_button = Button.new()
+    squad_refresh_button.text = "REFRESH SQUAD"
+    squad_refresh_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    squad_refresh_button.pressed.connect(_refresh_squad)
+    squad_actions.add_child(squad_refresh_button)
+
     column.add_child(HSeparator.new())
     status_label = Label.new()
     status_label.text = "Sign in from ACCOUNT to connect."
@@ -172,6 +200,69 @@ func _build_ui() -> void:
     stop_reconnect_button.visible = false
     stop_reconnect_button.pressed.connect(_stop_auto_reconnect)
     column.add_child(stop_reconnect_button)
+
+func _refresh_squad() -> void:
+    if not is_instance_valid(backend) or not backend.has_valid_session():
+        squad_status_label.text = "Sign in to view your squad."
+        return
+    if backend.is_busy():
+        squad_status_label.text = "Server request in progress. Refresh shortly."
+        return
+    squad_status_label.text = "Refreshing squad roster…"
+    backend.get_squad()
+
+func _toggle_squad_ready() -> void:
+    if not is_instance_valid(backend) or not backend.has_valid_session():
+        squad_status_label.text = "Sign in to change squad readiness."
+        return
+    if backend.is_busy():
+        return
+    backend.set_squad_ready(not squad_ready_state)
+    squad_ready_button.disabled = true
+    squad_status_label.text = "Updating your ready status…"
+
+func _on_squad_action_completed(_result: Dictionary) -> void:
+    if is_instance_valid(backend) and backend.has_valid_session():
+        backend.get_squad()
+
+func _on_squad_overview_received(result: Dictionary) -> void:
+    var squad: Dictionary = result.get("squad", {}) if result.get("squad", {}) is Dictionary else {}
+    if squad.is_empty():
+        squad_ready_state = false
+        squad_status_label.text = "No squad joined • Solo matchmaking is available."
+        squad_ready_button.text = "SQUAD NOT JOINED"
+        squad_ready_button.disabled = true
+        squad_refresh_button.disabled = false
+        return
+    var members: Array = squad.get("members", []) if squad.get("members", []) is Array else []
+    var ready_count := 0
+    var online_count := 0
+    var self_found := false
+    var lines: Array[String] = []
+    for member_value in members:
+        if not member_value is Dictionary:
+            continue
+        var member: Dictionary = member_value
+        var is_ready := bool(member.get("ready", false))
+        var is_online := bool(member.get("online", false))
+        if is_ready:
+            ready_count += 1
+        if is_online:
+            online_count += 1
+        if bool(member.get("isSelf", false)):
+            squad_ready_state = is_ready
+            self_found = true
+        var markers := "READY" if is_ready else "NOT READY"
+        markers += " • ONLINE" if is_online else " • OFFLINE"
+        if bool(member.get("isLeader", false)):
+            markers += " • LEADER"
+        lines.append("%s — %s" % [str(member.get("username", "Player")), markers])
+    squad_status_label.text = "%d/%d READY • %d ONLINE\n%s" % [ready_count, members.size(), online_count, "\n".join(lines)]
+    squad_ready_button.text = "SET NOT READY" if squad_ready_state else "SET READY"
+    squad_ready_button.disabled = not self_found or members.is_empty()
+    squad_refresh_button.disabled = false
+    if members.size() > 1 and ready_count == members.size():
+        squad_status_label.text += "\nSQUAD READY • MATCHMAKING ELIGIBLE"
 
 func _add_field(parent: VBoxContainer, caption: String, selector: OptionButton) -> void:
     var row := HBoxContainer.new()
@@ -357,6 +448,10 @@ func _show_sign_in_required() -> void:
     _refresh_controls()
 
 func _on_request_failed(action: String, message: String) -> void:
+    if action == "squad" or action == "squad_action":
+        squad_status_label.text = message
+        squad_ready_button.disabled = false
+        return
     if action != "matchmaking" and action != "match_connect":
         return
     if _is_session_expired_message(message) or (is_instance_valid(backend) and not backend.has_valid_session()):
@@ -414,6 +509,8 @@ func _on_match_results_received(_results: Dictionary) -> void:
     detail_label.text = "Results received. Reconnect is disabled for this match."
 
 func _on_session_created(_token: String, _expires_at: int) -> void:
+    if is_instance_valid(backend):
+        backend.get_squad()
     if not last_match_id.is_empty() and is_instance_valid(backend):
         status_label.text = "CHECKING MATCH ASSIGNMENT"
         detail_label.text = "Your account is signed in again. Asking the server whether your previous match is still available."
