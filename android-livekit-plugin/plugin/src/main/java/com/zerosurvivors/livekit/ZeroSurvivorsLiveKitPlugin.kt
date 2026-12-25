@@ -50,7 +50,11 @@ class ZeroSurvivorsLiveKitPlugin(godot: Godot) : GodotPlugin(godot) {
         scope.launch {
             var candidate: Room? = null
             try {
-                candidate = LiveKit.create(activity.applicationContext)
+                val appContext = activity?.applicationContext ?: run {
+                    state = "error:activity_unavailable"
+                    return@launch
+                }
+                candidate = LiveKit.create(appContext)
                 candidate.connect(serverUrl, accessToken)
                 candidate.localParticipant.setMicrophoneEnabled(false)
                 room = candidate
