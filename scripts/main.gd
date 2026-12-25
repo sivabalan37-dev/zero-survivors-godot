@@ -471,6 +471,7 @@ func _build_backend_client() -> void:
     add_child(backend_client)
     player.configure_multiplayer_backend(backend_client)
     backend_client.match_instance_connecting.connect(_on_match_instance_connecting)
+    backend_client.match_ping_updated.connect(_on_match_ping_updated)
     backend_client.match_instance_connected.connect(_on_match_instance_connected)
     backend_client.match_instance_state_updated.connect(_on_match_instance_state_updated)
     backend_client.match_results_received.connect(_on_match_results_received)
@@ -512,6 +513,17 @@ func _on_team_chat_received(message: Dictionary) -> void:
     if is_instance_valid(team_chat_panel):
         team_chat_panel.call("add_message", message)
 
+func _on_match_ping_updated(ping_ms: int, quality: String) -> void:
+    if not is_instance_valid(network_status_label) or not backend_client.is_match_connected():
+        return
+    if ping_ms < 0:
+        network_status_label.text = "ONLINE • PING --"
+        network_status_label.add_theme_color_override("font_color", Color("#F4C66A"))
+        return
+    network_status_label.text = "ONLINE • %d ms" % ping_ms
+    var ping_color := Color("#65D6A5") if quality == "good" else (Color("#F4C66A") if quality == "fair" else Color("#FF7777"))
+    network_status_label.add_theme_color_override("font_color", ping_color)
+
 func _on_match_instance_connecting() -> void:
     if is_instance_valid(network_status_label):
         network_status_label.visible = true
@@ -521,7 +533,7 @@ func _on_match_instance_connecting() -> void:
 func _on_match_instance_connected(details: Dictionary) -> void:
     if is_instance_valid(network_status_label):
         network_status_label.visible = true
-        network_status_label.text = "ONLINE"
+        network_status_label.text = "ONLINE • PING --"
         network_status_label.add_theme_color_override("font_color", Color("#65D6A5"))
     var local_info: Dictionary = details.get("player", {}) if details.get("player", {}) is Dictionary else {}
     if is_instance_valid(team_status_panel) and is_instance_valid(matchmaking_panel):
