@@ -6,6 +6,7 @@ import { getMatchHistory } from "./match_history.js";
 import { getPlayerProfile } from "./player_profile.js";
 import { searchPlayers, getFriendsOverview, sendFriendRequest, respondToFriendRequest, updatePresence } from "./friends.js";
 import { getSquadOverview, createSquad, inviteSquadFriend, respondSquadInvite, setSquadReady, leaveSquad, removeSquadMember } from "./squads.js";
+import { createLiveKitJoinGrant } from "./voice.js";
 export { Matchmaker, MatchInstance };
 
 const SESSION_ISSUER = "https://zero-survivors-api";
@@ -524,6 +525,67 @@ async function spendCurrencyItem(env, uid, body) {
           sessionToken,
           expiresAt,
           expiresIn: SESSION_TTL_SECONDS
+        });
+      }
+
+      if (url.pathname === "/v1/voice/join" && request.method === "POST") {
+        const session = await requireSession(request, env);
+        if (!env.MATCHMAKERS) {
+          throw new ApiError("VOICE_MATCHMAKING_UNAVAILABLE", "Team voice is unavailable because match assignments are not configured.", 503);
+        }
+        if (!env.LIVEKIT_URL || !env.LIVEKIT_API_KEY || !env.LIVEKIT_API_SECRET) {
+          throw new ApiError("VOICE_NOT_CONFIGURED", "Team voice has not been configured on this server yet.", 503);
+        }
+
+        const body = await readJson(request);
+        const mode = body?.mode;
+        const region = body?.region;
+        const matchId = body?.matchId;
+        if (!["duo", "squad"].includes(mode) || !["asia", "europe", "north-america"].includes(region)
+          || typeof matchId !== "string" || !/^zs_[A-Za-z0-9]{10,30}$/.test(matchId)) {
+          throw new ApiError("INVALID_VOICE_REQUEST", "A valid active team match is required to join voice.", 400);
+        }
+
+        const matcher = env.MATCHMAKERS.get(env.MATCHMAKERS.idFromName(region + ":" + mode));
+        const statusResponse = await matcher.fetch(
+          "https://matchmaker/status?playerId=" + encodeURIComponent(session.sub),
+          { method: "GET" }
+        );
+        let statusBody;
+        try { statusBody = await statusResponse.json(); }
+        catch { throw new ApiError("VOICE_ASSIGNMENT_UNAVAILABLE", "The team assignment could not be verified.", 503); }
+        const ticket = statusBody?.ticket;
+        if (!statusResponse.ok || !ticket || ticket.status !== "matched"
+          || ticket.matchId !== matchId || ticket.playerId !== session.sub
+          || typeof ticket.teamId !== "string" || !/^zs_[A-Za-z0-9]{10,30}_team_\\d{2}$/.test(ticket.teamId)
+          || !Number.isInteger(ticket.teamSize) || ticket.teamSize < 1 || ticket.teamSize > 4
+          || !Number.isInteger(ticket.teamCapacity) || ticket.teamCapacity < 2 || ticket.teamCapacity > 4
+          || ticket.teamSize > ticket.teamCapacity || typeof ticket.playerRef !== "string") {
+          throw new ApiError("VOICE_TEAM_ACCESS_DENIED", "Your account does not have an active team voice assignment.", 403);
+        }
+
+        let grant;
+        try {
+          grant = await createLiveKitJoinGrant({
+            apiKey: env.LIVEKIT_API_KEY,
+            apiSecret: env.LIVEKIT_API_SECRET,
+            serverUrl: env.LIVEKIT_URL,
+            userId: session.sub,
+            matchId: ticket.matchId,
+            teamId: ticket.teamId,
+            playerRef: ticket.playerRef
+          });
+        } catch {
+          throw new ApiError("VOICE_NOT_CONFIGURED", "Team voice provider configuration is invalid.", 503);
+        }
+        return jsonResponse(request, {
+          ok: true,
+          provider: "livekit",
+          serverUrl: grant.serverUrl,
+          token: grant.token,
+          room: grant.room,
+          expiresAt: grant.expiresAt,
+          expiresIn: grant.expiresIn
         });
       }
 
