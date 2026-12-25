@@ -18,3 +18,23 @@ test("mastery cosmetic reward slots are cosmetic-only categories", () => {
   assert.equal(MASTERY_REWARD_CATALOG[30].rewardType, "profile_title");
   assert.equal(MASTERY_REWARD_CATALOG[25].rewardType, "profile_badge");
 });
+
+test("all mastery milestones map to the intended cosmetic reward category", () => {
+  for (let level = 5; level <= 100; level += 5) {
+    const reward = MASTERY_REWARD_CATALOG[level];
+    assert.ok(reward, `missing reward at level ${level}`);
+    assert.equal(reward.rewardId, `mastery_${level}_${reward.rewardType}`);
+    if (level === 5) assert.equal(reward.rewardType, "skill_aura_bright");
+    else if (level === 10) assert.equal(reward.rewardType, "skill_aura_radiant");
+    else if (level === 15) assert.equal(reward.rewardType, "skill_aura_prismatic");
+    else if (level % 20 === 0) assert.equal(reward.rewardType, "profile_frame");
+    else if (level % 10 === 0) assert.equal(reward.rewardType, "profile_title");
+    else assert.equal(reward.rewardType, "profile_badge");
+  }
+});
+
+test("mastery rewards are not defined for non-milestone levels", () => {
+  for (const level of [0, 1, 4, 6, 9, 11, 99, 101]) {
+    assert.equal(MASTERY_REWARD_CATALOG[level], undefined);
+  }
+});
