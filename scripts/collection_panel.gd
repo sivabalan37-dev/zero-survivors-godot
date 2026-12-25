@@ -42,6 +42,7 @@ var unlock_notice: PanelContainer
 var collection_refresh_button: Button
 var collection_refresh_pending := false
 var mastery_equip_sync_pending := false
+var mastery_claim_sync_pending := false
 
 func _ready() -> void:
     mouse_filter = Control.MOUSE_FILTER_STOP
@@ -333,7 +334,10 @@ func _on_collection_received(collection: Dictionary) -> void:
     _render_claimed_gifts()
     _render_assets(catalog_assets)
     var refreshed_at := Time.get_time_string_from_system()
-    if mastery_equip_sync_pending:
+    if mastery_claim_sync_pending:
+        status_label.text = "Mastery gift claim confirmed in your account  •  DEVICE TIME %s" % refreshed_at
+        mastery_claim_sync_pending = false
+    elif mastery_equip_sync_pending:
         status_label.text = "Mastery cosmetic confirmed in your account  •  DEVICE TIME %s" % refreshed_at
         mastery_equip_sync_pending = false
     else:
@@ -827,12 +831,12 @@ func _on_mastery_cosmetic_equip_completed(result: Dictionary) -> void:
     status_label.text = "Saved %s on the server. Verifying your equipped collection…" % str(result.get("rewardType", "COSMETIC")).replace("_", " ").to_upper()
 
 func _on_mastery_reward_claim_completed(result: Dictionary) -> void:
-    var character_id := str(result.get("characterId", previewing_asset_id))
-    var milestone := int(result.get("milestoneLevel", pending_mastery_level))
-    if milestone >= 5:
-        mastery_claimed_local[character_id + ":" + str(milestone)] = true
+    var reward_name := str(result.get("rewardName", "MASTERY REWARD"))
     pending_mastery_level = 0
-    status_label.text = "Gift claimed: %s" % str(result.get("rewardName", "MASTERY REWARD"))
+    mastery_claim_sync_pending = true
+    status_label.text = "Server accepted %s. Verifying your claimed gifts…" % reward_name
+    # The backend requests a fresh collection after this signal; only that response
+    # repopulates the claimed-gift inventory and confirms the claim.
 
 func _on_wallet_received(wallet: Dictionary) -> void:
     wallet_label.text = "GOLD COINS  •  %s" % _format_amount(int(wallet.get("goldCoins", 0)))
@@ -920,6 +924,8 @@ func _on_request_failed(action: String, message: String) -> void:
             collection_refresh_pending = false
             if mastery_equip_sync_pending:
                 mastery_equip_sync_pending = false
+            if mastery_claim_sync_pending:
+                mastery_claim_sync_pending = false
             if is_instance_valid(collection_refresh_button):
                 collection_refresh_button.disabled = false
                 collection_refresh_button.text = "↻  RETRY"
