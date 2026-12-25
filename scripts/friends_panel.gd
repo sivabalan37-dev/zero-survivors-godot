@@ -254,8 +254,6 @@ func _on_squad_overview_received(result: Dictionary) -> void:
 func _on_squad_action_completed(result: Dictionary) -> void:
     if bool(result.get("sent", false)):
         status_label.text = "Squad invitation sent. Your friend can accept it from their squad panel."
-    if is_instance_valid(backend) and backend.has_valid_session():
-        backend.get_squad()
 
 func _on_friend_action(result: Dictionary) -> void:
     status_label.text = "Friend request updated."
