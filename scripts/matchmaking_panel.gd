@@ -238,7 +238,7 @@ func _create_squad() -> void:
 
 func _invite_squad_friend() -> void:
     var username := squad_invite_input.text.strip_edges()
-    if not username.is_valid_identifier() or username.length() < 2 or username.length() > 20:
+    if username.length() < 2 or username.length() > 20:
         squad_status_label.text = "Enter a valid username (2–20 letters, numbers or underscores)."
         return
     if not is_instance_valid(backend) or not backend.has_valid_session():
