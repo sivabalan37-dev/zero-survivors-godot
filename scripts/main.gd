@@ -89,6 +89,8 @@ var mastery_progress_label: Label
 var mastery_progress_bar: ProgressBar
 var mastery_levelup_notice: Label
 var last_mastery_level := 0
+var last_mastery_tier := ""
+var last_mastery_character_id := ""
 var mastery_levelup_notice_time := 0.0
 var character_notice_time := 0.0
 var character_roster: Array = []
@@ -731,12 +733,10 @@ func _update_mastery_progress_hud(entry: Dictionary) -> void:
         return
     var level := clampi(int(entry.get("masteryLevel", 1)), 1, 100)
     var total_xp := maxi(0, int(entry.get("masteryXp", 0)))
-    if last_mastery_level > 0 and level > last_mastery_level and is_instance_valid(mastery_levelup_notice):
-        mastery_levelup_notice.text = "MASTERY LEVEL UP  •  LEVEL %d" % level
-        mastery_levelup_notice.visible = true
-        mastery_levelup_notice.modulate.a = 1.0
-        mastery_levelup_notice_time = 4.0
-    last_mastery_level = level
+    var character_id := str(entry.get("characterId", ""))
+    if not last_mastery_character_id.is_empty() and character_id != last_mastery_character_id:
+        last_mastery_level = 0
+        last_mastery_tier = ""
     var tier := "NOVICE"
     if level >= 15:
         tier = "ELITE"
@@ -744,6 +744,24 @@ func _update_mastery_progress_hud(entry: Dictionary) -> void:
         tier = "EXPERT"
     elif level >= 5:
         tier = "SKILLED"
+    if last_mastery_level > 0 and is_instance_valid(mastery_levelup_notice):
+        if not last_mastery_tier.is_empty() and tier != last_mastery_tier:
+            mastery_levelup_notice.text = "TIER PROMOTED  •  %s" % tier
+            mastery_levelup_notice.modulate = Color("#FFD166")
+            mastery_levelup_notice.add_theme_font_size_override("font_size", 19)
+        elif level > last_mastery_level:
+            mastery_levelup_notice.text = "MASTERY LEVEL UP  •  LEVEL %d" % level
+            mastery_levelup_notice.modulate = Color.WHITE
+            mastery_levelup_notice.add_theme_font_size_override("font_size", 16)
+        else:
+            mastery_levelup_notice.text = ""
+        if not mastery_levelup_notice.text.is_empty():
+            mastery_levelup_notice.visible = true
+            mastery_levelup_notice.modulate.a = 1.0
+            mastery_levelup_notice_time = 4.0
+    last_mastery_level = level
+    last_mastery_tier = tier
+    last_mastery_character_id = character_id
     var tier_color := Color("#63C7FF")
     if tier == "SKILLED":
         tier_color = Color("#55D6A0")
