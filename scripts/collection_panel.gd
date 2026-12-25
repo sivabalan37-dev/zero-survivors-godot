@@ -1,6 +1,8 @@
 extends Control
 ## Landscape lobby collection: server-authoritative character and cosmetic pet ownership.
 signal loadout_visual_updated(character_id: String, pet_id: String)
+const HERO_PORTRAIT_SCRIPT := preload("res://scripts/hero_portrait.gd")
+
 var backend: Node
 var balance_label: Label
 var status_label: Label
@@ -135,7 +137,13 @@ func _render_assets(assets: Array) -> void:
         var row := PanelContainer.new()
         assets_list.add_child(row)
         var line := HBoxContainer.new()
+        line.add_theme_constant_override("separation", 14)
         row.add_child(line)
+        var portrait := HERO_PORTRAIT_SCRIPT.new()
+        portrait.custom_minimum_size = Vector2(104, 112)
+        portrait.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+        portrait.set_character(asset_id)
+        line.add_child(portrait)
         var details := VBoxContainer.new()
         details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         line.add_child(details)
