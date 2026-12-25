@@ -114,6 +114,21 @@ test("allows team voice only while the match is active and the player is connect
   assert.equal((await response.json()).eligible, false);
 });
 
+test("accepts a valid team ID belonging to the active match", async () => {
+  const { instance, storage } = makeInstance();
+  const matchId = "zs_0123456789abcdefabcd";
+  const teamId = matchId + "_team_01";
+  storage.data.set("meta", { matchId, runtimeStatus: "active" });
+  storage.data.set("player:firebase-user-001", {
+    playerId: "firebase-user-001", teamId, connected: true, eliminated: false
+  });
+  const response = await send(instance, "/voice/eligibility", "POST", {
+    userId: "firebase-user-001", matchId, teamId
+  });
+  assert.equal(response.status, 200);
+  assert.equal(response.body.eligible, true);
+});
+
 test("rejects malformed or cross-match team IDs for voice eligibility", async () => {
   const { instance, storage } = makeInstance();
   const matchId = "zs_0123456789abcdefabcd";
