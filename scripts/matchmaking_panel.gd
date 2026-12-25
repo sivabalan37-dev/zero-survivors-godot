@@ -464,8 +464,24 @@ func _on_request_failed(action: String, message: String) -> void:
         _schedule_reconnect()
         return
     status_label.text = "MATCHMAKING ERROR" if action == "matchmaking" else "MATCH CONNECTION ERROR"
-    detail_label.text = message
+    detail_label.text = _friendly_matchmaking_message(message) if action == "matchmaking" else message
     _refresh_controls()
+
+func _friendly_matchmaking_message(message: String) -> String:
+    var normalized := message.to_lower()
+    if normalized.contains("every squad member") or normalized.contains("squad_not_ready"):
+        return "Your squad is not ready yet. Ask every member to set READY, then refresh the squad roster and try again."
+    if normalized.contains("only your squad leader") or normalized.contains("squad_leader_required"):
+        return "Only the squad leader can start party matchmaking. Ask your leader to press FIND MATCH."
+    if normalized.contains("too many players") or normalized.contains("party_too_large"):
+        return "Your squad is larger than this mode allows. Adjust the squad size before searching."
+    if normalized.contains("already in another squad") or normalized.contains("already_in_squad"):
+        return "A squad member is already in another squad. That player must leave it before joining this party."
+    if normalized.contains("squad") and (normalized.contains("full") or normalized.contains("squad_full")):
+        return "Your squad is full. Remove or leave a member before inviting another player."
+    if normalized.contains("session expired") or normalized.contains("unauthorized"):
+        return "Your sign-in session expired. Open ACCOUNT, sign in again, and retry matchmaking."
+    return message
 
 func _on_match_instance_connecting() -> void:
     _set_connection_stage("2/3 • OPENING SECURE SOCKET")
