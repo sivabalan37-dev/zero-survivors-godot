@@ -14,6 +14,10 @@ var squad_create_button: Button
 var squad_invite_input: LineEdit
 var squad_invite_button: Button
 var squad_invites_container: VBoxContainer
+var squad_member_remove_input: LineEdit
+var squad_remove_button: Button
+var squad_leave_button: Button
+var squad_is_leader := false
 var squad_ready_state := false
 var detail_label: Label
 var join_button: Button
@@ -173,6 +177,22 @@ func _build_ui() -> void:
     squad_invites_container = VBoxContainer.new()
     column.add_child(squad_invites_container)
 
+    var member_manage_row := HBoxContainer.new()
+    column.add_child(member_manage_row)
+    squad_member_remove_input = LineEdit.new()
+    squad_member_remove_input.placeholder_text = "Member username (leader only)"
+    squad_member_remove_input.max_length = 20
+    squad_member_remove_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    member_manage_row.add_child(squad_member_remove_input)
+    squad_remove_button = Button.new()
+    squad_remove_button.text = "REMOVE"
+    squad_remove_button.pressed.connect(_remove_squad_member)
+    member_manage_row.add_child(squad_remove_button)
+    squad_leave_button = Button.new()
+    squad_leave_button.text = "LEAVE SQUAD"
+    squad_leave_button.pressed.connect(_leave_squad)
+    column.add_child(squad_leave_button)
+
     column.add_child(HSeparator.new())
     status_label = Label.new()
     status_label.text = "Sign in from ACCOUNT to connect."
@@ -267,6 +287,29 @@ func _refresh_squad() -> void:
     squad_status_label.text = "Refreshing squad roster…"
     backend.get_squad()
 
+func _remove_squad_member() -> void:
+    var username := squad_member_remove_input.text.strip_edges()
+    if username.length() < 2 or username.length() > 20:
+        squad_status_label.text = "Enter the member's username (2–20 characters)."
+        return
+    if not squad_is_leader:
+        squad_status_label.text = "Only the squad leader can remove members."
+        return
+    if not is_instance_valid(backend) or not backend.has_valid_session() or backend.is_busy():
+        squad_status_label.text = "Sign in and wait for the current request to finish."
+        return
+    squad_remove_button.disabled = true
+    squad_status_label.text = "Removing squad member…"
+    backend.remove_squad_member(username)
+
+func _leave_squad() -> void:
+    if not is_instance_valid(backend) or not backend.has_valid_session() or backend.is_busy():
+        squad_status_label.text = "Sign in and wait for the current request to finish."
+        return
+    squad_leave_button.disabled = true
+    squad_status_label.text = "Leaving squad…"
+    backend.leave_squad()
+
 func _toggle_squad_ready() -> void:
     if not is_instance_valid(backend) or not backend.has_valid_session():
         squad_status_label.text = "Sign in to change squad readiness."
@@ -284,6 +327,8 @@ func _on_squad_action_completed(_result: Dictionary) -> void:
 func _on_squad_overview_received(result: Dictionary) -> void:
     squad_create_button.disabled = false
     squad_invite_button.disabled = false
+    squad_remove_button.disabled = false
+    squad_leave_button.disabled = false
     for child in squad_invites_container.get_children():
         child.queue_free()
     var invites: Array = result.get("incomingInvites", []) if result.get("incomingInvites", []) is Array else []
@@ -310,6 +355,10 @@ func _on_squad_overview_received(result: Dictionary) -> void:
         squad_invites_container.add_child(invite_row)
     var squad: Dictionary = result.get("squad", {}) if result.get("squad", {}) is Dictionary else {}
     if squad.is_empty():
+        squad_is_leader = false
+        squad_remove_button.visible = false
+        squad_member_remove_input.visible = false
+        squad_leave_button.visible = false
         squad_ready_state = false
         squad_status_label.text = "No squad joined • Solo matchmaking is available."
         squad_ready_button.text = "SQUAD NOT JOINED"
@@ -319,6 +368,10 @@ func _on_squad_overview_received(result: Dictionary) -> void:
         squad_invite_input.editable = false
         squad_invite_button.disabled = true
         return
+    squad_is_leader = bool(squad.get("isLeader", false))
+    squad_member_remove_input.visible = squad_is_leader
+    squad_remove_button.visible = squad_is_leader
+    squad_leave_button.visible = true
     var members: Array = squad.get("members", []) if squad.get("members", []) is Array else []
     var ready_count := 0
     var online_count := 0
@@ -347,7 +400,8 @@ func _on_squad_overview_received(result: Dictionary) -> void:
     squad_ready_button.disabled = not self_found or members.is_empty()
     squad_refresh_button.disabled = false
     squad_create_button.visible = false
-    squad_invite_input.editable = true
+    squad_invite_input.editable = squad_is_leader
+    squad_invite_button.disabled = not squad_is_leader
     squad_invite_button.disabled = false
     if members.size() > 1 and ready_count == members.size():
         squad_status_label.text += "\nSQUAD READY • MATCHMAKING ELIGIBLE"
@@ -537,10 +591,12 @@ func _show_sign_in_required() -> void:
 
 func _on_request_failed(action: String, message: String) -> void:
     if action == "squad" or action == "squad_action":
-        squad_status_label.text = message
+        squad_status_label.text = _friendly_squad_message(message)
         squad_ready_button.disabled = false
         squad_create_button.disabled = false
         squad_invite_button.disabled = false
+        squad_remove_button.disabled = false
+        squad_leave_button.disabled = false
         return
     if action != "matchmaking" and action != "match_connect":
         return
@@ -556,6 +612,20 @@ func _on_request_failed(action: String, message: String) -> void:
     status_label.text = "MATCHMAKING ERROR" if action == "matchmaking" else "MATCH CONNECTION ERROR"
     detail_label.text = _friendly_matchmaking_message(message) if action == "matchmaking" else message
     _refresh_controls()
+
+func _friendly_squad_message(message: String) -> String:
+    var normalized := message.to_lower()
+    if normalized.contains("leader_only") or normalized.contains("only the squad leader"):
+        return "Only the squad leader can invite or remove squad members."
+    if normalized.contains("member_not_found") or normalized.contains("not in your squad"):
+        return "That username is not a member of your current squad. Refresh the roster and check the spelling."
+    if normalized.contains("squad_full") or normalized.contains("four players"):
+        return "Your squad is full. Remove a member before inviting another player."
+    if normalized.contains("already_in_squad") or normalized.contains("leave your current squad"):
+        return "You are already in a squad. Leave it before accepting another invitation."
+    if normalized.contains("session expired") or normalized.contains("unauthorized"):
+        return "Your sign-in session expired. Open ACCOUNT and sign in again."
+    return message
 
 func _friendly_matchmaking_message(message: String) -> String:
     var normalized := message.to_lower()
