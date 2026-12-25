@@ -37,21 +37,29 @@ function teamCapacityFor(mode) {
   return mode === "solo" ? 1 : mode === "duo" ? 2 : 4;
 }
 
-function buildTeams(matchId, playerIds, mode) {
+function buildTeams(matchId, playerIds, mode, partyGroups = null) {
   const capacity = teamCapacityFor(mode);
+  const groups = Array.isArray(partyGroups) && partyGroups.length
+    ? partyGroups : playerIds.map((playerId) => [playerId]);
   const teams = [];
-  for (let offset = 0; offset < playerIds.length; offset += capacity) {
-    const members = playerIds.slice(offset, offset + capacity);
+  let current = [];
+  const flush = () => {
+    if (!current.length) return;
     const teamIndex = teams.length + 1;
     teams.push({
       teamId: `${matchId}_team_${String(teamIndex).padStart(2, "0")}`,
-      teamIndex,
-      teamSize: members.length,
-      teamCapacity: capacity,
-      isPartial: members.length < capacity,
-      playerIds: members
+      teamIndex, teamSize: current.length, teamCapacity: capacity,
+      isPartial: current.length < capacity, playerIds: current
     });
+    current = [];
+  };
+  for (const group of groups) {
+    if (!Array.isArray(group) || group.length > capacity) throw new Error("Invalid party group for team capacity.");
+    if (current.length + group.length > capacity) flush();
+    current.push(...group);
+    if (current.length === capacity) flush();
   }
+  flush();
   return teams;
 }
 
@@ -256,11 +264,13 @@ export class Matchmaker {
           groups.get(key).push(entry);
         }
         const selected = [];
+        const selectedGroups = [];
         let selectedCount = 0;
         for (const group of groups.values()) {
           const groupSize = group.length;
           if (groupSize > capacity || selectedCount + groupSize > PLAYERS_PER_MATCH) continue;
           selected.push(...group);
+          selectedGroups.push(group);
           selectedCount += groupSize;
           if (selectedCount === PLAYERS_PER_MATCH) break;
         }
@@ -271,7 +281,7 @@ export class Matchmaker {
 
         const matchId = "zs_" + crypto.randomUUID().replace(/-/g, "").slice(0, 20);
         const matchedPlayerIds = selected.map(([, value]) => value.playerId);
-        const teams = buildTeams(matchId, matchedPlayerIds, mode);
+        const teams = buildTeams(matchId, matchedPlayerIds, mode, selectedGroups.map((group) => group.map(([, value]) => value.playerId)));
         const instance = buildInstance(matchId, region, matchedPlayerIds.length, now);
         const spawnSlots = buildSpawnSlots(instance.instanceId, teams.length);
         const playerAssignments = new Map();
@@ -324,7 +334,7 @@ export class Matchmaker {
       const ticket = await txn.get(ticketKey);
       if (!ticket || ticket.status !== "queued") return ticket || null;
       const waiting = await txn.list({ prefix: "waiting:", limit: MAX_WAITING_PER_QUEUE });
-      const partyMembers = waiting.filter(([, value]) => value.partyId === ticket.partyId);
+      const partyMembers = [...waiting.entries()].filter(([, value]) => value.partyId === ticket.partyId);
       let ownResult = null;
       for (const [key, value] of partyMembers) {
         await txn.delete(key);
