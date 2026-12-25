@@ -42,3 +42,12 @@ test("shot segment finds the nearest active Energy Wall", () => {
   assert.equal(findEnergyWallOnSegment({ x: 4, z: 4 }, { x: 4, z: -6 }, [near], 1001), null);
   assert.equal(findEnergyWallOnSegment({ x: 0, z: 4 }, { x: 0, z: -6 }, [near], near.expiresAt), null);
 });
+
+test("Energy Wall position is immutable along with its outer record", () => {
+  const wall = createEnergyWall({ wallId: "w-immutable", ownerId: "p1", x: 4, z: -2, facing: 0, now: 1000 });
+  assert.equal(Object.isFrozen(wall), true);
+  assert.equal(Object.isFrozen(wall.position), true);
+  assert.throws(() => { wall.position.x = 99; }, TypeError);
+  assert.equal(wall.position.x, 4);
+  assert.equal(isEnergyWallActive(wall, 1001), true);
+});
