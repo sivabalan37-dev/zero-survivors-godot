@@ -504,7 +504,10 @@ func _update_asset_details(asset_id: String) -> void:
         else:
             lines.append("COOLDOWN  •  NOT CONFIGURED")
         var mastery_level := int(asset.get("abilityLevel", 0))
-        _update_mastery_rewards(mastery_level)
+        if str(asset.get("type", "character")) == "character":
+            _update_mastery_rewards(mastery_level)
+        elif is_instance_valid(mastery_rewards_label):
+            mastery_rewards_label.text = "MASTERY REWARDS  •  CHARACTER ONLY"
         var mastery_xp := int(asset.get("abilityXp", 0))
         var mastery_next := int(asset.get("abilityXpToNextLevel", 0))
         if mastery_level > 0 and mastery_next > 0:
