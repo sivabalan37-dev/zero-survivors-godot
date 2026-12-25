@@ -37,6 +37,8 @@ signal player_profile_received(profile: Dictionary)
 signal friends_overview_received(result: Dictionary)
 signal friend_search_received(result: Dictionary)
 signal friend_action_completed(result: Dictionary)
+signal squad_overview_received(result: Dictionary)
+signal squad_action_completed(result: Dictionary)
 
 var base_url := ""
 var session_token := ""
@@ -131,6 +133,33 @@ func respond_friend_request(request_id: String, accept: bool) -> void:
         request_failed.emit("friend_action", "Sign in to respond to friend requests.")
         return
     _send_request("friend_action", "/v1/friends/respond", {"requestId": request_id, "accept": accept}, session_token)
+
+func get_squad() -> void:
+    if not has_valid_session():
+        request_failed.emit("squad", "Sign in to open your squad.")
+        return
+    _send_request("squad", "/v1/squad", {}, session_token, HTTPClient.METHOD_GET)
+
+func create_squad() -> void:
+    _send_squad_action("/v1/squad/create", {})
+
+func invite_squad_friend(username: String) -> void:
+    _send_squad_action("/v1/squad/invite", {"username": username})
+
+func respond_squad_invite(invite_id: String, accept: bool) -> void:
+    _send_squad_action("/v1/squad/respond", {"inviteId": invite_id, "accept": accept})
+
+func set_squad_ready(ready: bool) -> void:
+    _send_squad_action("/v1/squad/ready", {"ready": ready})
+
+func leave_squad() -> void:
+    _send_squad_action("/v1/squad/leave", {})
+
+func _send_squad_action(path: String, payload: Dictionary) -> void:
+    if not has_valid_session():
+        request_failed.emit("squad_action", "Sign in to manage your squad.")
+        return
+    _send_request("squad_action", path, payload, session_token)
 
 func get_player_profile() -> void:
     if not has_valid_session():
@@ -603,6 +632,11 @@ func _on_request_completed(_result: int, response_code: int, _headers: PackedStr
             pass
         "friends":
             friends_overview_received.emit(parsed)
+        "squad":
+            squad_overview_received.emit(parsed)
+        "squad_action":
+            squad_action_completed.emit(parsed)
+            get_squad()
         "friend_search":
             friend_search_received.emit(parsed)
         "friend_action":
