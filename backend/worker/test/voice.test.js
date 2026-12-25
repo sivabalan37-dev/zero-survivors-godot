@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
-import { createLiveKitJoinGrant } from "../src/voice.js";
+import { createLiveKitJoinGrant, removeLiveKitParticipant } from "../src/voice.js";
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 
@@ -67,4 +67,32 @@ test("rejects malformed team assignments and non-secure provider URLs", async ()
   await assert.rejects(createLiveKitJoinGrant({ ...base, serverUrl: "ws://insecure.example.test" }), /invalid/i);
   await assert.rejects(createLiveKitJoinGrant({ ...base, playerRef: "real-player-name" }), /invalid/i);
   await assert.rejects(createLiveKitJoinGrant({ ...base, apiSecret: "short" }), /invalid/i);
+});
+
+test("removes a participant from only the matching hashed team room", async () => {
+  let captured;
+  const result = await removeLiveKitParticipant({
+    apiKey: "LK_test_key", apiSecret: secret,
+    serverUrl: "wss://zero-survivors-test.livekit.cloud",
+    userId: "firebase-user-private-id", matchId, teamId, now: 1_800_000_000,
+    fetchImpl: async (url, init) => { captured = { url, init }; return new Response("{}", { status: 200 }); }
+  });
+  assert.equal(result.ok, true);
+  assert.equal(captured.url, "https://zero-survivors-test.livekit.cloud/twirp/livekit.RoomService/RemoveParticipant");
+  assert.equal(captured.init.method, "POST");
+  const body = JSON.parse(captured.init.body);
+  assert.equal(body.room, result.room);
+  assert.equal(body.identity, result.identity);
+  assert.match(body.room, /^zs_[a-f0-9]{32}$/);
+  assert.match(body.identity, /^p_[a-f0-9]{24}$/);
+  const token = captured.init.headers.authorization.slice("Bearer ".length);
+  const payload = decodePart(token.split(".")[1]);
+  assert.equal(payload.video.room, body.room);
+  assert.equal(payload.video.roomAdmin, true);
+});
+
+test("rejects cross-match removal and reports LiveKit provider errors", async () => {
+  const base = { apiKey: "LK_test_key", apiSecret: secret, serverUrl: "wss://zero-survivors-test.livekit.cloud", userId: "firebase-user-private-id", matchId, teamId };
+  await assert.rejects(removeLiveKitParticipant({ ...base, teamId: "zs_ZyXwVu9876543210_team_02" }), /invalid/i);
+  await assert.rejects(removeLiveKitParticipant({ ...base, fetchImpl: async () => new Response("{}", { status: 503 }) }), /status 503/i);
 });
