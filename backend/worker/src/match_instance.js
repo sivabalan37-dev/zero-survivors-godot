@@ -1,5 +1,5 @@
 import { WORLD_LIMIT, PLAYER_COLLISION_RADIUS, isWorldPositionBlocked, isWorldPositionSafe } from "./world_collision.js";
-import { removeLiveKitParticipant } from "./voice.js";
+import { deleteLiveKitTeamRoom, removeLiveKitParticipant } from "./voice.js";
 import { CHARACTER_SKILLS, activateCharacterSkill, absorbShieldDamage } from "./character_skills.js";
 import { GAME_ITEMS, addInventoryItem, consumeInventoryItem, createPlayerInventory, equipInventoryItem, getPublicEquipment, publicInventory, splitInventoryForLoot, transferInventoryContents } from "./game_items.js";
 import { ARC_TOOL, WEAPONS, normalizeCombatMessage, findArcToolTarget } from "./combat_rules.js";
@@ -2273,6 +2273,33 @@ export class MatchInstance {
     await this.persistMatchSettlement(completed.result.matchId);
     if (completed.newlyFinalized) {
       await this.broadcastCombatEvent({ type: "match_results", results: completed.result });
+      // Deleting each team room disconnects every remaining voice participant.
+      // This is best-effort: results and settlement must remain authoritative
+      // even if the external voice provider is temporarily unavailable.
+      if (this.env?.LIVEKIT_URL && this.env?.LIVEKIT_API_KEY && this.env?.LIVEKIT_API_SECRET) {
+        const teamIds = new Set();
+        for (const player of completed.result.players) {
+          if (validText(player.teamId, 1, 96)) teamIds.add(player.teamId);
+        }
+        // Result rows intentionally omit private team IDs; use the stored roster.
+        const roster = await this.storage.list({ prefix: "player:", limit: MAX_PLAYERS });
+        for (const player of roster.values()) {
+          if (validText(player?.teamId, 1, 96)) teamIds.add(player.teamId);
+        }
+        for (const teamId of teamIds) {
+          try {
+            await deleteLiveKitTeamRoom({
+              apiKey: this.env.LIVEKIT_API_KEY,
+              apiSecret: this.env.LIVEKIT_API_SECRET,
+              serverUrl: this.env.LIVEKIT_URL,
+              matchId: completed.result.matchId,
+              teamId
+            });
+          } catch {
+            // Provider cleanup is retried operationally; never undo match results.
+          }
+        }
+      }
     }
     return completed.result;
   }
