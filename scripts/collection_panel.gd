@@ -323,12 +323,18 @@ func _render_claimed_gifts() -> void:
         row.add_child(item)
         var reward_id := str(reward.get("rewardId", ""))
         var reward_type := ""
-        if level == 5: reward_type = "skill_aura_bright"
-        elif level == 10: reward_type = "skill_aura_radiant"
-        elif level == 15: reward_type = "skill_aura_prismatic"
-        elif level % 20 == 0: reward_type = "profile_frame"
-        elif level % 10 == 0: reward_type = "profile_title"
-        else: reward_type = "profile_badge"
+        if level == 5:
+            reward_type = "skill_aura_bright"
+        elif level == 10:
+            reward_type = "skill_aura_radiant"
+        elif level == 15:
+            reward_type = "skill_aura_prismatic"
+        elif level % 20 == 0:
+            reward_type = "profile_frame"
+        elif level % 10 == 0:
+            reward_type = "profile_title"
+        else:
+            reward_type = "profile_badge"
         var slot := "skill_aura" if reward_type.begins_with("skill_aura_") else reward_type
         var equip := Button.new()
         equip.custom_minimum_size = Vector2(96, 32)
