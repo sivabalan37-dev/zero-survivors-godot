@@ -53,6 +53,7 @@ var match_instance_info: Dictionary = {}
 var pending_loot_drop_id := ""
 var pending_loot_kind := "drop"
 var server_time_offset_ms := 0
+var presence_heartbeat_remaining := 1.0
 
 func _ready() -> void:
     base_url = str(ProjectSettings.get_setting("zero_survivors/api_base_url", "")).strip_edges().trim_suffix("/")
@@ -415,7 +416,14 @@ func _open_match_socket(connect_url: String) -> void:
     socket_was_open = false
     match_instance_connecting.emit()
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+    if has_valid_session():
+        presence_heartbeat_remaining -= delta
+        if presence_heartbeat_remaining <= 0.0 and not request_active:
+            presence_heartbeat_remaining = 25.0
+            _send_request("presence", "/v1/presence/heartbeat", {}, session_token)
+    else:
+        presence_heartbeat_remaining = 1.0
     if not is_instance_valid(match_socket):
         return
     match_socket.poll()
@@ -591,6 +599,8 @@ func _on_request_completed(_result: int, response_code: int, _headers: PackedStr
         "player_profile":
             var profile: Dictionary = parsed.get("profile", {}) if parsed.get("profile", {}) is Dictionary else {}
             player_profile_received.emit(profile)
+        "presence":
+            pass
         "friends":
             friends_overview_received.emit(parsed)
         "friend_search":
