@@ -145,6 +145,11 @@ var lobby_missions_list: VBoxContainer
 var lobby_mission_reset_label: Label
 var lobby_status_label
 var lobby_social_status_label: Label
+var lobby_notification_button: Button
+var lobby_notification_panel: PanelContainer
+var lobby_notification_summary: Label
+var lobby_friend_request_count := 0
+var lobby_squad_invite_count := 0
 var lobby_hero_title: Label
 var lobby_hero_role: Label
 var lobby_hero_portrait: Control
@@ -1313,6 +1318,63 @@ func _build_lobby_hub() -> void:
     squad_button.pressed.connect(_open_lobby_section.bind("squad"))
     social_actions.add_child(squad_button)
 
+    lobby_notification_button = Button.new()
+    lobby_notification_button.text = "INBOX  •  0"
+    lobby_notification_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    lobby_notification_button.pressed.connect(_toggle_lobby_notifications)
+    social_column.add_child(lobby_notification_button)
+
+    lobby_notification_panel = PanelContainer.new()
+    lobby_notification_panel.name = "LobbyNotificationCentre"
+    lobby_notification_panel.anchor_left = 0.5
+    lobby_notification_panel.anchor_right = 0.5
+    lobby_notification_panel.anchor_top = 0.5
+    lobby_notification_panel.anchor_bottom = 0.5
+    lobby_notification_panel.offset_left = -250
+    lobby_notification_panel.offset_right = 250
+    lobby_notification_panel.offset_top = -150
+    lobby_notification_panel.offset_bottom = 150
+    lobby_notification_panel.z_index = 40
+    lobby_notification_panel.visible = false
+    lobby_hub.add_child(lobby_notification_panel)
+    var inbox_column := VBoxContainer.new()
+    inbox_column.add_theme_constant_override("separation", 12)
+    lobby_notification_panel.add_child(inbox_column)
+    var inbox_header := HBoxContainer.new()
+    inbox_column.add_child(inbox_header)
+    var inbox_title := Label.new()
+    inbox_title.text = "NOTIFICATION CENTRE"
+    inbox_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    inbox_title.add_theme_font_size_override("font_size", 18)
+    inbox_header.add_child(inbox_title)
+    var inbox_close := Button.new()
+    inbox_close.text = "CLOSE"
+    inbox_close.pressed.connect(func(): lobby_notification_panel.visible = false)
+    inbox_header.add_child(inbox_close)
+    lobby_notification_summary = Label.new()
+    lobby_notification_summary.text = "Waiting for social updates."
+    lobby_notification_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    inbox_column.add_child(lobby_notification_summary)
+    var friend_inbox := Button.new()
+    friend_inbox.text = "OPEN FRIEND REQUESTS"
+    friend_inbox.pressed.connect(func():
+        lobby_notification_panel.visible = false
+        _open_lobby_section("friends")
+    )
+    inbox_column.add_child(friend_inbox)
+    var squad_inbox := Button.new()
+    squad_inbox.text = "OPEN SQUAD INVITATIONS"
+    squad_inbox.pressed.connect(func():
+        lobby_notification_panel.visible = false
+        _open_lobby_section("squad")
+    )
+    inbox_column.add_child(squad_inbox)
+    var inbox_note := Label.new()
+    inbox_note.text = "Counts update when the server returns your friends and squad overview. No invitation is accepted automatically."
+    inbox_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    inbox_note.add_theme_font_size_override("font_size", 11)
+    inbox_column.add_child(inbox_note)
+
     var play := Button.new()
     play.text = "PLAY  •  SOLO / DUO / SQUAD"
     play.anchor_left = 0.5
@@ -1354,11 +1416,17 @@ func _on_lobby_friends_updated(result: Dictionary) -> void:
         if friend is Dictionary and bool(friend.get("online", false)):
             online_count += 1
     lobby_social_status_label.text = "%d FRIENDS  •  %d ONLINE" % [friends.size(), online_count]
+    var requests: Array = result.get("incomingRequests", []) if result.get("incomingRequests", []) is Array else []
+    lobby_friend_request_count = requests.size()
+    _refresh_lobby_notification_summary()
 
 func _on_lobby_squad_updated(result: Dictionary) -> void:
     if not is_instance_valid(lobby_social_status_label):
         return
     var squad: Dictionary = result.get("squad", {}) if result.get("squad", {}) is Dictionary else {}
+    var incoming: Array = result.get("incomingInvites", []) if result.get("incomingInvites", []) is Array else []
+    lobby_squad_invite_count = incoming.size()
+    _refresh_lobby_notification_summary()
     if squad.is_empty():
         lobby_social_status_label.text += "\nNO ACTIVE SQUAD"
         return
@@ -1369,6 +1437,19 @@ func _on_lobby_squad_updated(result: Dictionary) -> void:
             ready_count += 1
     var friend_summary := lobby_social_status_label.text.split("\n")[0]
     lobby_social_status_label.text = "%s\nSQUAD  •  %d/%d READY" % [friend_summary, ready_count, members.size()]
+
+func _toggle_lobby_notifications() -> void:
+    if is_instance_valid(lobby_notification_panel):
+        lobby_notification_panel.visible = not lobby_notification_panel.visible
+
+func _refresh_lobby_notification_summary() -> void:
+    var total := lobby_friend_request_count + lobby_squad_invite_count
+    if is_instance_valid(lobby_notification_button):
+        lobby_notification_button.text = "INBOX  •  %d" % total
+    if is_instance_valid(lobby_notification_summary):
+        lobby_notification_summary.text = "FRIEND REQUESTS  •  %d\nSQUAD INVITATIONS  •  %d\nTOTAL PENDING  •  %d" % [
+            lobby_friend_request_count, lobby_squad_invite_count, total
+        ]
 
 func _on_lobby_mission_claim_completed(_result: Dictionary) -> void:
     # Keep the lobby preview and wallet in sync after a server-confirmed claim.
