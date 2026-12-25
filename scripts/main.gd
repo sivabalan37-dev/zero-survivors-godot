@@ -85,6 +85,7 @@ var character_select: OptionButton
 var character_skill_label: Label
 var character_skill_button: Button
 var character_skill_status: Label
+var mastery_progress_label: Label
 var character_notice_time := 0.0
 var character_roster: Array = []
 var hero_portrait: ZeroSurvivorsHeroPortrait
@@ -716,6 +717,24 @@ func _on_match_instance_state_updated(packet: Dictionary) -> void:
         if not seen.has(player_ref) and is_instance_valid(remote_players[player_ref]):
             remote_players[player_ref].visible = false
 
+
+func _update_mastery_progress_hud(entry: Dictionary) -> void:
+    if not is_instance_valid(mastery_progress_label):
+        return
+    var level := clampi(int(entry.get("masteryLevel", 1)), 1, 100)
+    var total_xp := maxi(0, int(entry.get("masteryXp", 0)))
+    var tier := "NOVICE"
+    if level >= 15:
+        tier = "ELITE"
+    elif level >= 10:
+        tier = "EXPERT"
+    elif level >= 5:
+        tier = "SKILLED"
+    if level >= 100:
+        mastery_progress_label.text = "MASTERY  LV %d • %s • MAX" % [level, tier]
+    else:
+        mastery_progress_label.text = "MASTERY  LV %d • %s • %d / 500 XP" % [level, tier, total_xp % 500]
+
 func _apply_remote_player_entry(entry: Dictionary) -> void:
     var player_ref := str(entry.get("playerRef", ""))
     if player_ref.is_empty():
@@ -735,6 +754,7 @@ func _apply_remote_player_entry(entry: Dictionary) -> void:
 
     if player_ref == local_player_ref:
         local_team_index = int(entry.get("teamIndex", local_team_index))
+        _update_mastery_progress_hud(entry)
         player.apply_authoritative_transform(target, server_yaw)
         player.set_vehicle_occupancy(str(entry.get("vehicleId", "")), str(entry.get("vehicleSeat", "")))
         player.apply_authoritative_status(current_health, max_health, current_mp, max_mp, eliminated)
@@ -3011,6 +3031,21 @@ func _build_character_ui() -> void:
     character_skill_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
     character_skill_status.add_theme_font_size_override("font_size", 11)
     hud_layer.add_child(character_skill_status)
+
+    mastery_progress_label = Label.new()
+    mastery_progress_label.anchor_left = 1.0
+    mastery_progress_label.anchor_right = 1.0
+    mastery_progress_label.anchor_top = 0.0
+    mastery_progress_label.anchor_bottom = 0.0
+    mastery_progress_label.offset_left = -280
+    mastery_progress_label.offset_right = -18
+    mastery_progress_label.offset_top = 132
+    mastery_progress_label.offset_bottom = 154
+    mastery_progress_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+    mastery_progress_label.add_theme_font_size_override("font_size", 10)
+    mastery_progress_label.add_theme_color_override("font_color", Color("#9ED8FF"))
+    mastery_progress_label.text = "MASTERY • SYNCING"
+    hud_layer.add_child(mastery_progress_label)
 
     character_skill_button = Button.new()
     character_skill_button.text = "USE SKILL"
