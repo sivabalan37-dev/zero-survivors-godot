@@ -40,6 +40,7 @@ signal friend_search_received(result: Dictionary)
 signal friend_action_completed(result: Dictionary)
 signal squad_overview_received(result: Dictionary)
 signal squad_action_completed(result: Dictionary)
+signal voice_join_grant_received(grant: Dictionary)
 
 var base_url := ""
 var session_token := ""
@@ -164,6 +165,19 @@ func _send_squad_action(path: String, payload: Dictionary) -> void:
         request_failed.emit("squad_action", "Sign in to manage your squad.")
         return
     _send_request("squad_action", path, payload, session_token)
+
+func request_team_voice_join(match_id: String, mode: String, region: String) -> void:
+    if not has_valid_session():
+        request_failed.emit("voice_join", "Sign in before joining team voice.")
+        return
+    if mode not in ["duo", "squad"] or region not in ["asia", "europe", "north-america"] or not match_id.begins_with("zs_"):
+        request_failed.emit("voice_join", "A valid team match is required.")
+        return
+    _send_request("voice_join", "/v1/voice/join", {
+        "matchId": match_id,
+        "mode": mode,
+        "region": region
+    }, session_token)
 
 func get_player_profile() -> void:
     if not has_valid_session():
@@ -670,6 +684,8 @@ func _on_request_completed(_result: int, response_code: int, _headers: PackedStr
         "matchmaking":
             var ticket = parsed.get("ticket", {})
             matchmaking_ticket_updated.emit(ticket if ticket is Dictionary else {})
+        "voice_join":
+            voice_join_grant_received.emit(parsed)
         "match_connect":
             var connect_url := str(parsed.get("connectUrl", ""))
             if connect_url.is_empty():
