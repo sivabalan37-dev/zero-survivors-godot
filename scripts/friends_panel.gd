@@ -1,5 +1,5 @@
 extends Control
-## Friends hub. Server returns usernames only; online presence is not yet wired.
+## Friends hub with online presence and leader-only quick squad invites.
 var backend: Node
 var search_input: LineEdit
 var search_results: VBoxContainer
@@ -9,6 +9,7 @@ var outgoing_list: VBoxContainer
 var status_label: Label
 var search_button: Button
 var refresh_button: Button
+var squad_is_leader := false
 
 func _ready() -> void:
     mouse_filter = Control.MOUSE_FILTER_STOP
@@ -18,6 +19,10 @@ func _ready() -> void:
         backend.friend_search_received.connect(_on_search_received)
         backend.friend_action_completed.connect(_on_friend_action)
         backend.request_failed.connect(_on_request_failed)
+        backend.squad_overview_received.connect(_on_squad_overview_received)
+        backend.squad_action_completed.connect(_on_squad_action_completed)
+        if backend.has_valid_session():
+            backend.get_squad()
 
 func _build_ui() -> void:
     var shade := ColorRect.new()
@@ -183,9 +188,15 @@ func _on_friends_received(result: Dictionary) -> void:
         name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         row.add_child(name)
         var presence := Label.new()
-        presence.text = "ONLINE" if bool(value.get("online", false)) else "OFFLINE"
+        var is_online := bool(value.get("online", false))
+        presence.text = "● ONLINE" if is_online else "○ OFFLINE"
         presence.add_theme_font_size_override("font_size", 11)
         row.add_child(presence)
+        if squad_is_leader:
+            var invite := Button.new()
+            invite.text = "INVITE TO SQUAD"
+            invite.pressed.connect(func(): _invite_friend_to_squad(str(value.get("username", "")), invite))
+            row.add_child(invite)
     if friends.is_empty():
         _add_empty(friends_list, "No friends yet. Search and add players.")
 
@@ -221,7 +232,30 @@ func _on_friends_received(result: Dictionary) -> void:
     if outgoing.is_empty():
         _add_empty(outgoing_list, "No sent requests.")
 
-    status_label.text = "Friends synced • online when seen within the last 60 seconds."
+    status_label.text = "Friends synced • online status updates from server presence."
+
+func _invite_friend_to_squad(username: String, button: Button) -> void:
+    if not squad_is_leader:
+        status_label.text = "Only the squad leader can invite friends."
+        return
+    if not is_instance_valid(backend) or not backend.has_valid_session() or backend.is_busy():
+        status_label.text = "Sign in and wait for the current server request to finish."
+        return
+    button.disabled = true
+    status_label.text = "Sending squad invitation to %s…" % username
+    backend.invite_squad_friend(username)
+
+func _on_squad_overview_received(result: Dictionary) -> void:
+    var squad: Dictionary = result.get("squad", {}) if result.get("squad", {}) is Dictionary else {}
+    squad_is_leader = not squad.is_empty() and bool(squad.get("isLeader", false))
+    if is_instance_valid(friends_list):
+        refresh_friends()
+
+func _on_squad_action_completed(result: Dictionary) -> void:
+    if bool(result.get("sent", false)):
+        status_label.text = "Squad invitation sent. Your friend can accept it from their squad panel."
+    if is_instance_valid(backend) and backend.has_valid_session():
+        backend.get_squad()
 
 func _on_friend_action(result: Dictionary) -> void:
     status_label.text = "Friend request updated."
