@@ -332,14 +332,15 @@ func _on_ticket_updated(ticket: Dictionary) -> void:
             status_label.text = "MATCH ASSIGNMENT EXPIRED"
             detail_label.text = "The server confirms this match assignment is no longer available. Find a new match to continue."
         _:
+            # An unknown or incomplete status is not proof that an assigned match
+            # has ended. Preserve the match ID so a transient/older server response
+            # cannot erase a valid reconnect option.
             queue_active = false
             poll_timer.stop()
             if not last_match_id.is_empty():
-                reconnect_enabled = false
-                reconnect_timer.stop()
-                last_match_id = ""
-                status_label.text = "MATCH ASSIGNMENT NOT FOUND"
-                detail_label.text = "The server could not find your previous match assignment. Find a new match to continue."
+                status_label.text = "MATCH ASSIGNMENT UNCONFIRMED"
+                detail_label.text = "The server returned an unrecognized status. Your saved match assignment is preserved; refresh status or try reconnecting."
+                _set_connection_stage("ASSIGNMENT CHECK INCOMPLETE")
             else:
                 status_label.text = "NOT IN QUEUE"
                 detail_label.text = "Choose a mode and region, then find a match."
