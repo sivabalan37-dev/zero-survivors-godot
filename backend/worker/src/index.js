@@ -688,8 +688,33 @@ async function spendCurrencyItem(env, uid, body) {
           if (!["asia", "europe", "north-america"].includes(region)) {
             throw new ApiError("INVALID_REGION", "Choose a supported matchmaking region.", 400);
           }
+          let partyMembers = [session.sub];
+          if (mode !== "solo") {
+            const ownMembership = await env.DB.prepare(
+              "SELECT s.squad_id AS squadId, s.leader_user_id AS leaderUserId FROM player_squad_members m JOIN player_squads s ON s.squad_id = m.squad_id WHERE m.user_id = ? LIMIT 1"
+            ).bind(session.sub).first();
+            if (ownMembership) {
+              if (ownMembership.leaderUserId !== session.sub) {
+                throw new ApiError("SQUAD_LEADER_REQUIRED", "Only your squad leader can start party matchmaking.", 403);
+              }
+              const roster = await env.DB.prepare(
+                "SELECT user_id AS userId, ready FROM player_squad_members WHERE squad_id = ? ORDER BY joined_at"
+              ).bind(ownMembership.squadId).all();
+              partyMembers = (roster.results || []).map((member) => member.userId);
+              if (partyMembers.length > (mode === "duo" ? 2 : 4)) {
+                throw new ApiError("PARTY_TOO_LARGE", "Your squad has too many players for this mode.", 409);
+              }
+              if (!partyMembers.length || (roster.results || []).some((member) => Number(member.ready) !== 1)) {
+                throw new ApiError("SQUAD_NOT_READY", "Every squad member must be READY before matchmaking.", 409);
+              }
+            }
+          }
           internalPath = "/queue";
-          internalBody = { playerId: session.sub, mode, region };
+          internalBody = {
+            playerId: session.sub, playerIds: partyMembers,
+            partyId: "party_" + crypto.randomUUID().replace(/-/g, "").slice(0, 20),
+            mode, region
+          };
         } else if (url.pathname === "/v1/matchmaking/leave" && request.method === "POST") {
           const body = await readJson(request);
           mode = body?.mode;
