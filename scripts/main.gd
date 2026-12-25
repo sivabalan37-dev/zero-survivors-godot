@@ -25,6 +25,7 @@ const CURRENCY_SHOP_PANEL_SCRIPT := preload("res://scripts/currency_shop_panel.g
 const COLLECTION_PANEL_SCRIPT := preload("res://scripts/collection_panel.gd")
 const MISSIONS_PANEL_SCRIPT := preload("res://scripts/missions_panel.gd")
 const MATCH_HISTORY_PANEL_SCRIPT := preload("res://scripts/match_history_panel.gd")
+const PLAYER_PROFILE_PANEL_SCRIPT := preload("res://scripts/player_profile_panel.gd")
 
 var player: CharacterBody3D
 var status_label: Label
@@ -119,6 +120,7 @@ var currency_shop_panel: Control
 var collection_panel: Control
 var missions_panel: Control
 var match_history_panel: Control
+var player_profile_panel: Control
 var lobby_hub: Control
 var lobby_wallet_label: Label
 var lobby_status_label: Label
@@ -142,6 +144,7 @@ func _ready() -> void:
     _build_inventory_ui()
     _build_backend_client()
     _build_account_panel()
+    _build_player_profile_panel()
     _build_matchmaking_panel()
     _build_currency_shop_panel()
     _build_collection_panel()
@@ -700,6 +703,9 @@ func _open_lobby_section(section: String) -> void:
             weapon_catalog_panel.visible = true
         "account":
             account_panel.visible = true
+        "profile":
+            player_profile_panel.visible = true
+            player_profile_panel.call("refresh_profile")
         "settings":
             settings_menu.visible = true
         "missions":
@@ -720,6 +726,14 @@ func _build_missions_panel() -> void:
     missions_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
     missions_panel.visible = false
     hud_layer.add_child(missions_panel)
+
+func _build_player_profile_panel() -> void:
+    player_profile_panel = PLAYER_PROFILE_PANEL_SCRIPT.new()
+    player_profile_panel.name = "PlayerProfilePanel"
+    player_profile_panel.backend = backend_client
+    player_profile_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+    player_profile_panel.visible = false
+    hud_layer.add_child(player_profile_panel)
 
 func _build_match_history_panel() -> void:
     match_history_panel = MATCH_HISTORY_PANEL_SCRIPT.new()
@@ -763,7 +777,7 @@ func _build_lobby_hub() -> void:
     var profile := Button.new()
     profile.text = "PROFILE"
     profile.custom_minimum_size = Vector2(112, 42)
-    profile.pressed.connect(_open_lobby_section.bind("account"))
+    profile.pressed.connect(_open_lobby_section.bind("profile"))
     top_row.add_child(profile)
 
     var nav := PanelContainer.new()
@@ -784,6 +798,7 @@ func _build_lobby_hub() -> void:
         {"label":"ARSENAL", "id":"arsenal"},
         {"label":"MISSIONS", "id":"missions"},
         {"label":"MATCH HISTORY", "id":"history"},
+        {"label":"ACCOUNT", "id":"account"},
         {"label":"EVENTS", "id":"events"},
         {"label":"FRIENDS", "id":"friends"},
         {"label":"SETTINGS", "id":"settings"}
