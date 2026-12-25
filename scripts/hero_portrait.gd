@@ -31,11 +31,28 @@ func set_character(hero_id: String) -> void:
 func _draw() -> void:
     var palette: Array = PALETTES.get(character_id, PALETTES["kael_vanguard"])
     var panel := Rect2(Vector2.ZERO, size)
-    draw_rect(panel, Color("#101c29"), true)
-    draw_rect(panel, palette[0], false, 2.0)
-    var center := Vector2(size.x * 0.5, size.y * 0.38)
-    draw_circle(center + Vector2(0, 2), minf(size.x, size.y) * 0.25, palette[2])
-    draw_circle(center, minf(size.x, size.y) * 0.20, palette[1])
-    draw_rect(Rect2(Vector2(size.x * 0.22, size.y * 0.61), Vector2(size.x * 0.56, size.y * 0.30)), palette[0], true)
-    draw_rect(Rect2(Vector2(size.x * 0.40, size.y * 0.34), Vector2(size.x * 0.20, size.y * 0.08)), Color("#e8f6fa"), true)
-    draw_line(Vector2(4, size.y - 4), Vector2(size.x - 4, size.y - 4), palette[1], 2.0)
+    var center := Vector2(size.x * 0.5, size.y * 0.37)
+    var unit := minf(size.x, size.y)
+    draw_rect(panel, Color("#0b1724"), true)
+    draw_rect(panel, Color("#14283a"), false, 1.0)
+    # Layered halo and angular frame make each original hero read clearly at phone size.
+    draw_circle(center, unit * 0.34, Color(palette[1], 0.10))
+    draw_arc(center, unit * 0.32, -2.55, 2.55, 36, palette[1], 1.5, true)
+    draw_arc(center, unit * 0.27, 0.25, 2.85, 28, Color(palette[0], 0.8), 1.0, true)
+    var shoulders := PackedVector2Array([
+        Vector2(size.x * 0.12, size.y * 0.92),
+        Vector2(size.x * 0.20, size.y * 0.66),
+        Vector2(size.x * 0.38, size.y * 0.57),
+        Vector2(size.x * 0.62, size.y * 0.57),
+        Vector2(size.x * 0.80, size.y * 0.66),
+        Vector2(size.x * 0.88, size.y * 0.92)
+    ])
+    draw_colored_polygon(shoulders, palette[2])
+    draw_polyline(shoulders, palette[0], 2.0, true)
+    draw_circle(center + Vector2(0, 2), unit * 0.235, palette[2])
+    draw_circle(center, unit * 0.195, palette[1])
+    draw_rect(Rect2(Vector2(size.x * 0.31, size.y * 0.34), Vector2(size.x * 0.38, size.y * 0.10)), palette[2], true)
+    draw_rect(Rect2(Vector2(size.x * 0.35, size.y * 0.365), Vector2(size.x * 0.30, size.y * 0.035)), Color("#e8f6fa"), true)
+    draw_line(Vector2(size.x * 0.5, size.y * 0.59), Vector2(size.x * 0.5, size.y * 0.86), palette[1], 2.0)
+    draw_line(Vector2(5, size.y - 4), Vector2(size.x - 5, size.y - 4), palette[1], 2.0)
+    draw_rect(Rect2(Vector2(3, 3), Vector2(size.x - 6, size.y - 6)), Color(palette[1], 0.22), false, 1.0)
