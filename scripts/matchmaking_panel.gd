@@ -437,7 +437,25 @@ func _add_field(parent: VBoxContainer, caption: String, selector: OptionButton) 
     row.add_child(selector)
 
 func _party_readiness_message() -> String:
-    var mode := _selected_mode()\n    if mode == "solo":\n        return ""\n    if not squad_roster_loaded:\n        return "Refresh the squad roster before starting Duo or Squad matchmaking."\n    if squad_member_count == 0:\n        return "Create or join a squad before choosing Duo or Squad."\n    var capacity := 2 if mode == "duo" else 4\n    if squad_member_count > capacity:\n        return "This mode supports up to %d squad members." % capacity\n    if squad_online_count != squad_member_count:\n        return "Every squad member must be online. Refresh the roster and check connections."\n    if not squad_party_ready:\n        return "Every squad member, including you, must set READY before the leader starts matchmaking."\n    if not squad_is_leader:\n        return "Only the squad leader can start party matchmaking."\n    return ""\n\nfunc _selected_mode() -> String:\n    return mode_select.get_item_text(mode_select.selected).to_lower()
+    var mode := _selected_mode()
+    if mode == "solo":
+        return ""
+    if not squad_roster_loaded:
+        return "Refresh the squad roster before starting Duo or Squad matchmaking."
+    if squad_member_count == 0:
+        return "Create or join a squad before choosing Duo or Squad."
+    var capacity := 2 if mode == "duo" else 4
+    if squad_member_count > capacity:
+        return "This mode supports up to %d squad members." % capacity
+    if squad_online_count != squad_member_count:
+        return "Every squad member must be online. Refresh the roster and check connections."
+    if not squad_party_ready:
+        return "Every squad member, including you, must set READY before the leader starts matchmaking."
+    if not squad_is_leader:
+        return "Only the squad leader can start party matchmaking."
+    return ""
+
+func _selected_mode() -> String:\n    return mode_select.get_item_text(mode_select.selected).to_lower()
 
 func _selected_region() -> String:
     return str(region_select.get_item_metadata(region_select.selected))
