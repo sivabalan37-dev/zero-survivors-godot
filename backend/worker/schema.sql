@@ -12,6 +12,32 @@ CREATE INDEX IF NOT EXISTS idx_player_usernames_user_id
   ON player_usernames (user_id);
 
 -- Server-authoritative soft currency. Integer balances only; never accept client balances.
+
+-- Friend requests are private to their sender/recipient; accepted relationships are stored once.
+CREATE TABLE IF NOT EXISTS player_friend_requests (
+  request_id TEXT PRIMARY KEY,
+  from_user_id TEXT NOT NULL,
+  to_user_id TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'declined')),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  CHECK (from_user_id <> to_user_id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_friend_requests_pending_pair
+  ON player_friend_requests (from_user_id, to_user_id, status);
+CREATE INDEX IF NOT EXISTS idx_friend_requests_recipient_status
+  ON player_friend_requests (to_user_id, status, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS player_friends (
+  user_id TEXT NOT NULL,
+  friend_user_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, friend_user_id),
+  CHECK (user_id <> friend_user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_player_friends_friend
+  ON player_friends (friend_user_id);
+
 CREATE TABLE IF NOT EXISTS player_wallets (
   user_id TEXT PRIMARY KEY,
   diamonds INTEGER NOT NULL DEFAULT 0 CHECK (diamonds >= 0),
