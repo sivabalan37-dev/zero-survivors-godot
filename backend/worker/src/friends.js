@@ -16,10 +16,11 @@ export async function searchPlayers(env, userId, query) {
 
 export async function getFriendsOverview(env, userId) {
   if (!env?.DB) throw friendError("DATABASE_UNAVAILABLE", "Friends service is unavailable.", 503);
+  const onlineCutoff = Date.now() - 60_000;
   const [friends, incoming, outgoing] = await Promise.all([
     env.DB.prepare(
-      "SELECT u.username FROM player_friends f JOIN player_usernames u ON u.user_id = f.friend_user_id WHERE f.user_id = ? ORDER BY u.normalized_username"
-    ).bind(userId).all(),
+      "SELECT u.username, CASE WHEN p.last_seen >= ? THEN 1 ELSE 0 END AS online FROM player_friends f JOIN player_usernames u ON u.user_id = f.friend_user_id LEFT JOIN player_presence p ON p.user_id = f.friend_user_id WHERE f.user_id = ? ORDER BY u.normalized_username"
+    ).bind(onlineCutoff, userId).all(),
     env.DB.prepare(
       "SELECT r.request_id AS requestId, u.username, r.created_at AS createdAt FROM player_friend_requests r JOIN player_usernames u ON u.user_id = r.from_user_id WHERE r.to_user_id = ? AND r.status = 'pending' ORDER BY r.created_at DESC LIMIT 50"
     ).bind(userId).all(),
@@ -28,7 +29,7 @@ export async function getFriendsOverview(env, userId) {
     ).bind(userId).all()
   ]);
   return {
-    friends: (friends.results || []).map((row) => ({ username: row.username, online: false })),
+    friends: (friends.results || []).map((row) => ({ username: row.username, online: Number(row.online) === 1 })),
     incomingRequests: incoming.results || [],
     outgoingRequests: outgoing.results || []
   };
@@ -103,4 +104,13 @@ export async function respondToFriendRequest(env, userId, requestId, accept) {
     throw friendError("REQUEST_ALREADY_HANDLED", "This friend request was already handled.", 409);
   }
   return { accepted: true };
+}
+
+export async function updatePresence(env, userId) {
+  if (!env?.DB) throw friendError("DATABASE_UNAVAILABLE", "Presence service is unavailable.", 503);
+  const now = Date.now();
+  await env.DB.prepare(
+    "INSERT INTO player_presence (user_id, last_seen) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET last_seen = excluded.last_seen"
+  ).bind(userId, now).run();
+  return { online: true, lastSeen: now };
 }
