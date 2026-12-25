@@ -2936,6 +2936,15 @@ func _on_match_results_received(results: Dictionary) -> void:
             row.text = "▶ " + row.text
         results_list.add_child(row)
 
+    if sorted_entries.is_empty():
+        var empty_state := Label.new()
+        empty_state.text = "NO VERIFIED PLAYER RESULTS AVAILABLE"
+        empty_state.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        empty_state.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+        empty_state.add_theme_font_size_override("font_size", 15)
+        empty_state.size_flags_vertical = Control.SIZE_EXPAND_FILL
+        results_list.add_child(empty_state)
+
     results_panel.visible = true
     if is_instance_valid(status_label):
         status_label.text = "MATCH COMPLETE • RESULTS"
