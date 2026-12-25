@@ -129,3 +129,28 @@ test("ten-minute server clock finalizes a match even when multiple teams remain"
   assert.equal(meta.matchResults.players[1].winner, false);
   assert.ok(packets.some((packet) => packet.type === "match_results"));
 });
+
+test("storm boundary treats the exact radius as safe and ignores invalid positions", () => {
+  const storm = { center: { x: 4, z: -3 }, radius: 18 };
+  assert.equal(isOutsideStorm({ x: 22, z: -3 }, storm), false);
+  assert.equal(isOutsideStorm({ x: 22.001, z: -3 }, storm), true);
+  assert.equal(isOutsideStorm({ x: 4, z: -3 }, storm), false);
+  assert.equal(isOutsideStorm({ x: Number.NaN, z: 0 }, storm), false);
+  assert.equal(isOutsideStorm({ x: 0, z: Number.POSITIVE_INFINITY }, storm), false);
+  assert.equal(isOutsideStorm(null, storm), false);
+});
+
+test("storm clock clamps before-start time and caps elapsed time after match duration", () => {
+  const start = 2_000_000;
+  const beforeStart = getStormState(start, start - 10_000);
+  assert.equal(beforeStart.elapsedMs, 0);
+  assert.equal(beforeStart.phaseIndex, 0);
+  assert.deepEqual(beforeStart.center, { x: 0, z: 0 });
+
+  const longAfterEnd = getStormState(start, start + 900_000);
+  assert.equal(longAfterEnd.elapsedMs, 600_000);
+  assert.equal(longAfterEnd.remainingMs, 0);
+  assert.equal(longAfterEnd.matchComplete, true);
+  assert.equal(longAfterEnd.phaseIndex, 5);
+  assert.deepEqual(longAfterEnd.center, { x: 0, z: 0 });
+});
