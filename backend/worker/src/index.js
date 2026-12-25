@@ -557,7 +557,7 @@ async function spendCurrencyItem(env, uid, body) {
         const ticket = statusBody?.ticket;
         if (!statusResponse.ok || !ticket || ticket.status !== "matched"
           || ticket.matchId !== matchId || ticket.playerId !== session.sub
-          || typeof ticket.teamId !== "string" || !/^zs_[A-Za-z0-9]{10,30}_team_\\d{2}$/.test(ticket.teamId)
+          || typeof ticket.teamId !== "string" || !/^zs_[A-Za-z0-9]{10,30}_team_\d{2}$/.test(ticket.teamId)
           || !Number.isInteger(ticket.teamSize) || ticket.teamSize < 1 || ticket.teamSize > 4
           || !Number.isInteger(ticket.teamCapacity) || ticket.teamCapacity < 2 || ticket.teamCapacity > 4
           || ticket.teamSize > ticket.teamCapacity) {
