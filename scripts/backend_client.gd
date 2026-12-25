@@ -33,6 +33,7 @@ signal collection_equip_completed(result: Dictionary)
 signal missions_received(result: Dictionary)
 signal mission_claim_completed(result: Dictionary)
 signal match_history_received(result: Dictionary)
+signal player_profile_received(profile: Dictionary)
 
 var base_url := ""
 var session_token := ""
@@ -98,6 +99,12 @@ func spend_currency_item(item_id: String) -> void:
         "itemId": item_id,
         "idempotencyKey": request_id
     }, session_token)
+
+func get_player_profile() -> void:
+    if not has_valid_session():
+        request_failed.emit("player_profile", "Sign in to view your player profile.")
+        return
+    _send_request("player_profile", "/v1/profile", {}, session_token, HTTPClient.METHOD_GET)
 
 func get_match_history() -> void:
     if not has_valid_session():
@@ -550,6 +557,9 @@ func _on_request_completed(_result: int, response_code: int, _headers: PackedStr
             get_currency_wallet()
         "match_history":
             match_history_received.emit(parsed)
+        "player_profile":
+            var profile: Dictionary = parsed.get("profile", {}) if parsed.get("profile", {}) is Dictionary else {}
+            player_profile_received.emit(profile)
         "mission_claim":
             mission_claim_completed.emit(parsed)
             get_missions()
