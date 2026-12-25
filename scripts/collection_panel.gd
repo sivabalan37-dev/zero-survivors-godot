@@ -464,16 +464,23 @@ func _update_asset_details(asset_id: String) -> void:
         var ability_description := str(asset.get("abilityDescription", asset.get("skillDescription", ""))).strip_edges()
         if not role.is_empty():
             lines.append("ROLE  •  " + role.to_upper())
+        var ability_icon := _ability_icon(ability + " " + ability_description)
+        lines.append("ABILITY PREVIEW")
         if not ability.is_empty():
-            var ability_icon := _ability_icon(ability + " " + ability_description)
-            lines.append("%s  ABILITY  •  %s" % [ability_icon, ability.to_upper()])
+            lines.append("%s  %s" % [ability_icon, ability.to_upper()])
+        else:
+            lines.append("✦  ABILITY NOT CONFIGURED")
         if not ability_description.is_empty():
             lines.append(ability_description)
+        var cooldown_value = asset.get("skillCooldown", asset.get("cooldownSeconds", null))
+        if cooldown_value != null:
+            lines.append("COOLDOWN  •  %s SECONDS" % str(cooldown_value))
+        else:
+            lines.append("COOLDOWN  •  NOT CONFIGURED")
         var stat_names := {
             "health": "HEALTH",
             "speed": "SPEED",
-            "defense": "DEFENSE",
-            "skillCooldown": "SKILL COOLDOWN"
+            "defense": "DEFENSE"
         }
         var stat_lines: Array[String] = []
         for stat_key in stat_names:
