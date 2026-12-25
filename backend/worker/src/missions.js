@@ -48,7 +48,7 @@ export async function getMissionCatalog(env, userId, now = Date.now()) {
 
   const dailyPeriod = new Date(dayStart).toISOString().slice(0, 10);
   const date = new Date(weekStart);
-  const weekPeriod = date.getUTCFullYear() + "-W" + String(Math.ceil((((weekStart - Date.UTC(date.getUTCFullYear(), 0, 1)) / 86400000) + new Date(Date.UTC(date.getUTCFullYear(), 0, 1)).getUTCDay() + 1) / 7)).padStart(2, "0");
+  const weekPeriod = "week-" + new Date(weekStart).toISOString().slice(0, 10);
   const claimRows = await env.DB.prepare(
     "SELECT mission_id AS missionId, period_key AS periodKey FROM player_mission_claims WHERE user_id = ? AND period_key IN (?, ?)"
   ).bind(userId, dailyPeriod, weekPeriod).all();
@@ -104,8 +104,8 @@ export async function claimMissionReward(env, userId, missionId, now = Date.now(
   try {
     const batch = await env.DB.batch([
       env.DB.prepare(
-        "INSERT OR IGNORE INTO player_mission_claims (user_id, mission_id, period_key, reward_gold_coins, transaction_id, claimed_at) VALUES (?, ?, ?, ?, ?, ?)"
-      ).bind(userId, missionId, mission.periodKey, mission.rewardGoldCoins, transactionId, now),
+        "INSERT OR IGNORE INTO player_mission_claims (user_id, mission_id, period_key, reward_gold_coins, transaction_id, claimed_at) SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM player_wallets WHERE user_id = ? AND gold_coins <= 9007199254740000 - ?)"
+      ).bind(userId, missionId, mission.periodKey, mission.rewardGoldCoins, transactionId, now, userId, mission.rewardGoldCoins),
       env.DB.prepare(
         "UPDATE player_wallets SET gold_coins = gold_coins + ?, updated_at = ? WHERE user_id = ? AND changes() = 1"
       ).bind(mission.rewardGoldCoins, nowSeconds, userId),
