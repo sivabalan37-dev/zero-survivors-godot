@@ -1931,11 +1931,28 @@ func _apply_lobby_profile_title(cosmetics: Variant) -> void:
                 continue
             var reward_id := str(cosmetic.get("rewardId", ""))
             var parts := reward_id.split("_")
-            if parts.size() >= 4 and parts[0] == "mastery":
-                title_level = int(parts[1])
-                break
+            if parts.size() != 4 or parts[0] != "mastery" or parts[2] != "profile" or parts[3] != "title":
+                continue
+            if not parts[1].is_valid_int():
+                continue
+            var candidate_level := int(parts[1])
+            if candidate_level < 5 or candidate_level > 100 or candidate_level % 5 != 0:
+                continue
+            title_level = candidate_level
+            break
     lobby_profile_title_label.visible = title_level > 0
-    lobby_profile_title_label.text = "MASTERY LV %d" % title_level if title_level > 0 else ""
+    lobby_profile_title_label.text = "✦ LV %d TITLE" % title_level if title_level > 0 else ""
+    lobby_profile_title_label.tooltip_text = "SERVER-EQUIPPED MASTERY TITLE" if title_level > 0 else ""
+    var title_chip := StyleBoxFlat.new()
+    title_chip.bg_color = Color("#292315")
+    title_chip.border_color = Color("#FFD166") if title_level > 0 else Color("#292315")
+    title_chip.set_border_width_all(1 if title_level > 0 else 0)
+    title_chip.set_corner_radius_all(6)
+    title_chip.content_margin_left = 7
+    title_chip.content_margin_right = 7
+    title_chip.content_margin_top = 3
+    title_chip.content_margin_bottom = 3
+    lobby_profile_title_label.add_theme_stylebox_override("normal", title_chip)
 
 func _apply_lobby_mastery_cosmetics(cosmetics: Variant) -> void:
     if not is_instance_valid(lobby_avatar_label):
