@@ -560,7 +560,7 @@ async function spendCurrencyItem(env, uid, body) {
           || typeof ticket.teamId !== "string" || !/^zs_[A-Za-z0-9]{10,30}_team_\\d{2}$/.test(ticket.teamId)
           || !Number.isInteger(ticket.teamSize) || ticket.teamSize < 1 || ticket.teamSize > 4
           || !Number.isInteger(ticket.teamCapacity) || ticket.teamCapacity < 2 || ticket.teamCapacity > 4
-          || ticket.teamSize > ticket.teamCapacity || typeof ticket.playerRef !== "string") {
+          || ticket.teamSize > ticket.teamCapacity) {
           throw new ApiError("VOICE_TEAM_ACCESS_DENIED", "Your account does not have an active team voice assignment.", 403);
         }
 
@@ -573,7 +573,7 @@ async function spendCurrencyItem(env, uid, body) {
             userId: session.sub,
             matchId: ticket.matchId,
             teamId: ticket.teamId,
-            playerRef: ticket.playerRef
+            playerRef: "P-" + String(ticket.ticketId || "").replace(/-/g, "").slice(0, 8).toUpperCase()
           });
         } catch {
           throw new ApiError("VOICE_NOT_CONFIGURED", "Team voice provider configuration is invalid.", 503);
