@@ -319,13 +319,26 @@ func _on_ticket_updated(ticket: Dictionary) -> void:
             detail_label.text = "Choose a mode and region, then find a match."
     _refresh_controls()
 
+func _is_session_expired_message(message: String) -> bool:
+    var normalized := message.to_lower()
+    return normalized.contains("session expired") or normalized.contains("sign in again") or normalized.contains("unauthorized") or normalized.contains("invalid session")
+
+func _show_sign_in_required() -> void:
+    _stop_auto_reconnect()
+    status_label.text = "SIGN-IN REQUIRED"
+    detail_label.text = "Your game session has expired. Open ACCOUNT and sign in again. Then return here and choose RECONNECT NOW to try your assigned match again."
+    _refresh_controls()
+
 func _on_request_failed(action: String, message: String) -> void:
+    if action != "matchmaking" and action != "match_connect":
+        return
+    if _is_session_expired_message(message) or (is_instance_valid(backend) and not backend.has_valid_session()):
+        _show_sign_in_required()
+        return
     if action == "match_connect" and reconnect_enabled and not match_finished:
         status_label.text = "RECONNECT ATTEMPT FAILED"
         detail_label.text = message
         _schedule_reconnect()
-        return
-    if action != "matchmaking" and action != "match_connect":
         return
     status_label.text = "MATCHMAKING ERROR" if action == "matchmaking" else "MATCH CONNECTION ERROR"
     detail_label.text = message
