@@ -392,7 +392,9 @@ export class MatchInstance {
       return json({ ok: false, eligible: false }, 400);
     }
     const meta = await this.storage.get("meta");
-    if (!meta || meta.matchId !== matchId) return json({ ok: true, eligible: false }, 200);
+    if (!meta || meta.matchId !== matchId || meta.runtimeStatus !== "active" || meta.matchResults) {
+      return json({ ok: true, eligible: false }, 200);
+    }
     const player = await this.storage.get("player:" + userId);
     const eligible = !!player && player.connected === true && player.eliminated !== true
       && player.teamId === teamId;
