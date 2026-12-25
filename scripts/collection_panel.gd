@@ -335,33 +335,35 @@ func _show_unlock_notification(asset_type: String, asset_name: String) -> void:
     if is_instance_valid(unlock_notice):
         unlock_notice.queue_free()
     unlock_notice = PanelContainer.new()
-    unlock_notice.name = "CollectionUnlockNotification"
-    unlock_notice.z_index = 30
-    unlock_notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    unlock_notice.anchor_left = 0.5
-    unlock_notice.anchor_right = 0.5
-    unlock_notice.anchor_top = 0.12
-    unlock_notice.anchor_bottom = 0.12
-    unlock_notice.offset_left = -190
-    unlock_notice.offset_right = 190
-    unlock_notice.offset_top = 0
-    unlock_notice.offset_bottom = 68
-    unlock_notice.modulate.a = 0.0
-    add_child(unlock_notice)
+    var notice := unlock_notice
+    notice.name = "CollectionUnlockNotification"
+    notice.z_index = 30
+    notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    notice.anchor_left = 0.5
+    notice.anchor_right = 0.5
+    notice.anchor_top = 0.12
+    notice.anchor_bottom = 0.12
+    notice.offset_left = -190
+    notice.offset_right = 190
+    notice.offset_top = 0
+    notice.offset_bottom = 68
+    notice.modulate.a = 0.0
+    add_child(notice)
     var message := Label.new()
     message.text = "%s UNLOCKED\\n%s" % [asset_type, asset_name.to_upper()]
     message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
     message.add_theme_font_size_override("font_size", 19)
     message.add_theme_color_override("font_color", Color("#FFD166"))
-    unlock_notice.add_child(message)
+    notice.add_child(message)
     var tween := create_tween()
-    tween.tween_property(unlock_notice, "modulate:a", 1.0, 0.22)
+    tween.tween_property(notice, "modulate:a", 1.0, 0.22)
     tween.tween_interval(2.0)
-    tween.tween_property(unlock_notice, "modulate:a", 0.0, 0.3)
+    tween.tween_property(notice, "modulate:a", 0.0, 0.3)
     tween.tween_callback(func():
-        if is_instance_valid(unlock_notice):
-            unlock_notice.queue_free()
+        if is_instance_valid(notice):
+            notice.queue_free()
+        if unlock_notice == notice:
             unlock_notice = null
     )
 
