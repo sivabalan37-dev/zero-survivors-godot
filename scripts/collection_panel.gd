@@ -258,10 +258,6 @@ func _render_assets(assets: Array) -> void:
         if ownership_filter == "locked" and owned:
             continue
         visible_count += 1
-        var asset_id := str(asset.get("id", ""))
-        if not _valid_id(asset_id):
-            continue
-        var owned := bool(asset.get("owned", false))
         var price := int(asset.get("price", 0))
         var row := PanelContainer.new()
         assets_list.add_child(row)
