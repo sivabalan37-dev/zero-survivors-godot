@@ -34,6 +34,9 @@ var poll_timer: Timer
 var reconnect_timer: Timer
 var squad_auto_refresh_timer: Timer
 var matchmaking_countdown_timer: Timer
+var queue_animation_timer: Timer
+var queue_position_label: Label
+var queue_animation_frame := 0
 var matchmaking_countdown_active := false
 var matchmaking_countdown_remaining := 5
 const MATCHMAKING_COUNTDOWN_SECONDS := 5
@@ -77,6 +80,13 @@ func _ready() -> void:
     matchmaking_countdown_timer.one_shot = false
     matchmaking_countdown_timer.timeout.connect(_on_matchmaking_countdown_tick)
     add_child(matchmaking_countdown_timer)
+
+    queue_animation_timer = Timer.new()
+    queue_animation_timer.name = "QueueSearchAnimationTimer"
+    queue_animation_timer.wait_time = 0.45
+    queue_animation_timer.one_shot = false
+    queue_animation_timer.timeout.connect(_animate_queue_search)
+    add_child(queue_animation_timer)
 
     if is_instance_valid(backend):
         backend.matchmaking_ticket_updated.connect(_on_ticket_updated)
@@ -235,6 +245,11 @@ func _build_ui() -> void:
     status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     status_label.add_theme_font_size_override("font_size", 17)
     column.add_child(status_label)
+    queue_position_label = Label.new()
+    queue_position_label.text = "QUEUE POSITION • —"
+    queue_position_label.visible = false
+    queue_position_label.add_theme_font_size_override("font_size", 13)
+    column.add_child(queue_position_label)
 
     connection_stage_label = Label.new()
     connection_stage_label.text = "CONNECTION • NOT STARTED"
@@ -280,6 +295,18 @@ func _build_ui() -> void:
     stop_reconnect_button.visible = false
     stop_reconnect_button.pressed.connect(_stop_auto_reconnect)
     column.add_child(stop_reconnect_button)
+
+func _animate_queue_search() -> void:
+    if not queue_active or not is_visible_in_tree():
+        return
+    queue_animation_frame = (queue_animation_frame + 1) % 4
+    status_label.text = "SEARCHING FOR PLAYERS" + ".".repeat(queue_animation_frame)
+
+func _stop_queue_feedback() -> void:
+    if is_instance_valid(queue_animation_timer):
+        queue_animation_timer.stop()
+    if is_instance_valid(queue_position_label):
+        queue_position_label.visible = false
 
 func _create_squad() -> void:
     if not is_instance_valid(backend) or not backend.has_valid_session():
@@ -661,6 +688,7 @@ func _leave_queue() -> void:
     if not queue_active or not is_instance_valid(backend) or backend.is_busy():
         return
     status_label.text = "Leaving the queue…"
+    _stop_queue_feedback()
     backend.leave_matchmaking(_selected_mode(), _selected_region())
     _refresh_controls()
 
@@ -675,14 +703,19 @@ func _on_ticket_updated(ticket: Dictionary) -> void:
     match state:
         "queued":
             queue_active = true
-            var position := int(ticket.get("position", 0))
+            var position := maxi(0, int(ticket.get("position", 0)))
+            queue_position_label.text = "QUEUE POSITION • %d" % position
+            queue_position_label.visible = true
             status_label.text = "SEARCHING FOR PLAYERS"
-            detail_label.text = "Queue position: %d • Mode: %s • Region: %s • Party stays together." % [position, mode_select.get_item_text(mode_select.selected), region_select.get_item_text(region_select.selected)]
+            if queue_animation_timer.is_stopped():
+                queue_animation_timer.start()
+            detail_label.text = "Mode: %s • Region: %s • Your party stays together." % [mode_select.get_item_text(mode_select.selected), region_select.get_item_text(region_select.selected)]
             if poll_timer.is_stopped():
                 poll_timer.start()
         "matched":
             queue_active = false
             poll_timer.stop()
+            _stop_queue_feedback()
             last_match_id = str(ticket.get("matchId", ""))
             matched_mode = _selected_mode()
             matched_region = _selected_region()
@@ -702,17 +735,20 @@ func _on_ticket_updated(ticket: Dictionary) -> void:
         "cancelled":
             queue_active = false
             poll_timer.stop()
+            _stop_queue_feedback()
             status_label.text = "QUEUE CANCELLED"
             detail_label.text = "You have left matchmaking."
         "match_expired", "expired":
             queue_active = false
             poll_timer.stop()
+            _stop_queue_feedback()
             reconnect_enabled = false
             reconnect_timer.stop()
             last_match_id = ""
             status_label.text = "MATCH ASSIGNMENT EXPIRED"
             detail_label.text = "The server confirms this match assignment is no longer available. Find a new match to continue."
         _:
+            _stop_queue_feedback()
             # An unknown or incomplete status is not proof that an assigned match
             # has ended. Preserve the match ID so a transient/older server response
             # cannot erase a valid reconnect option.
@@ -757,6 +793,10 @@ func _on_request_failed(action: String, message: String) -> void:
         detail_label.text = message
         _schedule_reconnect()
         return
+    if action == "matchmaking":
+        queue_active = false
+        poll_timer.stop()
+        _stop_queue_feedback()
     status_label.text = "MATCHMAKING ERROR" if action == "matchmaking" else "MATCH CONNECTION ERROR"
     detail_label.text = _friendly_matchmaking_message(message) if action == "matchmaking" else message
     _refresh_controls()
