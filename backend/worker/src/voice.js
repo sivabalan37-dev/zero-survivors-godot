@@ -75,3 +75,32 @@ export async function createLiveKitJoinGrant({ apiKey, apiSecret, serverUrl, use
     expiresIn: TOKEN_TTL_SECONDS
   };
 }
+
+export async function removeLiveKitParticipant({ apiKey, apiSecret, serverUrl, userId, matchId, teamId, fetchImpl = fetch, now = Math.floor(Date.now() / 1000) }) {
+  if (typeof apiKey !== "string" || apiKey.length < 4 || apiKey.length > 128
+    || typeof apiSecret !== "string" || new TextEncoder().encode(apiSecret).length < 32
+    || !validateLiveKitUrl(serverUrl)
+    || typeof userId !== "string" || userId.length < 1 || userId.length > 128
+    || typeof matchId !== "string" || !/^zs_[A-Za-z0-9]{10,30}$/.test(matchId)
+    || typeof teamId !== "string" || !teamId.startsWith(matchId + "_team_")
+    || !/^zs_[A-Za-z0-9]{10,30}_team_\d{2}$/.test(teamId)) {
+    throw new TypeError("LiveKit participant removal inputs are invalid.");
+  }
+  const roomDigest = await sha256Hex(matchId + ":" + teamId);
+  const identityDigest = await sha256Hex(userId);
+  const room = "zs_" + roomDigest.slice(0, 32);
+  const identity = "p_" + identityDigest.slice(0, 24);
+  const header = { alg: "HS256", typ: "JWT" };
+  const payload = { iss: apiKey, sub: "zero-survivors-worker", nbf: now - 5, exp: now + 60, jti: crypto.randomUUID(), video: { room, roomAdmin: true } };
+  const signingInput = encodeBase64Url(JSON.stringify(header)) + "." + encodeBase64Url(JSON.stringify(payload));
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(apiSecret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(signingInput));
+  const token = signingInput + "." + encodeBase64Url(signature);
+  const response = await fetchImpl(serverUrl.replace(/^wss:/, "https:") + "/twirp/livekit.RoomService/RemoveParticipant", {
+    method: "POST",
+    headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+    body: JSON.stringify({ room, identity })
+  });
+  if (!response.ok) throw new Error("LiveKit participant removal failed with status " + response.status + ".");
+  return { ok: true, room, identity };
+}
