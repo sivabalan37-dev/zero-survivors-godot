@@ -183,7 +183,7 @@ func _on_friends_received(result: Dictionary) -> void:
         name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         row.add_child(name)
         var presence := Label.new()
-        presence.text = "OFFLINE"
+        presence.text = "ONLINE" if bool(value.get("online", false)) else "OFFLINE"
         presence.add_theme_font_size_override("font_size", 11)
         row.add_child(presence)
     if friends.is_empty():
@@ -221,7 +221,7 @@ func _on_friends_received(result: Dictionary) -> void:
     if outgoing.is_empty():
         _add_empty(outgoing_list, "No sent requests.")
 
-    status_label.text = "Friends synced. Online presence will appear when the presence service is connected."
+    status_label.text = "Friends synced • online when seen within the last 60 seconds."
 
 func _on_friend_action(result: Dictionary) -> void:
     status_label.text = "Friend request updated."
