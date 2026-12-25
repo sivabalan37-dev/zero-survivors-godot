@@ -10,6 +10,7 @@ func _ready() -> void:
     _build_ui()
     if is_instance_valid(backend):
         backend.missions_received.connect(_on_missions_received)
+        backend.mission_claim_completed.connect(_on_mission_claim_completed)
         backend.request_failed.connect(_on_request_failed)
 
 func _build_ui() -> void:
@@ -109,6 +110,11 @@ func _on_missions_received(result: Dictionary) -> void:
         reward.text = "+%s GOLD COINS" % str(mission.get("rewardGoldCoins", 0))
         reward.add_theme_font_size_override("font_size", 17)
         line.add_child(reward)
+        var claim := Button.new()
+        claim.text = "CLAIMED" if bool(mission.get("claimed", false)) else ("CLAIM" if bool(mission.get("claimable", false)) else "LOCKED")
+        claim.disabled = not bool(mission.get("claimable", false))
+        claim.pressed.connect(_claim_mission.bind(str(mission.get("id", ""))))
+        line.add_child(claim)
     if missions.is_empty():
         var empty := Label.new()
         empty.text = "No missions are currently available."
@@ -116,7 +122,22 @@ func _on_missions_received(result: Dictionary) -> void:
     var enabled := bool(result.get("progressEnabled", false))
     status_label.text = str(result.get("progressMessage", "Missions synced.")) if not enabled else "Missions synced. Progress is server verified."
 
+func _claim_mission(mission_id: String) -> void:
+    if mission_id.is_empty() or not is_instance_valid(backend):
+        return
+    status_label.text = "Claiming verified reward…"
+    for child in mission_list.get_children():
+        for button in child.find_children("*", "Button", true, false):
+            button.disabled = true
+    backend.claim_mission_reward(mission_id)
+
+func _on_mission_claim_completed(result: Dictionary) -> void:
+    var amount := int(result.get("rewardGoldCoins", 0))
+    status_label.text = "Reward credited: +%d Gold Coins." % amount
+
 func _on_request_failed(action: String, message: String) -> void:
-    if action == "missions":
+    if action == "missions" or action == "mission_claim":
         refresh_button.disabled = false
         status_label.text = message
+        if action == "mission_claim":
+            refresh_missions()
