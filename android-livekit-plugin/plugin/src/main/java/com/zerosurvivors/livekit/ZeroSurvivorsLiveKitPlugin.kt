@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
 import org.godotengine.godot.Godot
 import org.godotengine.godot.plugin.GodotPlugin
 import org.godotengine.godot.plugin.UsedByGodot
@@ -23,6 +24,8 @@ class ZeroSurvivorsLiveKitPlugin(godot: Godot) : GodotPlugin(godot) {
     @Volatile private var room: Room? = null
     @Volatile private var state = "disconnected"
     @Volatile private var microphoneEnabled = false
+    @Volatile private var connectionGeneration = 0L
+    private var connectionJob: Job? = null
 
     override fun getPluginName(): String = BuildConfig.GODOT_PLUGIN_NAME
 
@@ -47,16 +50,21 @@ class ZeroSurvivorsLiveKitPlugin(godot: Godot) : GodotPlugin(godot) {
         }
 
         state = "connecting"
-        scope.launch {
+        val generation = ++connectionGeneration
+        connectionJob = scope.launch {
             var candidate: Room? = null
             try {
                 val appContext = activity?.applicationContext ?: run {
-                    state = "error:activity_unavailable"
+                    if (generation == connectionGeneration) state = "error:activity_unavailable"
                     return@launch
                 }
                 candidate = LiveKit.create(appContext)
                 candidate.connect(serverUrl, accessToken)
                 candidate.localParticipant.setMicrophoneEnabled(false)
+                if (generation != connectionGeneration) {
+                    candidate.disconnect()
+                    return@launch
+                }
                 room = candidate
                 microphoneEnabled = false
                 state = "connected_muted"
@@ -66,10 +74,14 @@ class ZeroSurvivorsLiveKitPlugin(godot: Godot) : GodotPlugin(godot) {
                 } catch (_: Exception) {
                     // Best-effort cleanup after a failed connection.
                 }
-                room = null
-                microphoneEnabled = false
-                state = "error:connection_failed"
+                if (generation == connectionGeneration) {
+                    room = null
+                    microphoneEnabled = false
+                    state = "error:connection_failed"
+                }
                 Log.w("ZeroSurvivorsVoice", "LiveKit connection failed", error)
+            } finally {
+                if (generation == connectionGeneration) connectionJob = null
             }
         }
         return true
@@ -98,6 +110,11 @@ class ZeroSurvivorsLiveKitPlugin(godot: Godot) : GodotPlugin(godot) {
 
     @UsedByGodot
     fun disconnectFromRoom(): Boolean {
+        // Invalidate an in-flight connection too; otherwise it could finish
+        // after the player has left and silently rejoin the voice room.
+        connectionGeneration += 1
+        connectionJob?.cancel()
+        connectionJob = null
         val activeRoom = room ?: run {
             state = "disconnected"
             microphoneEnabled = false
@@ -120,6 +137,9 @@ class ZeroSurvivorsLiveKitPlugin(godot: Godot) : GodotPlugin(godot) {
     }
 
     override fun onMainDestroy() {
+        connectionGeneration += 1
+        connectionJob?.cancel()
+        connectionJob = null
         scope.launch {
             try {
                 room?.localParticipant?.setMicrophoneEnabled(false)
