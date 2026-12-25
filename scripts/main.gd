@@ -490,6 +490,8 @@ func _build_backend_client() -> void:
     backend_client.combat_action_updated.connect(_on_combat_action_updated)
     backend_client.combat_event_received.connect(_on_combat_event_received)
     backend_client.request_failed.connect(_on_backend_request_failed)
+    backend_client.collection_purchase_completed.connect(_on_lobby_currency_changed)
+    backend_client.currency_spend_completed.connect(_on_lobby_currency_changed)
 
 func _build_team_chat_panel() -> void:
     team_chat_panel = TEAM_CHAT_PANEL_SCRIPT.new()
@@ -808,6 +810,11 @@ func _build_currency_shop_panel() -> void:
             currency_shop_panel.call("refresh_wallet")
     )
     hud_layer.add_child(shop_toggle)
+
+func _on_lobby_currency_changed(_result: Dictionary) -> void:
+    # Re-read the authoritative wallet after a server-confirmed shop transaction.
+    if is_instance_valid(backend_client) and backend_client.has_valid_session():
+        backend_client.get_currency_wallet()
 
 func _on_lobby_wallet_received(wallet: Dictionary) -> void:
     if not is_instance_valid(lobby_wallet_label):
