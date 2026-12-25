@@ -52,6 +52,7 @@ export async function createLiveKitJoinGrant({ apiKey, apiSecret, serverUrl, use
       room,
       roomJoin: true,
       canPublish: true,
+      canPublishSources: ["microphone"],
       canSubscribe: true,
       canPublishData: false
     }
