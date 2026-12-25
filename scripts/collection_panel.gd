@@ -43,6 +43,7 @@ var collection_refresh_button: Button
 var collection_refresh_pending := false
 var mastery_equip_sync_pending := false
 var mastery_claim_sync_pending := false
+var pending_mastery_claim_key := ""
 
 func _ready() -> void:
     mouse_filter = Control.MOUSE_FILTER_STOP
@@ -335,8 +336,13 @@ func _on_collection_received(collection: Dictionary) -> void:
     _render_assets(catalog_assets)
     var refreshed_at := Time.get_time_string_from_system()
     if mastery_claim_sync_pending:
-        status_label.text = "Mastery gift claim confirmed in your account  •  DEVICE TIME %s" % refreshed_at
+        var claim_confirmed := mastery_claimed_local.has(pending_mastery_claim_key)
+        if claim_confirmed:
+            status_label.text = "Mastery gift claim confirmed in your account  •  DEVICE TIME %s" % refreshed_at
+        else:
+            status_label.text = "Collection refreshed, but the claimed gift is not visible yet. Press REFRESH to check again."
         mastery_claim_sync_pending = false
+        pending_mastery_claim_key = ""
         _update_mastery_rewards(_selected_character_mastery_level())
     elif mastery_equip_sync_pending:
         status_label.text = "Mastery cosmetic confirmed in your account  •  DEVICE TIME %s" % refreshed_at
@@ -792,6 +798,7 @@ func _claim_mastery_reward(character_id: String, milestone_level: int) -> void:
     if not is_instance_valid(backend) or pending_mastery_level != 0:
         return
     pending_mastery_level = milestone_level
+    pending_mastery_claim_key = character_id + ":" + str(milestone_level)
     status_label.text = "Verifying mastery level and claiming your gift…"
     _update_mastery_rewards(_selected_character_mastery_level())
     backend.claim_mastery_milestone_reward(character_id, milestone_level)
@@ -934,6 +941,7 @@ func _on_request_failed(action: String, message: String) -> void:
                 mastery_equip_sync_pending = false
             if mastery_claim_sync_pending:
                 mastery_claim_sync_pending = false
+                pending_mastery_claim_key = ""
             if is_instance_valid(collection_refresh_button):
                 collection_refresh_button.disabled = false
                 collection_refresh_button.text = "↻  RETRY"
