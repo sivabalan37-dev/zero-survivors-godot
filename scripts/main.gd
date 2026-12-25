@@ -130,6 +130,7 @@ var squad_panel: Control
 var team_chat_panel: Control
 var team_status_panel: Control
 var lobby_hub: Control
+var lobby_backdrop: Control
 var lobby_wallet_label: Label
 var lobby_status_label: Label
 var lobby_hero_title: Label
@@ -180,6 +181,8 @@ func _process(delta: float) -> void:
     var online_match := is_instance_valid(player) and player.network_mode_enabled
     if is_instance_valid(lobby_hub):
         lobby_hub.visible = not online_match
+    if is_instance_valid(lobby_backdrop) and lobby_hub.visible:
+        lobby_backdrop.queue_redraw()
     if is_instance_valid(match_rules) and not online_match:
         match_rules.advance(delta)
     if is_instance_valid(ping_compass) and is_instance_valid(player):
@@ -896,7 +899,8 @@ func _build_lobby_hub() -> void:
     lobby_hub.z_index = 15
     hud_layer.add_child(lobby_hub)
 
-    var backdrop := Control.new()
+    lobby_backdrop = Control.new()
+    var backdrop := lobby_backdrop
     backdrop.name = "VeyraLobbyAtmosphere"
     backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
     backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -910,6 +914,19 @@ func _build_lobby_hub() -> void:
         backdrop.draw_arc(Vector2(w * 0.69, h * 0.42), minf(w, h) * 0.23, -2.6, 2.2, 48, Color("#8ec7ff", 0.12), 1.0, true)
         for point in [Vector2(0.12, 0.18), Vector2(0.28, 0.29), Vector2(0.49, 0.14), Vector2(0.77, 0.19), Vector2(0.91, 0.31)]:
             backdrop.draw_circle(Vector2(point.x * w, point.y * h), 1.4, Color("#c9e7ff", 0.55))
+        var t := Time.get_ticks_msec() / 1000.0
+        for cloud_index in range(3):
+            var cloud_x := fposmod(t * (5.0 + cloud_index * 1.4) + cloud_index * w * 0.39, w + 180.0) - 90.0
+            var cloud_y := h * (0.25 + cloud_index * 0.075)
+            var cloud_color := Color("#8fb4c8", 0.035 + cloud_index * 0.008)
+            backdrop.draw_circle(Vector2(cloud_x, cloud_y), 24.0 + cloud_index * 5.0, cloud_color)
+            backdrop.draw_circle(Vector2(cloud_x + 25.0, cloud_y - 5.0), 19.0 + cloud_index * 4.0, cloud_color)
+            backdrop.draw_circle(Vector2(cloud_x + 48.0, cloud_y + 2.0), 22.0 + cloud_index * 3.0, cloud_color)
+        for particle_index in range(12):
+            var px := fposmod(float(particle_index) * 83.0 + t * (8.0 + float(particle_index % 4) * 2.0), maxf(w, 1.0))
+            var py := h * (0.22 + float(particle_index % 5) * 0.105) + sin(t * 1.4 + particle_index) * 7.0
+            var pulse := 0.25 + 0.25 * (0.5 + 0.5 * sin(t * 2.0 + particle_index))
+            backdrop.draw_circle(Vector2(px, py), 1.0 + float(particle_index % 2) * 0.6, Color("#a9dcff", pulse))
     )
     lobby_hub.add_child(backdrop)
 
