@@ -28,6 +28,7 @@ const MATCH_HISTORY_PANEL_SCRIPT := preload("res://scripts/match_history_panel.g
 const PLAYER_PROFILE_PANEL_SCRIPT := preload("res://scripts/player_profile_panel.gd")
 const FRIENDS_PANEL_SCRIPT := preload("res://scripts/friends_panel.gd")
 const SQUAD_PANEL_SCRIPT := preload("res://scripts/squad_panel.gd")
+const TEAM_CHAT_PANEL_SCRIPT := preload("res://scripts/team_chat_panel.gd")
 
 var player: CharacterBody3D
 var status_label: Label
@@ -125,6 +126,7 @@ var match_history_panel: Control
 var player_profile_panel: Control
 var friends_panel: Control
 var squad_panel: Control
+var team_chat_panel: Control
 var lobby_hub: Control
 var lobby_wallet_label: Label
 var lobby_status_label: Label
@@ -147,6 +149,7 @@ func _ready() -> void:
     _build_bots()
     _build_inventory_ui()
     _build_backend_client()
+    _build_team_chat_panel()
     _build_account_panel()
     _build_player_profile_panel()
     _build_friends_panel()
@@ -438,6 +441,7 @@ func _build_backend_client() -> void:
     backend_client.vehicle_impact_received.connect(_on_vehicle_impact_received)
     backend_client.vehicle_horn_received.connect(_on_vehicle_horn_received)
     backend_client.squad_ping_received.connect(_on_squad_ping_received)
+    backend_client.team_chat_received.connect(_on_team_chat_received)
     backend_client.match_instance_disconnected.connect(_on_match_instance_disconnected)
     backend_client.character_action_updated.connect(_on_character_action_updated)
     backend_client.match_scan_results.connect(_on_match_scan_results)
@@ -448,6 +452,16 @@ func _build_backend_client() -> void:
     backend_client.combat_action_updated.connect(_on_combat_action_updated)
     backend_client.combat_event_received.connect(_on_combat_event_received)
     backend_client.request_failed.connect(_on_backend_request_failed)
+
+func _build_team_chat_panel() -> void:
+    team_chat_panel = TEAM_CHAT_PANEL_SCRIPT.new()
+    team_chat_panel.name = "TeamChatPanel"
+    team_chat_panel.backend = backend_client
+    hud_layer.add_child(team_chat_panel)
+
+func _on_team_chat_received(message: Dictionary) -> void:
+    if is_instance_valid(team_chat_panel):
+        team_chat_panel.call("add_message", message)
 
 func _on_match_instance_connected(details: Dictionary) -> void:
     var local_info: Dictionary = details.get("player", {}) if details.get("player", {}) is Dictionary else {}
