@@ -1,4 +1,5 @@
 // Server-owned, original ZERO SURVIVORS character and cosmetic pet catalogue.
+import { characterMasteryProgress } from "./character_mastery.js";
 export const COLLECTION_CATALOG = Object.freeze([
   Object.freeze({ id: "kael_vanguard", type: "character", name: "Kael Vanguard", rarity: "common", price: 0, currency: "gold_coins", description: "A disciplined frontier defender.", default: true }),
   Object.freeze({ id: "nyra_flux", type: "character", name: "Nyra Flux", rarity: "rare", price: 1200, currency: "gold_coins", description: "A quick-thinking energy scout." }),
@@ -30,13 +31,22 @@ export async function getPlayerCollection(env, uid) {
   await env.DB.prepare(
     "INSERT OR IGNORE INTO player_collection_loadouts (user_id, character_id, pet_id, updated_at) VALUES (?, 'kael_vanguard', NULL, ?)"
   ).bind(uid, now).run();
-  const [ownedResult, loadout] = await Promise.all([
+  const [ownedResult, loadout, masteryResult] = await Promise.all([
     env.DB.prepare("SELECT asset_id AS assetId FROM player_collection_ownership WHERE user_id = ?").bind(uid).all(),
-    env.DB.prepare("SELECT character_id AS characterId, pet_id AS petId FROM player_collection_loadouts WHERE user_id = ? LIMIT 1").bind(uid).first()
+    env.DB.prepare("SELECT character_id AS characterId, pet_id AS petId FROM player_collection_loadouts WHERE user_id = ? LIMIT 1").bind(uid).first(),
+    env.DB.prepare(
+      "SELECT character_id AS characterId, COALESCE(SUM(xp_earned), 0) AS totalXp FROM player_character_mastery_matches WHERE user_id = ? GROUP BY character_id"
+    ).bind(uid).all()
   ]);
   const owned = new Set((ownedResult.results || []).map((row) => row.assetId));
+  const masteryByCharacter = new Map((masteryResult.results || []).map((row) => [row.characterId, characterMasteryProgress(Number(row.totalXp) || 0)]));
   return {
-    assets: COLLECTION_CATALOG.map((asset) => publicAsset(asset, owned.has(asset.id))),
+    assets: COLLECTION_CATALOG.map((asset) => ({
+      ...publicAsset(asset, owned.has(asset.id)),
+      ...(asset.type === "character"
+        ? (masteryByCharacter.get(asset.id) || characterMasteryProgress(0))
+        : {})
+    })),
     ownedAssetIds: [...owned],
     equipped: loadout || { characterId: "kael_vanguard", petId: null }
   };
