@@ -102,6 +102,8 @@ const VEHICLE_REPAIR_AMOUNT = 125;
 const VEHICLE_REPAIR_RADIUS = 6.0;
 const VEHICLE_REPAIR_COOLDOWN_MS = 1500;
 const BUILDING_INTERACTION_COOLDOWN_MS = 450;
+const EMOTE_ACTION_COOLDOWN_MS = 3500;
+const ROYALE_EMOTE_IDS = new Set(["royale_lucky_wave", "royale_diamond_salute"]);
 const BUILDING_DOORS = {
   greenfall_house: { x: -3, z: 74, radius: 6.5 },
   rustyard_garage: { x: 70, z: -62, radius: 8.0 }
@@ -778,6 +780,10 @@ export class MatchInstance {
       await this.handleBuildingInteraction(ws, attachment, payload);
       return;
     }
+    if (payload?.type === "emote_play") {
+      await this.handleEmoteAction(ws, attachment);
+      return;
+    }
     if (payload?.type === "vehicle_enter" || payload?.type === "vehicle_exit") {
       await this.handleVehicleAction(ws, attachment, payload);
       return;
@@ -1055,6 +1061,60 @@ export class MatchInstance {
     }
   }
 
+  async handleEmoteAction(ws, attachment) {
+    if (!this.env?.DB) {
+      ws.send(JSON.stringify({ type: "error", code: "EMOTE_SERVICE_UNAVAILABLE" }));
+      return;
+    }
+
+    let equippedEmote;
+    try {
+      equippedEmote = await this.env.DB.prepare(
+        "SELECT emote_id AS emoteId FROM player_equipped_royale_emotes WHERE user_id = ? LIMIT 1"
+      ).bind(attachment.playerId).first();
+    } catch {
+      ws.send(JSON.stringify({ type: "error", code: "EMOTE_SERVICE_UNAVAILABLE" }));
+      return;
+    }
+    const emoteId = equippedEmote?.emoteId;
+    if (!ROYALE_EMOTE_IDS.has(emoteId)) {
+      ws.send(JSON.stringify({ type: "error", code: "EMOTE_NOT_EQUIPPED" }));
+      return;
+    }
+
+    const now = Date.now();
+    const result = await this.storage.transaction(async (txn) => {
+      const playerKey = "player:" + attachment.playerId;
+      const player = await txn.get(playerKey);
+      if (!player || player.connected !== true || player.connectionId !== attachment.connectionId) {
+        return { code: "PLAYER_NOT_ACTIVE" };
+      }
+      if (player.eliminated === true) return { code: "PLAYER_ELIMINATED" };
+      if (player.vehicleId) return { code: "IN_VEHICLE" };
+      if (Number.isFinite(player.lastEmoteAt)
+        && now - player.lastEmoteAt < EMOTE_ACTION_COOLDOWN_MS) {
+        return { code: "EMOTE_COOLDOWN" };
+      }
+      const updated = { ...player, lastEmoteAt: now };
+      await txn.put(playerKey, updated);
+      return { player: updated };
+    });
+
+    if (!result.player) {
+      ws.send(JSON.stringify({ type: "error", code: result.code || "EMOTE_ACTION_REJECTED" }));
+      return;
+    }
+
+    const packet = JSON.stringify({
+      type: "emote_played",
+      playerRef: result.player.playerRef,
+      emoteId,
+      serverTime: now
+    });
+    for (const socket of this.state.getWebSockets()) {
+      try { socket.send(packet); } catch {}
+    }
+  }
   async getVehicleSnapshot() {
     await this.storage.transaction(async (txn) => {
       if (await txn.get("vehicles:seeded")) return;
