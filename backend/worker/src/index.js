@@ -10,6 +10,7 @@ import { getMatchHistory } from "./match_history.js";
 import { getPlayerProfile } from "./player_profile.js";
 import { searchPlayers, getFriendsOverview, sendFriendRequest, respondToFriendRequest, updatePresence } from "./friends.js";
 import { getSquadOverview, createSquad, inviteSquadFriend, respondSquadInvite, setSquadReady, leaveSquad, removeSquadMember } from "./squads.js";
+import { publishSquadInvite } from "./squad_inbox_delivery.js";
 import { createLiveKitJoinGrant } from "./voice.js";
 export { Matchmaker, MatchInstance, SquadRoom, SquadInbox };
 
@@ -509,23 +510,6 @@ async function publishSquadRefresh(env, squadId, reason) {
   }
 }
 
-async function publishSquadInvite(env, targetUserId, fromUsername) {
-  if (!targetUserId || !env.SQUAD_INBOXES || !env.SESSION_SIGNING_SECRET) return;
-  const inbox = env.SQUAD_INBOXES.get(env.SQUAD_INBOXES.idFromName(targetUserId));
-  try {
-    await inbox.fetch("https://squad-inbox/invite", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-squad-internal-secret": env.SESSION_SIGNING_SECRET
-      },
-      body: JSON.stringify({ type: "squad.invite", fromUsername })
-    });
-  } catch {
-    // The invitation is durable in D1; clients recover it through GET /v1/squad.
-  }
-}
-
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -807,7 +791,7 @@ export default {
         const membership = await env.DB.prepare("SELECT squad_id AS squadId FROM player_squad_members WHERE user_id = ? LIMIT 1").bind(session.sub).first();
         const result = await inviteSquadFriend(env, session.sub, body?.username);
         if (result.sent && membership?.squadId) await publishSquadRefresh(env, membership.squadId, "invite");
-        if (result.sent && result.targetUserId) {
+        if (result.sent && !result.alreadyPending && result.targetUserId) {
           const inviter = await env.DB.prepare("SELECT username FROM player_usernames WHERE user_id = ? LIMIT 1").bind(session.sub).first();
           await publishSquadInvite(env, result.targetUserId, inviter?.username || "A squad leader");
         }
