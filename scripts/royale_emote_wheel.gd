@@ -90,10 +90,10 @@ func _build_wheel() -> void:
         normal.border_color = Color("#47769B")
         normal.set_border_width_all(1)
         normal.set_corner_radius_all(14)
-        var hover := normal.duplicate()
+        var hover := normal.duplicate() as StyleBoxFlat
         hover.bg_color = Color("#204668")
         hover.border_color = Color("#8EC7FF")
-        var pressed := normal.duplicate()
+        var pressed := normal.duplicate() as StyleBoxFlat
         pressed.bg_color = Color("#28567A")
         slot_button.add_theme_stylebox_override("normal", normal)
         slot_button.add_theme_stylebox_override("hover", hover)
