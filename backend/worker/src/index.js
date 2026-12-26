@@ -767,6 +767,16 @@ export default {
         return jsonResponse(request, { ok: true, ...(await respondToFriendRequest(env, session.sub, body?.requestId, body?.accept)) });
       }
 
+      if (url.pathname === "/v1/squad/invitations/live") {
+        if (request.method !== "GET" || (request.headers.get("upgrade") || "").toLowerCase() !== "websocket") {
+          throw new ApiError("WEBSOCKET_REQUIRED", "Use a WebSocket connection for squad invitation updates.", 426);
+        }
+        const session = await requireSession(request, env);
+        if (!env.SQUAD_INBOXES) throw new ApiError("SQUAD_INBOX_UNAVAILABLE", "Squad invitations are not configured.", 503);
+        const inbox = env.SQUAD_INBOXES.get(env.SQUAD_INBOXES.idFromName(session.sub));
+        return inbox.fetch(request);
+      }
+
       if (url.pathname === "/v1/squad/live") {
         if (request.method !== "GET" || (request.headers.get("upgrade") || "").toLowerCase() !== "websocket") {
           throw new ApiError("WEBSOCKET_REQUIRED", "Use a WebSocket connection for squad lobby updates.", 426);
@@ -797,7 +807,10 @@ export default {
         const membership = await env.DB.prepare("SELECT squad_id AS squadId FROM player_squad_members WHERE user_id = ? LIMIT 1").bind(session.sub).first();
         const result = await inviteSquadFriend(env, session.sub, body?.username);
         if (result.sent && membership?.squadId) await publishSquadRefresh(env, membership.squadId, "invite");
-        if (result.sent && result.targetUserId) await publishSquadInvite(env, result.targetUserId, result.username || "A squad leader");
+        if (result.sent && result.targetUserId) {
+          const inviter = await env.DB.prepare("SELECT username FROM player_usernames WHERE user_id = ? LIMIT 1").bind(session.sub).first();
+          await publishSquadInvite(env, result.targetUserId, inviter?.username || "A squad leader");
+        }
         const { targetUserId: _privateTargetUserId, ...publicResult } = result;
         return jsonResponse(request, { ok: true, ...publicResult }, 201);
       }
