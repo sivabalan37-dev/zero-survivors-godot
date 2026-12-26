@@ -32,6 +32,7 @@ Original mobile battle-royale project. Phase 7 adds a separate Cloudflare API so
 - Proximity pickups, collection notifications and BAG inventory panel
 - First enterable Greenfall Village house with interior floor, walls, doorway collision, nearby Android door button and animated open/close door
 - Two-level Rustyard City Garage blockout with workshop bay, upper office, external stairs, collision geometry and animated touch-operated shutter
+- Collectible local-training loot placed inside the Greenfall house and Rustyard garage; pickups update the player's BAG inventory and collection notice.
 - Anchored HUD, 200 HP and MP bars, match timer and Null Storm phase/radius display
 - Server-authoritative health, bounded damage events, elimination placeholder and gradual MP-to-HP conversion source
 
