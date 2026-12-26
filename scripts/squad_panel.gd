@@ -1,5 +1,6 @@
 extends Control
 ## Four-player squad lobby; all membership and ready changes are server-authoritative.
+const EMOTE_PREVIEW_SCRIPT := preload("res://scripts/emote_preview_stage.gd")
 var backend: Node
 var members_list: VBoxContainer
 var invites_list: VBoxContainer
@@ -9,6 +10,7 @@ var ready_button: Button
 var create_button: Button
 var leave_button: Button
 var status_label: Label
+var emote_preview_stage: Control
 var leader_mode := false
 var self_ready := false
 var squad_exists := false
@@ -72,6 +74,8 @@ func _build_ui() -> void:
     members_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
     members_list.add_theme_constant_override("separation", 9)
     left.add_child(members_list)
+    emote_preview_stage = EMOTE_PREVIEW_SCRIPT.new()
+    left.add_child(emote_preview_stage)
 
     var controls := HBoxContainer.new()
     left.add_child(controls)
@@ -156,8 +160,11 @@ func _on_squad_received(result: Dictionary) -> void:
                 continue
             var username := str(member.get("username", "PLAYER"))
             var is_self := bool(member.get("isSelf", false))
+            var member_card := VBoxContainer.new()
+            member_card.add_theme_constant_override("separation", 3)
+            members_list.add_child(member_card)
             var row := HBoxContainer.new()
-            members_list.add_child(row)
+            member_card.add_child(row)
             var label := Label.new()
             var role := " • LEADER" if bool(member.get("isLeader", false)) else ""
             label.text = "%s%s" % [username, role]
@@ -188,6 +195,34 @@ func _on_squad_received(result: Dictionary) -> void:
                 kick.text = "REMOVE"
                 kick.pressed.connect(func(): backend.remove_squad_member(username))
                 row.add_child(kick)
+
+            var character_id := str(member.get("characterId", "kael_vanguard"))
+            var equipped_emotes: Array = member.get("equippedEmotes", []) if member.get("equippedEmotes", []) is Array else []
+            var emote_row := HFlowContainer.new()
+            emote_row.add_theme_constant_override("h_separation", 5)
+            emote_row.add_theme_constant_override("v_separation", 3)
+            member_card.add_child(emote_row)
+            var valid_emotes := 0
+            for entry in equipped_emotes:
+                if not entry is Dictionary:
+                    continue
+                var slot := int(entry.get("slot", 0))
+                var emote_id := str(entry.get("emoteId", ""))
+                if slot < 1 or slot > 4 or emote_id not in ["royale_lucky_wave", "royale_diamond_salute"]:
+                    continue
+                var emote_button := Button.new()
+                var emote_name := "WAVE" if emote_id == "royale_lucky_wave" else "SALUTE"
+                emote_button.text = "SLOT %d  •  %s" % [slot, emote_name]
+                emote_button.custom_minimum_size.x = 126
+                emote_button.pressed.connect(_preview_squad_member.bind(username, character_id, emote_id))
+                emote_row.add_child(emote_button)
+                valid_emotes += 1
+            if valid_emotes == 0:
+                var no_emote := Label.new()
+                no_emote.text = "NO ROYALE EMOTE EQUIPPED"
+                no_emote.add_theme_font_size_override("font_size", 10)
+                no_emote.add_theme_color_override("font_color", Color("#8995A3"))
+                emote_row.add_child(no_emote)
         if members.is_empty():
             _add_empty(members_list, "Your squad is empty.")
     else:
@@ -223,6 +258,12 @@ func _on_squad_received(result: Dictionary) -> void:
     invite_button.disabled = not leader_mode
     invite_input.editable = leader_mode
     status_label.text = "Squad synced • %d/4 members." % (squad.get("members", []).size() if squad_exists else 0)
+
+func _preview_squad_member(username: String, character_id: String, emote_id: String) -> void:
+    if is_instance_valid(emote_preview_stage):
+        var shown: bool = emote_preview_stage.call("show_emote", character_id, emote_id, username)
+        if shown:
+            status_label.text = "Previewing %s's server-saved emote on this device." % username
 
 func _add_empty(parent: VBoxContainer, message: String) -> void:
     var label := Label.new()
