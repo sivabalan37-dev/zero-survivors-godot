@@ -35,3 +35,8 @@ Players can assign claimed emotes to one of four saved slots from the Royale pan
 ## Live loadout display and touch wheel
 
 The lobby Royale panel mirrors all four server-saved slots and labels each slot with its equipped emote. After a claim or equip request, the client reloads the collection from the API so the display reflects the saved D1 state. During online matches, the EMOTES HUD control opens an animated radial selector; empty slots are disabled, and a selected slot number is sent to the server. The server resolves that slot against the authenticated account's saved loadout before broadcasting the emote animation.
+
+
+## Saved-slot lobby animation preview
+
+The Royale lobby panel builds four preview controls from the latest authenticated collection response. Occupied slots play the corresponding emote on the in-panel 3D hero; empty slots remain disabled. The hero preview is advanced each visible UI frame so the complete wave or salute action can play. This is a local cosmetic preview only and does not equip an emote, send a match action or change account data.
