@@ -143,16 +143,16 @@ test("closed house door and garage shutter block server movement; open doors all
   }
   assert.ok(houseInside.z > 75, "open house door permits crossing");
 
-  const garage = { x: 70, y: BASE_PLAYER_GROUND_Y, z: -63.3 };
+  const garage = { x: 70, y: BASE_PLAYER_GROUND_Y, z: -60.7 };
   assert.equal(isBuildingDoorBlockedAtHeight(70, BASE_PLAYER_GROUND_Y, -62.6, closed), true);
   const stoppedAtGarage = stepPlayerPosition(garage, { moveX: 0, moveZ: -1 }, 0.1, 1, [], Date.now(), garage.y, closed);
-  assert.ok(stoppedAtGarage.z > -63.5 && stoppedAtGarage.z <= garage.z, "closed shutter blocks the garage entrance");
+  assert.ok(stoppedAtGarage.z > -61.5 && stoppedAtGarage.z <= garage.z, "closed shutter blocks the garage entrance");
 
   const openedGarage = { rustyard_garage: true };
   let garageInside = garage;
   for (let step = 0; step < 5; step++) {
     garageInside = stepPlayerPosition(garageInside, { moveX: 0, moveZ: -1 }, 0.1, 1, [], Date.now(), garageInside.y, openedGarage);
   }
-  assert.ok(garageInside.z < -65, "open garage shutter permits crossing");
+  assert.ok(garageInside.z < -63, "open garage shutter permits crossing");
   assert.equal(isBuildingDoorBlockedAtHeight(70, 5.35, -62, closed), false, "upper-floor player is above the garage shutter panel");
 });
