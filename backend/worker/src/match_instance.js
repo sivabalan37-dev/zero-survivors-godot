@@ -101,6 +101,11 @@ const VEHICLE_MAX_HEALTH = 300;
 const VEHICLE_REPAIR_AMOUNT = 125;
 const VEHICLE_REPAIR_RADIUS = 6.0;
 const VEHICLE_REPAIR_COOLDOWN_MS = 1500;
+const BUILDING_INTERACTION_COOLDOWN_MS = 450;
+const BUILDING_DOORS = {
+  greenfall_house: { x: -3, z: 74, radius: 6.5 },
+  rustyard_garage: { x: 70, z: -62, radius: 8.0 }
+};
 
 function buildVehicleSeeds() {
   const candidates = [];
@@ -725,6 +730,7 @@ export class MatchInstance {
     const crates = await this.getLootCrateSnapshot();
     const vehicles = await this.getVehicleSnapshot();
     const energyWalls = await this.getEnergyWallSnapshot();
+    const buildingStates = await this.getBuildingStateSnapshot();
     server.send(JSON.stringify({
       type: "welcome",
       matchId: reservation.meta.matchId,
@@ -737,7 +743,8 @@ export class MatchInstance {
       inventory: publicInventory(reservation.player.inventory),
       loot,
       crates,
-      vehicles
+      vehicles,
+      buildingStates
     }));
     await this.broadcastSnapshot(reservation.meta.matchId);
     return new Response(null, { status: 101, webSocket: client });
@@ -764,6 +771,10 @@ export class MatchInstance {
 
     if (payload?.type === "ping") {
       ws.send(JSON.stringify({ type: "pong", serverTime: Date.now() }));
+      return;
+    }
+    if (payload?.type === "building_interact") {
+      await this.handleBuildingInteraction(ws, attachment, payload);
       return;
     }
     if (payload?.type === "vehicle_enter" || payload?.type === "vehicle_exit") {
@@ -922,6 +933,119 @@ export class MatchInstance {
     await this.broadcastPlayerUpdate(result.player);
   }
 
+
+  async getBuildingStateSnapshot() {
+    const now = Date.now();
+    await this.storage.transaction(async (txn) => {
+      for (const buildingId of Object.keys(BUILDING_DOORS)) {
+        const key = "building:" + buildingId;
+        if (await txn.get(key)) continue;
+        await txn.put(key, {
+          buildingId,
+          isOpen: false,
+          revision: 0,
+          updatedAt: now
+        });
+      }
+    });
+    const stored = await this.storage.list({ prefix: "building:", limit: Object.keys(BUILDING_DOORS).length });
+    return Object.keys(BUILDING_DOORS).map((buildingId) => {
+      const value = stored.get("building:" + buildingId);
+      return value ? {
+        buildingId,
+        isOpen: value.isOpen === true,
+        revision: Number.isSafeInteger(value.revision) ? value.revision : 0,
+        updatedAt: Number.isFinite(value.updatedAt) ? value.updatedAt : now
+      } : { buildingId, isOpen: false, revision: 0, updatedAt: now };
+    });
+  }
+
+  async broadcastBuildingState(state) {
+    const packet = JSON.stringify({
+      type: "building_state",
+      state,
+      serverTime: Date.now()
+    });
+    for (const socket of this.state.getWebSockets()) {
+      try { socket.send(packet); } catch {}
+    }
+  }
+
+  async handleBuildingInteraction(ws, attachment, payload) {
+    const buildingId = payload.buildingId;
+    if (typeof buildingId !== "string" || !Object.hasOwn(BUILDING_DOORS, buildingId)
+      || typeof payload.isOpen !== "boolean") {
+      ws.send(JSON.stringify({ type: "error", code: "INVALID_BUILDING_ACTION" }));
+      return;
+    }
+
+    const door = BUILDING_DOORS[buildingId];
+    const now = Date.now();
+    const result = await this.storage.transaction(async (txn) => {
+      const playerKey = "player:" + attachment.playerId;
+      const player = await txn.get(playerKey);
+      if (!player || player.connected !== true || player.connectionId !== attachment.connectionId) {
+        return { code: "PLAYER_NOT_ACTIVE" };
+      }
+      if (player.eliminated === true) return { code: "PLAYER_ELIMINATED" };
+      if (player.vehicleId) return { code: "IN_VEHICLE" };
+      const position = player.position;
+      if (!position || !isFiniteNumber(position.x) || !isFiniteNumber(position.y) || !isFiniteNumber(position.z)) {
+        return { code: "INVALID_PLAYER_POSITION" };
+      }
+      if (Math.abs(position.y - BASE_PLAYER_GROUND_Y) > 2.0) {
+        return { code: "BUILDING_TOO_FAR" };
+      }
+      const distance = Math.hypot(position.x - door.x, position.z - door.z);
+      if (!Number.isFinite(distance) || distance > door.radius) {
+        return { code: "BUILDING_TOO_FAR" };
+      }
+
+      const buildingKey = "building:" + buildingId;
+      const current = await txn.get(buildingKey) || {
+        buildingId,
+        isOpen: false,
+        revision: 0,
+        updatedAt: now
+      };
+      const requestedOpen = payload.isOpen;
+      if (current.isOpen === requestedOpen) {
+        return {
+          state: {
+            buildingId,
+            isOpen: current.isOpen === true,
+            revision: Number.isSafeInteger(current.revision) ? current.revision : 0,
+            updatedAt: Number.isFinite(current.updatedAt) ? current.updatedAt : now
+          },
+          changed: false
+        };
+      }
+      if (Number.isFinite(player.lastBuildingInteractionAt)
+        && now - player.lastBuildingInteractionAt < BUILDING_INTERACTION_COOLDOWN_MS) {
+        return { code: "BUILDING_ACTION_RATE_LIMITED" };
+      }
+
+      const state = {
+        buildingId,
+        isOpen: requestedOpen,
+        revision: (Number.isSafeInteger(current.revision) ? current.revision : 0) + 1,
+        updatedAt: now
+      };
+      await txn.put(buildingKey, state);
+      await txn.put(playerKey, { ...player, lastBuildingInteractionAt: now });
+      return { state, changed: true };
+    });
+
+    if (!result.state) {
+      ws.send(JSON.stringify({ type: "error", code: result.code || "BUILDING_ACTION_REJECTED" }));
+      return;
+    }
+    if (result.changed) {
+      await this.broadcastBuildingState(result.state);
+    } else {
+      ws.send(JSON.stringify({ type: "building_state", state: result.state, serverTime: now }));
+    }
+  }
 
   async getVehicleSnapshot() {
     await this.storage.transaction(async (txn) => {
