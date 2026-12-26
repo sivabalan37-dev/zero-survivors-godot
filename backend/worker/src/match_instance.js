@@ -9,6 +9,9 @@ import { ENERGY_WALL, createEnergyWall, damageEnergyWall, findEnergyWallOnSegmen
 
 const MAX_PLAYERS = 50;
 const GRANT_TTL_MAX_MS = 2 * 60 * 1000;
+const PLAYER_RECONNECT_GRACE_MS = 90_000;
+const RESERVED_INSTANCE_TTL_MS = 5 * 60 * 1000;
+const MATCH_RESULTS_RETENTION_MS = 24 * 60 * 60 * 1000;
 const PLAYER_SPEED = 5.5;
 const JUMP_SPEED = 5.2;
 const WORLD_GRAVITY = 9.8;
@@ -508,9 +511,16 @@ export class MatchInstance {
     const result = await this.storage.transaction(async (txn) => {
       const existingMeta = await txn.get("meta");
       if (existingMeta && (existingMeta.matchId !== matchId || existingMeta.instanceId !== instanceId)) return "INSTANCE_CONFLICT";
+      if (existingMeta && ["results", "abandoned", "archived", "expired"].includes(existingMeta.runtimeStatus)) return "MATCH_CLOSED";
       const existingGrant = await txn.get(grantKey);
       if (existingGrant) return "GRANT_EXISTS";
       const player = await txn.get("player:" + playerId);
+      if (player && player.connected !== true) {
+        const reconnectUntil = Number.isSafeInteger(player.reconnectUntil)
+          ? player.reconnectUntil
+          : (Number.isFinite(player.lastSeenAt) ? player.lastSeenAt + PLAYER_RECONNECT_GRACE_MS : null);
+        if (reconnectUntil !== null && reconnectUntil <= Date.now()) return "RECONNECT_EXPIRED";
+      }
       const pendingKey = "pending:" + playerId;
       const previousPending = await txn.get(pendingKey);
       if (previousPending?.grantHash) {
@@ -548,8 +558,16 @@ export class MatchInstance {
     });
 
     if (result !== "OK") {
-      const status = result === "INSTANCE_FULL" ? 409 : result === "INSTANCE_CONFLICT" ? 409 : 409;
-      return json({ ok: false, code: result }, status);
+      return json({ ok: false, code: result }, 409);
+    }
+    const reservedMeta = await this.storage.get("meta");
+    if (reservedMeta?.runtimeStatus === "reserved" && !reservedMeta.startedAt) {
+      const reservedUntil = (Number.isFinite(reservedMeta.createdAt) ? reservedMeta.createdAt : Date.now())
+        + RESERVED_INSTANCE_TTL_MS;
+      const currentAlarm = await this.storage.getAlarm();
+      if (!Number.isFinite(currentAlarm) || currentAlarm > reservedUntil) {
+        await this.storage.setAlarm(reservedUntil);
+      }
     }
     return json({ ok: true, authorized: true, expiresAt });
   }
@@ -607,7 +625,24 @@ export class MatchInstance {
       }
       const meta = await txn.get("meta");
       if (!meta || meta.matchId !== entry.matchId || meta.instanceId !== entry.instanceId) return null;
+      if (["results", "abandoned", "archived", "expired"].includes(meta.runtimeStatus)) {
+        await txn.delete(grantKey);
+        const pending = await txn.get("pending:" + entry.playerId);
+        if (pending?.grantHash === grantHash) await txn.delete("pending:" + entry.playerId);
+        return { rejected: "MATCH_CLOSED" };
+      }
       const existing = await txn.get("player:" + entry.playerId);
+      if (existing && existing.connected !== true) {
+        const reconnectUntil = Number.isSafeInteger(existing.reconnectUntil)
+          ? existing.reconnectUntil
+          : (Number.isFinite(existing.lastSeenAt) ? existing.lastSeenAt + PLAYER_RECONNECT_GRACE_MS : null);
+        if (reconnectUntil !== null && reconnectUntil <= Date.now()) {
+          await txn.delete(grantKey);
+          const pending = await txn.get("pending:" + entry.playerId);
+          if (pending?.grantHash === grantHash) await txn.delete("pending:" + entry.playerId);
+          return { rejected: "RECONNECT_EXPIRED" };
+        }
+      }
       const roster = await txn.list({ prefix: "player:", limit: MAX_PLAYERS + 1 });
       if (!existing && roster.size >= MAX_PLAYERS) return null;
       await txn.delete(grantKey);
@@ -651,6 +686,8 @@ export class MatchInstance {
         previousJump: false,
         rotationY: existing?.rotationY ?? entry.spawn.rotationY,
         connected: true,
+        disconnectedAt: null,
+        reconnectUntil: null,
         joinedAt: existing?.joinedAt || Date.now(),
         lastSeenAt: Date.now(),
         lastInputSeq: 0,
@@ -665,6 +702,9 @@ export class MatchInstance {
       return { player, meta };
     });
 
+    if (reservation?.rejected) {
+      return json({ ok: false, code: reservation.rejected }, reservation.rejected === "MATCH_CLOSED" ? 409 : 401);
+    }
     if (!reservation) return json({ ok: false, code: "GRANT_INVALID_OR_USED" }, 401);
 
     // Purchased consumables are moved from the persistent account inventory into
@@ -2281,7 +2321,7 @@ export class MatchInstance {
   // Future server-validated hazards/interactions must call this method after
   // determining a legitimate event; clients never choose damage values.
   async applyServerDamage(targetPlayerId, amount, eventId, cause = "gameplay", sourcePlayerId = null) {
-    const allowedCauses = new Set(["gameplay", "storm", "fall"]);
+    const allowedCauses = new Set(["gameplay", "storm", "fall", "disconnect"]);
     if (!validText(targetPlayerId, 1, 128)
       || !isFiniteNumber(amount) || amount <= 0 || amount > MAX_DAMAGE_PER_EVENT
       || !validText(eventId, 12, 96) || !/^[A-Za-z0-9_-]+$/.test(eventId)
@@ -2300,14 +2340,19 @@ export class MatchInstance {
       const healthBefore = Number.isFinite(player.health)
         ? Math.max(0, Math.min(MAX_HEALTH, player.health))
         : MAX_HEALTH;
-      const shieldResult = absorbShieldDamage(player, amount);
+      const disconnectElimination = cause === "disconnect";
+      const shieldResult = disconnectElimination
+        ? { shield: 0, absorbed: Number.isFinite(player.shield) ? Math.max(0, player.shield) : 0, remainingDamage: healthBefore }
+        : absorbShieldDamage(player, amount);
       const armorLevel = Number.isSafeInteger(player.inventory?.armorLevel)
         ? Math.max(0, Math.min(3, player.inventory.armorLevel))
         : Math.max(0, Math.min(3, Number.isSafeInteger(player.inventory?.items?.armor_plate)
           ? player.inventory.items.armor_plate : 0));
-      const armorReductionRate = Math.min(0.30, armorLevel * 0.10);
+      const armorReductionRate = disconnectElimination ? 0 : Math.min(0.30, armorLevel * 0.10);
       const armorAbsorbed = shieldResult.remainingDamage * armorReductionRate;
-      const healthDamage = shieldResult.remainingDamage - armorAbsorbed;
+      const healthDamage = disconnectElimination
+        ? healthBefore
+        : shieldResult.remainingDamage - armorAbsorbed;
       const healthAfter = Math.max(0, healthBefore - healthDamage);
       const eliminated = healthAfter <= 0;
       const now = Date.now();
@@ -2356,7 +2401,8 @@ export class MatchInstance {
         vehicleSeat: eliminated ? "" : (player.vehicleSeat || ""),
         eliminatedAt: eliminated ? now : (player.eliminatedAt || null),
         lastDamageAt: now,
-        lastDamageCause: cause
+        lastDamageCause: cause,
+        ...(eliminated ? { reconnectUntil: null } : {})
       };
 
       await txn.put(playerKey, updated);
@@ -2498,7 +2544,7 @@ export class MatchInstance {
       }
       const roster = await txn.list({ prefix: "player:", limit: MAX_PLAYERS });
       const players = [...roster.values()];
-      if (players.length < 2) return null;
+      if (!players.length || (players.length < 2 && !force)) return null;
 
       const teams = new Map();
       for (const player of players) {
@@ -2583,7 +2629,8 @@ export class MatchInstance {
         runtimeStatus: "results",
         matchResults: result,
         matchSettlement: settlementPlayers,
-        settlementStatus: "pending"
+        settlementStatus: "pending",
+        resultsExpiresAt: completedAt + MATCH_RESULTS_RETENTION_MS
       });
       return { result, newlyFinalized: true };
     });
@@ -2642,24 +2689,111 @@ export class MatchInstance {
     return { ok: true, awarded: result.awarded, player: publicPlayer(result.player) };
   }
 
+  async archiveFinishedMatch(meta, now) {
+    if (!meta || meta.settlementStatus !== "complete"
+      || (Array.isArray(meta.voiceCleanupPending) && meta.voiceCleanupPending.length > 0)) {
+      return false;
+    }
+    const stored = await this.storage.list({ limit: 1000 });
+    for (const key of stored.keys()) {
+      if (key !== "meta") await this.storage.delete(key);
+    }
+    const latest = await this.storage.get("meta");
+    if (latest?.matchId !== meta.matchId || !latest.matchResults) return false;
+    const archived = { ...latest, runtimeStatus: "archived", archivedAt: now };
+    delete archived.matchSettlement;
+    delete archived.voiceCleanupPending;
+    await this.storage.put("meta", archived);
+    await this.storage.deleteAlarm();
+    return true;
+  }
+
+  async expireDisconnectedPlayers(now) {
+    const roster = await this.storage.list({ prefix: "player:", limit: MAX_PLAYERS });
+    for (const player of roster.values()) {
+      if (!player || player.connected === true || player.eliminated === true) continue;
+      const reconnectUntil = Number.isSafeInteger(player.reconnectUntil)
+        ? player.reconnectUntil
+        : (Number.isFinite(player.lastSeenAt) ? player.lastSeenAt + PLAYER_RECONNECT_GRACE_MS : null);
+      if (reconnectUntil === null || reconnectUntil > now) continue;
+      const safePlayerId = String(player.playerId || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40);
+      if (!safePlayerId) continue;
+      await this.applyServerDamage(
+        player.playerId,
+        MAX_DAMAGE_PER_EVENT,
+        "disconnect_" + safePlayerId + "_" + String(reconnectUntil),
+        "disconnect"
+      );
+    }
+  }
+
   async alarm() {
     const meta = await this.storage.get("meta");
+    const now = Date.now();
     if (meta?.matchResults || meta?.runtimeStatus === "results") {
       let retryNeeded = false;
       if (meta.settlementStatus !== "complete") {
         const saved = await this.persistMatchSettlement(meta.matchId);
         if (!saved) retryNeeded = true;
       }
-      if (Array.isArray(meta.voiceCleanupPending) && meta.voiceCleanupPending.length > 0) {
-        const complete = await this.cleanupLiveKitRooms(meta.matchId);
+      const latest = await this.storage.get("meta");
+      if (Array.isArray(latest?.voiceCleanupPending) && latest.voiceCleanupPending.length > 0) {
+        const complete = await this.cleanupLiveKitRooms(latest.matchId);
         if (!complete) retryNeeded = true;
       }
-      if (retryNeeded) await this.storage.setAlarm(Date.now() + 30_000);
+      const refreshed = await this.storage.get("meta");
+      if (retryNeeded || refreshed?.settlementStatus !== "complete") {
+        await this.storage.setAlarm(now + 30_000);
+      } else {
+        const archiveAt = Number.isFinite(refreshed.resultsExpiresAt)
+          ? refreshed.resultsExpiresAt
+          : now + MATCH_RESULTS_RETENTION_MS;
+        if (archiveAt <= now) {
+          await this.archiveFinishedMatch(refreshed, now);
+        } else {
+          await this.storage.setAlarm(archiveAt);
+        }
+      }
       return;
     }
-    if (!meta?.startedAt) return;
 
-    const now = Date.now();
+    if (meta?.runtimeStatus === "reserved" && !meta.startedAt) {
+      const createdAt = Number.isFinite(meta.createdAt) ? meta.createdAt : now;
+      const reservedUntil = createdAt + RESERVED_INSTANCE_TTL_MS;
+      const storedGrants = await this.storage.list({ prefix: "grant:", limit: MAX_PLAYERS });
+      for (const [key, grant] of storedGrants.entries()) {
+        if (!Number.isFinite(grant?.expiresAt) || grant.expiresAt <= now) {
+          await this.storage.delete(key);
+          const pending = await this.storage.get("pending:" + (grant?.playerId || ""));
+          if (pending?.grantHash === key.slice("grant:".length)) {
+            await this.storage.delete("pending:" + grant.playerId);
+          }
+        }
+      }
+      if (reservedUntil <= now) {
+        const pendingEntries = await this.storage.list({ prefix: "pending:", limit: MAX_PLAYERS });
+        const remainingGrants = await this.storage.list({ prefix: "grant:", limit: MAX_PLAYERS });
+        for (const key of pendingEntries.keys()) await this.storage.delete(key);
+        for (const key of remainingGrants.keys()) await this.storage.delete(key);
+        await this.storage.put("meta", {
+          ...meta,
+          runtimeStatus: "abandoned",
+          abandonedAt: now
+        });
+        await this.storage.deleteAlarm();
+      } else {
+        await this.storage.setAlarm(reservedUntil);
+      }
+      return;
+    }
+
+    if (!meta?.startedAt) return;
+    await this.expireDisconnectedPlayers(now);
+    const afterDisconnects = await this.storage.get("meta");
+    if (afterDisconnects?.matchResults || afterDisconnects?.runtimeStatus === "results") {
+      await this.storage.setAlarm(now + 30_000);
+      return;
+    }
     const airdropsChanged = await this.spawnScheduledAirdrops(meta, now);
     const storedWalls = await this.storage.list({ prefix: "energy-wall:", limit: MAX_PLAYERS * 2 });
     let expiredWallsChanged = false;
@@ -2674,6 +2808,16 @@ export class MatchInstance {
     const storm = getStormState(meta.startedAt, now);
     if (storm.matchComplete) {
       await this.finalizeMatchIfComplete(true);
+      const completedMeta = await this.storage.get("meta");
+      if (completedMeta?.matchResults) {
+        if (completedMeta.settlementStatus === "complete") {
+          await this.storage.setAlarm(Number.isFinite(completedMeta.resultsExpiresAt)
+            ? completedMeta.resultsExpiresAt
+            : now + MATCH_RESULTS_RETENTION_MS);
+        } else {
+          await this.storage.setAlarm(now + 30_000);
+        }
+      }
       return;
     }
 
@@ -2751,6 +2895,8 @@ export class MatchInstance {
       ...player,
       connected: false,
       lastSeenAt: now,
+      disconnectedAt: now,
+      reconnectUntil: now + PLAYER_RECONNECT_GRACE_MS,
       vehicleId: "",
       vehicleSeat: ""
     };
