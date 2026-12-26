@@ -42,7 +42,9 @@ var health_bar: ProgressBar
 var health_text: Label
 var shield_text: Label
 var spectator_button: Button
+var spectator_info_label: Label
 var spectator_target_ref := ""
+var latest_match_roster: Array = []
 var results_panel: PanelContainer
 var results_title: Label
 var results_subtitle: Label
@@ -391,6 +393,8 @@ func _process(delta: float) -> void:
             var visual: ZeroSurvivorsHeroVisual = remote.get_meta("hero_visual")
             if is_instance_valid(visual):
                 visual.animate(delta, render_speed)
+    if is_instance_valid(spectator_info_label) and spectator_info_label.visible:
+        _refresh_spectator_hud()
 
 func _build_day_night_lighting() -> void:
     day_night_environment = WorldEnvironment.new()
@@ -713,13 +717,8 @@ func _on_match_instance_connected(details: Dictionary) -> void:
     if is_instance_valid(match_mode_hud_label) and is_instance_valid(matchmaking_panel):
         match_mode_hud_label.text = str(matchmaking_panel.matched_mode).to_upper()
     var initial_roster: Array = details.get("players", []) if details.get("players", []) is Array else []
-    if not initial_roster.is_empty():
-        var initial_alive := 0
-        for roster_entry in initial_roster:
-            if roster_entry is Dictionary and bool(roster_entry.get("connected", false)) and not bool(roster_entry.get("eliminated", false)):
-                initial_alive += 1
-        if is_instance_valid(survivor_count_label):
-            survivor_count_label.text = "%d / 50" % initial_alive
+    latest_match_roster = initial_roster.duplicate(true)
+    _refresh_survivor_count(latest_match_roster)
     _on_airdrop_state_updated(details.get("airdrops", []) if details.get("airdrops", []) is Array else [])
     _on_vehicle_state_updated(details.get("vehicles", []) if details.get("vehicles", []) is Array else [])
     _on_energy_wall_state_updated(details.get("energyWalls", []) if details.get("energyWalls", []) is Array else [])
@@ -799,19 +798,17 @@ func _update_teammate_hud(roster: Array) -> void:
 func _on_match_instance_state_updated(packet: Dictionary) -> void:
     if str(packet.get("type", "")) == "player_update":
         var updated_player: Dictionary = packet.get("player", {}) if packet.get("player", {}) is Dictionary else {}
-        _apply_remote_player_entry(updated_player)
+        if not updated_player.is_empty():
+            _cache_match_player_update(updated_player)
+            _apply_remote_player_entry(updated_player)
         return
 
     var roster: Array = packet.get("players", []) if packet.get("players", []) is Array else []
+    latest_match_roster = roster.duplicate(true)
+    _refresh_survivor_count(latest_match_roster)
     if is_instance_valid(team_status_panel):
         team_status_panel.call("update_roster", roster, local_player_ref)
     _update_teammate_hud(roster)
-    var alive_count := 0
-    for roster_entry in roster:
-        if roster_entry is Dictionary and bool(roster_entry.get("connected", false)) and not bool(roster_entry.get("eliminated", false)):
-            alive_count += 1
-    if is_instance_valid(survivor_count_label):
-        survivor_count_label.text = "%d / 50" % alive_count
     var seen := {}
     for entry in roster:
         if not entry is Dictionary:
@@ -826,6 +823,29 @@ func _on_match_instance_state_updated(packet: Dictionary) -> void:
         if not seen.has(player_ref) and is_instance_valid(remote_players[player_ref]):
             remote_players[player_ref].visible = false
 
+
+func _refresh_survivor_count(roster: Array) -> void:
+    if not is_instance_valid(survivor_count_label):
+        return
+    var alive_count := 0
+    for entry in roster:
+        if entry is Dictionary and not bool(entry.get("eliminated", false)):
+            # A player remains a survivor during the server's disconnect grace.
+            alive_count += 1
+    survivor_count_label.text = "%d / 50" % alive_count
+
+func _cache_match_player_update(updated_player: Dictionary) -> void:
+    var player_ref := str(updated_player.get("playerRef", ""))
+    if player_ref.is_empty():
+        return
+    for index in range(latest_match_roster.size()):
+        var entry = latest_match_roster[index]
+        if entry is Dictionary and str(entry.get("playerRef", "")) == player_ref:
+            latest_match_roster[index] = updated_player.duplicate(true)
+            _refresh_survivor_count(latest_match_roster)
+            return
+    latest_match_roster.append(updated_player.duplicate(true))
+    _refresh_survivor_count(latest_match_roster)
 
 func _update_mastery_progress_hud(entry: Dictionary) -> void:
     if not is_instance_valid(mastery_progress_label):
@@ -915,10 +935,18 @@ func _apply_remote_player_entry(entry: Dictionary) -> void:
         health_bar.value = current_health
         health_text.text = "HP  %d / %d" % [current_health, max_health]
         shield_text.text = "SHIELD  %.0f" % float(entry.get("shield", 0.0))
-        if is_instance_valid(spectator_button):
-            spectator_button.visible = eliminated
         if eliminated:
+            if is_instance_valid(spectator_button):
+                spectator_button.visible = true
             _cycle_spectator_target()
+        else:
+            spectator_target_ref = ""
+            player.set_spectator_target(null)
+            if is_instance_valid(spectator_button):
+                spectator_button.visible = false
+                spectator_button.disabled = false
+            if is_instance_valid(spectator_info_label):
+                spectator_info_label.visible = false
         mp_bar.max_value = max_mp
         mp_bar.value = current_mp
         mp_text.text = "MP  %.1f / %.0f" % [current_mp, max_mp]
@@ -968,10 +996,16 @@ func _apply_remote_player_entry(entry: Dictionary) -> void:
     if eliminated and not was_eliminated and is_instance_valid(remote_visual):
         remote_visual.play_elimination()
     remote.set_meta("server_eliminated", eliminated)
+    remote.set_meta("server_connected", remote_connected)
+    remote.set_meta("server_health", current_health)
+    remote.set_meta("server_max_health", max_health)
+    remote.set_meta("server_team_index", remote_team_index)
     var riding_vehicle := not str(entry.get("vehicleId", "")).is_empty()
-    remote.visible = bool(entry.get("connected", false)) and (not eliminated or (is_instance_valid(remote_visual) and remote_visual.is_elimination_playing())) and not concealed and not riding_vehicle
-    if spectator_target_ref == player_ref and (eliminated or not bool(entry.get("connected", false))):
+    remote.visible = remote_connected and (not eliminated or (is_instance_valid(remote_visual) and remote_visual.is_elimination_playing())) and not concealed and not riding_vehicle
+    if spectator_target_ref == player_ref and (eliminated or not remote_connected):
         _cycle_spectator_target()
+    elif spectator_target_ref == player_ref:
+        _refresh_spectator_hud()
 
 func _create_remote_player(player_ref: String, team_index: int, at: Vector3) -> Node3D:
     var remote := Node3D.new()
@@ -3077,6 +3111,24 @@ func _apply_apple_ui_theme() -> void:
     column.add_child(mp_bar)
     panel.offset_bottom = 202
 
+    spectator_info_label = Label.new()
+    spectator_info_label.name = "SpectatorTargetInfo"
+    spectator_info_label.text = "SPECTATOR MODE"
+    spectator_info_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    spectator_info_label.anchor_left = 0.5
+    spectator_info_label.anchor_right = 0.5
+    spectator_info_label.anchor_top = 1.0
+    spectator_info_label.anchor_bottom = 1.0
+    spectator_info_label.offset_left = -180
+    spectator_info_label.offset_right = 180
+    spectator_info_label.offset_top = -142
+    spectator_info_label.offset_bottom = -112
+    spectator_info_label.add_theme_font_size_override("font_size", 12)
+    spectator_info_label.add_theme_color_override("font_color", Color("#B8D8FF"))
+    spectator_info_label.visible = false
+    spectator_info_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    hud_layer.add_child(spectator_info_label)
+
     spectator_button = Button.new()
     spectator_button.text = "SPECTATE NEXT"
     spectator_button.anchor_left = 0.5
@@ -3955,7 +4007,12 @@ func _return_to_lobby_after_match() -> void:
         if is_instance_valid(remote):
             remote.queue_free()
     remote_players.clear()
+    latest_match_roster.clear()
     elimination_crates.clear()
+    spectator_button.visible = false
+    spectator_button.disabled = false
+    spectator_info_label.visible = false
+    spectator_target_ref = ""
     _on_loot_state_updated({"drops": [], "crates": []})
     _on_airdrop_state_updated([])
     _on_energy_wall_state_updated([])
@@ -3967,6 +4024,7 @@ func _return_to_lobby_after_match() -> void:
     local_player_ref = ""
     local_team_index = -1
     spectator_target_ref = ""
+    latest_match_roster.clear()
     if is_instance_valid(network_status_label):
         network_status_label.visible = true
         network_status_label.text = "LOBBY • READY"
@@ -3978,24 +4036,48 @@ func _cycle_spectator_target() -> void:
     for ref_value in remote_players.keys():
         var ref := str(ref_value)
         var remote: Node3D = remote_players.get(ref)
-        if is_instance_valid(remote) and remote.visible and not bool(remote.get_meta("server_eliminated", false)):
+        if is_instance_valid(remote) and remote.visible             and bool(remote.get_meta("server_connected", false))             and not bool(remote.get_meta("server_eliminated", false)):
             candidates.append(ref)
     candidates.sort()
     if candidates.is_empty():
         spectator_target_ref = ""
         player.set_spectator_target(null)
+        spectator_button.text = "NO SURVIVORS TO FOLLOW"
+        spectator_button.disabled = true
+        spectator_info_label.text = "SPECTATOR MODE • WAITING FOR MATCH RESULTS"
+        spectator_info_label.visible = true
         if is_instance_valid(status_label):
-            status_label.text = "ELIMINATED • NO SURVIVORS VISIBLE"
+            status_label.text = "ELIMINATED • NO SURVIVORS AVAILABLE"
         return
-    var next_index := 0
     var current_index := candidates.find(spectator_target_ref)
-    if current_index >= 0:
-        next_index = (current_index + 1) % candidates.size()
+    var next_index := (current_index + 1) % candidates.size()
     spectator_target_ref = candidates[next_index]
     var target: Node3D = remote_players.get(spectator_target_ref)
     player.set_spectator_target(target)
-    if is_instance_valid(spectator_button):
-        spectator_button.text = "SPECTATING %s • NEXT" % spectator_target_ref
+    spectator_button.visible = true
+    spectator_button.disabled = candidates.size() <= 1
+    spectator_button.text = "NEXT SURVIVOR  •  %d AVAILABLE" % candidates.size()
+    _refresh_spectator_hud()
+
+func _refresh_spectator_hud() -> void:
+    if not is_instance_valid(spectator_info_label):
+        return
+    if not is_instance_valid(player) or not player.network_eliminated:
+        spectator_info_label.visible = false
+        return
+    var target: Node3D = remote_players.get(spectator_target_ref)
+    if spectator_target_ref.is_empty() or not is_instance_valid(target) or not target.visible:
+        spectator_info_label.text = "SPECTATOR MODE • NO ACTIVE TARGET"
+        spectator_info_label.visible = true
+        spectator_button.disabled = true
+        return
+    var target_health := int(target.get_meta("server_health", 0))
+    var target_max_health := maxi(1, int(target.get_meta("server_max_health", 200)))
+    var target_team := int(target.get_meta("server_team_index", 0))
+    spectator_info_label.text = "SPECTATING  %s  •  TEAM %02d  •  HP %d / %d" % [
+        spectator_target_ref, target_team, target_health, target_max_health
+    ]
+    spectator_info_label.visible = true
 
 func _on_combat_event_received(details: Dictionary) -> void:
     var event_type := str(details.get("event", ""))
