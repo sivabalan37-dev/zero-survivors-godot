@@ -92,13 +92,13 @@ export async function inviteSquadFriend(env, userId, username) {
   const pendingInvite = await env.DB.prepare(
     "SELECT invite_id AS inviteId FROM player_squad_invites WHERE squad_id = ? AND to_user_id = ? AND status = 'pending' LIMIT 1"
   ).bind(squad.squadId, target.userId).first();
-  if (pendingInvite) return { sent: true, alreadyPending: true, username: target.username };
+  if (pendingInvite) return { sent: true, alreadyPending: true, username: target.username, targetUserId: target.userId };
   const now = Date.now();
   const inviteId = crypto.randomUUID();
   await env.DB.prepare(
     "INSERT INTO player_squad_invites (invite_id, squad_id, from_user_id, to_user_id, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'pending', ?, ?)"
   ).bind(inviteId, squad.squadId, userId, target.userId, now, now).run();
-  return { sent: true, username: target.username };
+  return { sent: true, username: target.username, targetUserId: target.userId };
 }
 
 export async function respondSquadInvite(env, userId, inviteId, accept) {
