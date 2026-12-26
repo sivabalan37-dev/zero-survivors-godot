@@ -16,6 +16,11 @@ function makeEnv({ matchesPlayed = 0, victories = 0, totalKills = 0, placementXp
                 }
                 if (sql.includes("player_collection_loadouts")) return { characterId: "kael_vanguard", petId: null };
                 return null;
+              },
+              async all() {
+                return { results: sql.includes("player_equipped_royale_emote_slots")
+                  ? [{ slot: 2, emoteId: "royale_lucky_wave" }]
+                  : [] };
               }
             };
           }
@@ -42,4 +47,9 @@ test("profile starts at level one with no match XP", async () => {
 
 test("profile rejects missing database", async () => {
   await assert.rejects(() => getPlayerProfile({}, "uid-3"), /Profile service is unavailable/);
+});
+
+test("profile exposes server-saved equipped Royale emote slots", async () => {
+  const profile = await getPlayerProfile(makeEnv(), "uid-emotes");
+  assert.deepEqual(profile.equippedRoyaleEmotes, [{ slot: 2, emoteId: "royale_lucky_wave" }]);
 });
