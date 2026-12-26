@@ -2716,3 +2716,39 @@ test("Royale emote action rejects unowned emotes, eliminated players and stale c
   await instance.webSocketMessage(socket, JSON.stringify({ type: "emote_play", slot: 1 }));
   assert.equal(messages.some((packet) => packet.code === "PLAYER_ELIMINATED"), true);
 });
+
+
+test("emote wheel selection resolves the requested server-owned slot and rejects empty slots", async () => {
+  const { instance, storage, state } = makeInstance();
+  instance.env = {
+    DB: {
+      prepare: (sql) => ({
+        bind: (...params) => ({
+          first: async () => sql.includes("player_equipped_royale_emote_slots") && params[1] === 2
+            ? { emoteId: "royale_diamond_salute" } : null
+        })
+      })
+    }
+  };
+  storage.data.set("player:firebase-user-001", {
+    playerId: "firebase-user-001", playerRef: "P-EMOTE-SLOT",
+    connectionId: "emote-slot-connection", connected: true, eliminated: false,
+    vehicleId: "", lastEmoteAt: 0
+  });
+  const messages = [];
+  const socket = {
+    deserializeAttachment: () => ({ playerId: "firebase-user-001", connectionId: "emote-slot-connection" }),
+    send: (raw) => messages.push(JSON.parse(raw))
+  };
+  state.sockets.push(socket);
+
+  await instance.webSocketMessage(socket, JSON.stringify({ type: "emote_play", slot: 2 }));
+  assert.equal(messages.some((packet) =>
+    packet.type === "emote_played" && packet.slot === 2 && packet.emoteId === "royale_diamond_salute"), true);
+
+  await instance.webSocketMessage(socket, JSON.stringify({ type: "emote_play", slot: 3 }));
+  assert.equal(messages.some((packet) => packet.type === "emote_action_error" && packet.code === "EMOTE_NOT_EQUIPPED"), true);
+
+  await instance.webSocketMessage(socket, JSON.stringify({ type: "emote_play", slot: 0 }));
+  assert.equal(messages.some((packet) => packet.type === "emote_action_error" && packet.code === "INVALID_EMOTE_SLOT"), true);
+});
