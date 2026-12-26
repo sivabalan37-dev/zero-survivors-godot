@@ -122,6 +122,6 @@ test("server floor model follows the garage stairs and retains the upper office 
   assert.equal(getWorldGroundHeight(80, -64.8), 1.64);
   assert.equal(getWorldGroundHeight(80, -65.8), 2.04);
   assert.equal(getWorldGroundHeight(80, -73.8), 5.24);
-  assert.equal(getWorldGroundHeight(70, -70, 5.24), 5.35);
+  assert.ok(Math.abs(getWorldGroundHeight(70, -70, 5.24) - 5.35) < 1e-9);
   assert.equal(getWorldGroundHeight(70, -70, BASE_PLAYER_GROUND_Y), BASE_PLAYER_GROUND_Y);
 });
