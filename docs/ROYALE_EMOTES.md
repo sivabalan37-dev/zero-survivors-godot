@@ -30,3 +30,8 @@ Source tests cover both reward thresholds, claim idempotency, equip ownership, a
 ## Four-slot loadout
 
 Players can assign claimed emotes to one of four saved slots from the Royale panel. The mobile match HUD opens a touch-friendly slot picker; the selected slot number is sent to the match server, which looks up the emote from the authenticated player's D1 loadout. Clients cannot choose an arbitrary emote ID. Migration `0005_royale_emote_slots.sql` creates the slot table and copies the previous single equipped emote into slot 1. Slots are account-backed and do not consume Diamonds or other currency.
+
+
+## Live loadout display and touch wheel
+
+The lobby Royale panel mirrors all four server-saved slots and labels each slot with its equipped emote. After a claim or equip request, the client reloads the collection from the API so the display reflects the saved D1 state. During online matches, the EMOTES HUD control opens an animated radial selector; empty slots are disabled, and a selected slot number is sent to the server. The server resolves that slot against the authenticated account's saved loadout before broadcasting the emote animation.
