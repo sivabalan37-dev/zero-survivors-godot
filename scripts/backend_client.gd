@@ -37,6 +37,7 @@ signal mastery_reward_claim_completed(result: Dictionary)
 signal mastery_cosmetic_equip_completed(result: Dictionary)
 signal royale_emote_claim_completed(result: Dictionary)
 signal royale_emote_equip_completed(result: Dictionary)
+signal emote_played_received(details: Dictionary)
 signal missions_received(result: Dictionary)
 signal mission_claim_completed(result: Dictionary)
 signal match_history_received(result: Dictionary)
@@ -67,6 +68,7 @@ var presence_heartbeat_remaining := 1.0
 var match_ping_ms := -1
 var match_ping_sent_at_ms := 0
 var match_ping_timer := 0.0
+var equipped_royale_emote_id := ""
 
 func _ready() -> void:
     base_url = str(ProjectSettings.get_setting("zero_survivors/api_base_url", "")).strip_edges().trim_suffix("/")
@@ -495,6 +497,11 @@ func request_online_building_state(building_id: String, is_open: bool) -> bool:
         "isOpen": is_open
     })) == OK
 
+func play_equipped_royale_emote() -> bool:
+    if not is_match_connected() or equipped_royale_emote_id.is_empty():
+        return false
+    return match_socket.send_text(JSON.stringify({"type": "emote_play"})) == OK
+
 func send_movement_input(move: Vector2, yaw: float = 0.0, jump: bool = false) -> bool:
     if not is_match_connected():
         return false
@@ -618,6 +625,8 @@ func _handle_match_socket_message(raw: String) -> void:
         "building_state":
             if parsed.get("state", {}) is Dictionary:
                 building_state_updated.emit(parsed.get("state", {}))
+        "emote_played":
+            emote_played_received.emit(parsed)
         "energy_wall_state":
             energy_wall_state_updated.emit(parsed.get("walls", []))
         "energy_wall_deployed":
@@ -766,6 +775,8 @@ func _on_request_completed(_result: int, response_code: int, _headers: PackedStr
             get_missions()
         "collection":
             var collection: Dictionary = parsed.get("collection", {}) if parsed.get("collection", {}) is Dictionary else {}
+            var royale: Dictionary = collection.get("royaleEmotes", {}) if collection.get("royaleEmotes", {}) is Dictionary else {}
+            equipped_royale_emote_id = str(royale.get("equippedEmoteId", ""))
             collection_received.emit(collection)
         "collection_purchase":
             collection_purchase_completed.emit(parsed)
