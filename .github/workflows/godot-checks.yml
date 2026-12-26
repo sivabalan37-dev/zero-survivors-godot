@@ -2,7 +2,7 @@ name: Godot project checks
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'feature/**']
     paths:
       - "project.godot"
       - "scenes/**"
