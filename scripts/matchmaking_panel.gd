@@ -862,10 +862,11 @@ func _on_ticket_updated(ticket: Dictionary) -> void:
             if not assigned_match_id.is_empty() and assigned_match_id == terminal_match_id:
                 last_match_id = ""
                 reconnect_enabled = false
+                reconnect_timer.stop()
                 reconnect_deadline_unix_ms = 0
                 match_finished = true
-                status_label.text = "MATCH ALREADY CLOSED"
-                detail_label.text = "This match has already ended. Return to the lobby to find another match."
+                status_label.text = "LOBBY • READY"
+                detail_label.text = "Your previous match has ended. Choose a mode and region when you are ready for another match."
                 _refresh_controls()
                 return
             terminal_match_id = ""
