@@ -42,3 +42,11 @@ The lobby Royale panel mirrors all four server-saved slots and labels each slot 
 The Royale lobby panel builds four preview controls from the latest authenticated collection response. Occupied slots play the corresponding emote on the in-panel 3D hero; empty slots remain disabled. The hero preview is advanced each visible UI frame so the complete wave or salute action can play. This is a local cosmetic preview only and does not equip an emote, send a match action or change account data.
 
 The preview character follows the account's selected lobby hero. Changing the character in Collection updates the Royale preview model without changing the saved emote slots.
+
+
+## Profile and squad previews
+
+The authenticated profile response includes the account's server-saved equipped Royale emote slots. The squad overview returns each squad member's public equipped character and emote slots from the same server-owned collection tables. The profile panel and squad hub provide local 3D previews for those saved slots; selecting a preview does not equip an emote, alter squad state, or send an emote action to a live match.
+
+Only the two catalogued emote IDs are accepted by the preview UI. Squad data omits account IDs and exposes only the cosmetic character/emote fields needed by squad members.
+
