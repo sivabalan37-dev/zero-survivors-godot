@@ -161,6 +161,25 @@ test("leaving removes a queued ticket from the waiting list", async () => {
   assert.equal((await storage.list({ prefix: "waiting:" })).size, 0);
 });
 
+test("leaving a queued party cancels every member ticket", async () => {
+  const { matchmaker, storage } = makeMatchmaker();
+  await send(matchmaker, "/queue", "POST", {
+    playerId: "party-leader",
+    playerIds: ["party-leader", "party-member"],
+    partyId: "party_cancel_123",
+    mode: "squad",
+    region: "asia"
+  });
+
+  const left = await (await send(matchmaker, "/leave", "POST", { playerId: "party-member" })).json();
+  assert.equal(left.ticket.status, "cancelled");
+  const leader = await (await send(matchmaker, "/status?playerId=party-leader", "GET")).json();
+  const member = await (await send(matchmaker, "/status?playerId=party-member", "GET")).json();
+  assert.equal(leader.ticket.status, "cancelled");
+  assert.equal(member.ticket.status, "cancelled");
+  assert.equal((await storage.list({ prefix: "waiting:" })).size, 0);
+});
+
 test("rejects malformed queue requests", async () => {
   const { matchmaker } = makeMatchmaker();
   const response = await send(matchmaker, "/queue", "POST", { playerId: "x", mode: "ranked", region: "mars" });
@@ -274,7 +293,8 @@ test("keeps an invited Duo party together when assembling a Squad match", async 
   const matches = await storage.list({ prefix: "match:" });
   const match = [...matches.values()][0];
   const partyTeam = match.teams.find((team) => team.teamId === leader.ticket.teamId);
-  assert.deepEqual(partyTeam.playerIds, ["party-leader", "party-member"]);
+  assert.deepEqual(partyTeam.playerIds.slice(0, 2), ["party-leader", "party-member"]);
+  assert.equal(partyTeam.playerIds.length, 4);
 });
 
 test("rejects a new party queue request when one member already has an active ticket", async () => {
