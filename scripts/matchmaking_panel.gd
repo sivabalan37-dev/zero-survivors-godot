@@ -816,11 +816,12 @@ func _on_ticket_updated(ticket: Dictionary) -> void:
             poll_timer.stop()
             _stop_queue_feedback()
             last_match_id = str(ticket.get("matchId", ""))
-            matched_mode = _selected_mode()
-            matched_region = _selected_region()
+            matched_mode = str(ticket.get("mode", _selected_mode()))
+            matched_region = str(ticket.get("region", _selected_region()))
             match_finished = false
+            reconnect_enabled = not last_match_id.is_empty()
             reconnect_attempt = 0
-            status_label.text = "MATCH ASSIGNMENT RESERVED"
+            status_label.text = "MATCH ASSIGNED • CONNECTING"
             var instance: Dictionary = ticket.get("instance", {}) if ticket.get("instance", {}) is Dictionary else {}
             var spawn: Dictionary = ticket.get("spawn", {}) if ticket.get("spawn", {}) is Dictionary else {}
             var position: Dictionary = spawn.get("position", {}) if spawn.get("position", {}) is Dictionary else {}
@@ -828,9 +829,15 @@ func _on_ticket_updated(ticket: Dictionary) -> void:
             var spawn_x := float(position.get("x", 0.0))
             var spawn_z := float(position.get("z", 0.0))
             if not instance.is_empty() and not spawn.is_empty():
-                detail_label.text = "Map: VEYRA ISLAND • Team: %d • Spawn: %.1f, %.1f • Connect to test movement." % [team_index, spawn_x, spawn_z]
+                detail_label.text = "VEYRA ISLAND • TEAM %d • SPAWN %.1f, %.1f • OPENING SECURE MATCH CONNECTION…" % [team_index, spawn_x, spawn_z]
             else:
-                detail_label.text = "Group ID: %s. Spawn handoff is unavailable on this server version." % last_match_id
+                detail_label.text = "Assignment %s received. Opening secure match connection…" % last_match_id
+            if not last_match_id.begins_with("zs_"):
+                reconnect_enabled = false
+                status_label.text = "INVALID MATCH ASSIGNMENT"
+                detail_label.text = "The matchmaking service returned an invalid match ID. Refresh status before trying again."
+            else:
+                _request_same_match_connection()
         "cancelled":
             queue_active = false
             poll_timer.stop()
