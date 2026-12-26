@@ -52,6 +52,9 @@ var matched_region := "asia"
 var reconnect_enabled := false
 var reconnect_attempt := 0
 var match_finished := false
+var reconnect_deadline_unix_ms := 0
+var terminal_match_id := ""
+const SERVER_RECONNECT_GRACE_SECONDS := 90
 const RECONNECT_DELAYS := [2.0, 4.0, 8.0, 16.0, 30.0]
 const MAX_RECONNECT_ATTEMPTS := 5
 
@@ -135,11 +138,16 @@ func _notification(what: int) -> void:
 func _process(_delta: float) -> void:
     if queue_recovery_pending and is_instance_valid(backend) and backend.has_valid_session() and not backend.is_busy():
         _restore_saved_queue_status()
-    if is_instance_valid(reconnect_timer) and reconnect_timer.time_left > 0.0 and reconnect_enabled and not match_finished:
-        var seconds_left := ceili(reconnect_timer.time_left)
-        detail_label.text = "Reconnect attempt %d of %d starts in %d seconds. Your match assignment is being kept." % [
-            reconnect_attempt, MAX_RECONNECT_ATTEMPTS, seconds_left
-        ]
+    if reconnect_deadline_unix_ms > 0 and not match_finished and not last_match_id.is_empty():
+        var grace_left := ceili(float(reconnect_deadline_unix_ms - _current_time_ms()) / 1000.0)
+        if grace_left <= 0:
+            _expire_reconnect_window("The server's 90-second reconnect window has expired.")
+        elif not backend.is_match_connected() and is_instance_valid(reconnect_timer) and reconnect_timer.time_left > 0.0:
+            detail_label.text = "Reconnect attempt %d of %d starts in %d seconds. Server reconnect window: %d seconds remaining." % [
+                reconnect_attempt, MAX_RECONNECT_ATTEMPTS, ceili(reconnect_timer.time_left), grace_left
+            ]
+        elif not backend.is_match_connected() and not reconnect_enabled:
+            detail_label.text = "Automatic retries paused. You can still try RECONNECT NOW for %d more seconds." % grace_left
 
 func _build_ui() -> void:
     var shade := ColorRect.new()
@@ -350,6 +358,13 @@ func _load_saved_queue_preferences() -> void:
             break
     matched_mode = _selected_mode()
     matched_region = _selected_region()
+    terminal_match_id = str(config.get_value("matchmaking", "terminal_match_id", ""))
+
+func _save_terminal_match_id() -> void:
+    var config := ConfigFile.new()
+    config.load("user://matchmaking.cfg")
+    config.set_value("matchmaking", "terminal_match_id", terminal_match_id)
+    config.save("user://matchmaking.cfg")
 
 func _save_matchmaking_preferences() -> void:
     var config := ConfigFile.new()
@@ -714,6 +729,9 @@ func _cancel_matchmaking_countdown(message: String) -> void:
 func _connect_to_match() -> void:
     if last_match_id.is_empty() or not is_instance_valid(backend):
         return
+    if reconnect_deadline_unix_ms > 0 and _current_time_ms() >= reconnect_deadline_unix_ms:
+        _expire_reconnect_window("The server's reconnect window has expired.")
+        return
     if backend.is_busy() or backend.is_match_connected() or backend.is_match_connecting():
         return
     reconnect_enabled = true
@@ -727,6 +745,9 @@ func _set_connection_stage(stage: String) -> void:
 
 func _request_same_match_connection() -> void:
     if not reconnect_enabled or match_finished or last_match_id.is_empty():
+        return
+    if reconnect_deadline_unix_ms > 0 and _current_time_ms() >= reconnect_deadline_unix_ms:
+        _expire_reconnect_window("The server's reconnect window has expired.")
         return
     if not is_instance_valid(backend):
         return
@@ -753,6 +774,11 @@ func _request_same_match_connection() -> void:
 func _schedule_reconnect() -> void:
     if not reconnect_enabled or match_finished or last_match_id.is_empty():
         return
+    if reconnect_deadline_unix_ms > 0:
+        var grace_left := float(reconnect_deadline_unix_ms - _current_time_ms()) / 1000.0
+        if grace_left <= 0.0:
+            _expire_reconnect_window("The server's reconnect window has expired.")
+            return
     if reconnect_attempt >= MAX_RECONNECT_ATTEMPTS:
         reconnect_enabled = false
         status_label.text = "AUTO-RECONNECT PAUSED"
@@ -760,6 +786,8 @@ func _schedule_reconnect() -> void:
         _refresh_controls()
         return
     var delay_seconds: float = RECONNECT_DELAYS[reconnect_attempt]
+    if reconnect_deadline_unix_ms > 0:
+        delay_seconds = minf(delay_seconds, maxf(1.0, float(reconnect_deadline_unix_ms - _current_time_ms()) / 1000.0))
     reconnect_attempt += 1
     status_label.text = "CONNECTION INTERRUPTED • RETRYING"
     detail_label.text = "Reconnect attempt %d of %d in %.0f seconds. Your match assignment is being kept." % [reconnect_attempt, MAX_RECONNECT_ATTEMPTS, delay_seconds]
@@ -768,6 +796,9 @@ func _schedule_reconnect() -> void:
 
 func _attempt_reconnect() -> void:
     if not reconnect_enabled or match_finished or last_match_id.is_empty():
+        return
+    if reconnect_deadline_unix_ms > 0 and _current_time_ms() >= reconnect_deadline_unix_ms:
+        _expire_reconnect_window("The server's reconnect window has expired.")
         return
     if not is_instance_valid(backend) or not backend.has_valid_session():
         _stop_auto_reconnect()
@@ -826,7 +857,20 @@ func _on_ticket_updated(ticket: Dictionary) -> void:
             queue_active = false
             poll_timer.stop()
             _stop_queue_feedback()
-            last_match_id = str(ticket.get("matchId", ""))
+            var assigned_match_id := str(ticket.get("matchId", ""))
+            if not assigned_match_id.is_empty() and assigned_match_id == terminal_match_id:
+                last_match_id = ""
+                reconnect_enabled = false
+                reconnect_deadline_unix_ms = 0
+                match_finished = true
+                status_label.text = "MATCH ALREADY CLOSED"
+                detail_label.text = "This match has already ended. Return to the lobby to find another match."
+                _refresh_controls()
+                return
+            terminal_match_id = ""
+            _save_terminal_match_id()
+            last_match_id = assigned_match_id
+            reconnect_deadline_unix_ms = 0
             matched_mode = str(ticket.get("mode", _selected_mode()))
             matched_region = str(ticket.get("region", _selected_region()))
             match_finished = false
@@ -891,6 +935,11 @@ func _show_sign_in_required() -> void:
     _refresh_controls()
 
 func _on_request_failed(action: String, message: String) -> void:
+    if action == "match_connect":
+        var upper_message := message.to_upper()
+        if upper_message.contains("RECONNECT_EXPIRED") or upper_message.contains("RECONNECT_LIMIT_REACHED") or upper_message.contains("MATCH_CLOSED"):
+            _expire_reconnect_window("The server rejected this reconnect because the match is closed or its reconnect allowance has ended.")
+            return
     if action == "squad" or action == "squad_action":
         squad_status_label.text = _friendly_squad_message(message)
         squad_ready_button.disabled = false
@@ -960,6 +1009,7 @@ func _on_match_instance_connected(details: Dictionary) -> void:
     _set_connection_stage("3/3 • MATCH STATE RECEIVED")
     reconnect_timer.stop()
     reconnect_attempt = 0
+    reconnect_deadline_unix_ms = 0
     reconnect_enabled = true
     status_label.text = "CONNECTED TO MATCH INSTANCE"
     var player: Dictionary = details.get("player", {}) if details.get("player", {}) is Dictionary else {}
@@ -980,6 +1030,7 @@ func _on_match_instance_disconnected(code: int, reason: String) -> void:
     status_label.text = "MATCH CONNECTION CLOSED"
     detail_label.text = "Connection code: %d • %s" % [code, reason]
     if code != 1000 and reconnect_enabled and not match_finished:
+        reconnect_deadline_unix_ms = _current_time_ms() + SERVER_RECONNECT_GRACE_SECONDS * 1000
         _schedule_reconnect()
     else:
         _refresh_controls()
@@ -987,9 +1038,56 @@ func _on_match_instance_disconnected(code: int, reason: String) -> void:
 func _on_match_results_received(_results: Dictionary) -> void:
     _set_connection_stage("MATCH COMPLETE")
     match_finished = true
+    reconnect_deadline_unix_ms = 0
+    terminal_match_id = last_match_id
+    _save_terminal_match_id()
     _stop_auto_reconnect()
+    if is_instance_valid(backend):
+        backend.close_match_instance()
     status_label.text = "MATCH COMPLETE"
     detail_label.text = "Results received. Reconnect is disabled for this match."
+
+func _current_time_ms() -> int:
+    if is_instance_valid(backend) and backend.has_method("get_server_time_ms"):
+        return int(backend.get_server_time_ms())
+    return int(Time.get_unix_time_from_system() * 1000.0)
+
+func _expire_reconnect_window(message: String) -> void:
+    terminal_match_id = last_match_id
+    _save_terminal_match_id()
+    reconnect_deadline_unix_ms = 0
+    _stop_auto_reconnect()
+    match_finished = true
+    last_match_id = ""
+    if is_instance_valid(backend):
+        backend.close_match_instance()
+    _set_connection_stage("MATCH CLOSED")
+    status_label.text = "RECONNECT WINDOW CLOSED"
+    detail_label.text = message + " Return to the lobby to find another match."
+    _refresh_controls()
+
+func return_to_lobby() -> void:
+    if not last_match_id.is_empty():
+        terminal_match_id = last_match_id
+        _save_terminal_match_id()
+    reconnect_deadline_unix_ms = 0
+    _stop_auto_reconnect()
+    queue_active = false
+    queue_recovery_pending = false
+    matchmaking_countdown_active = false
+    if is_instance_valid(poll_timer):
+        poll_timer.stop()
+    if is_instance_valid(matchmaking_countdown_timer):
+        matchmaking_countdown_timer.stop()
+    _stop_queue_feedback()
+    last_match_id = ""
+    match_finished = false
+    if is_instance_valid(backend):
+        backend.close_match_instance()
+    status_label.text = "LOBBY • READY"
+    detail_label.text = "Your match is closed. Choose a mode and region when you are ready for another match."
+    _set_connection_stage("LOBBY")
+    _refresh_controls()
 
 func _on_session_created(_token: String, _expires_at: int) -> void:
     if is_instance_valid(backend):
