@@ -1112,6 +1112,9 @@ func _open_lobby_mode(mode: String) -> void:
     var mode_index := {"solo": 0, "duo": 1, "squad": 2}.get(mode, 0)
     if is_instance_valid(matchmaking_panel.mode_select):
         matchmaking_panel.mode_select.select(mode_index)
+        matchmaking_panel.call("_refresh_controls")
+    if is_instance_valid(squad_panel):
+        squad_panel.visible = false
     matchmaking_panel.visible = true
 
 func _open_lobby_section(section: String) -> void:
@@ -1138,6 +1141,7 @@ func _open_lobby_section(section: String) -> void:
             match_history_panel.visible = true
             match_history_panel.call("refresh_history")
         "play":
+            matchmaking_panel.call("_refresh_controls")
             matchmaking_panel.visible = true
         "squad":
             squad_panel.visible = true
@@ -1165,6 +1169,7 @@ func _build_squad_panel() -> void:
     squad_panel = SQUAD_PANEL_SCRIPT.new()
     squad_panel.name = "SquadPanel"
     squad_panel.backend = backend_client
+    squad_panel.matchmaking_requested.connect(_open_lobby_mode)
     squad_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
     squad_panel.visible = false
     hud_layer.add_child(squad_panel)
