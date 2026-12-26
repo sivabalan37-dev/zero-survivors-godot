@@ -4,6 +4,9 @@ import {
   WORLD_LIMIT,
   PLAYER_COLLISION_RADIUS,
   isWorldPositionBlocked,
+  isWorldPositionBlockedAtHeight,
+  getWorldGroundHeight,
+  BASE_PLAYER_GROUND_Y,
   isWorldPositionSafe,
   isSafeTeamSpawnCenter,
   getCollisionBoxCount,
@@ -99,4 +102,26 @@ test("server movement stops at a river bank but can cross the channel on its bri
   }
   assert.equal(isWorldPositionSafe(crossing.x, crossing.z), true);
   assert.ok(crossing.x > start.x, "The player should progress across the bridge");
+});
+
+
+test("enterable buildings preserve doorways and block wall penetration at each floor height", () => {
+  assert.equal(isWorldPositionBlockedAtHeight(-3, BASE_PLAYER_GROUND_Y, 69), false);
+  assert.equal(isWorldPositionBlockedAtHeight(-3, BASE_PLAYER_GROUND_Y, 74), false, "house entrance remains passable");
+  assert.equal(isWorldPositionBlockedAtHeight(-8.9, BASE_PLAYER_GROUND_Y, 69), true, "house side wall blocks entry");
+  assert.equal(isWorldPositionBlockedAtHeight(-3, 5.35, 69), false, "house wall does not block a player above the roof");
+
+  assert.equal(isWorldPositionBlockedAtHeight(70, BASE_PLAYER_GROUND_Y, -70), false);
+  assert.equal(isWorldPositionBlockedAtHeight(70, BASE_PLAYER_GROUND_Y, -78), true, "garage rear wall blocks movement");
+  assert.equal(isWorldPositionBlockedAtHeight(70, 5.35, -70), false, "upper office interior is walkable");
+  assert.equal(isWorldPositionBlockedAtHeight(79, 5.35, -68), true, "upper right wall blocks movement");
+  assert.equal(isWorldPositionBlockedAtHeight(79, 5.35, -74), false, "stair doorway remains open");
+});
+
+test("server floor model follows the garage stairs and retains the upper office floor", () => {
+  assert.equal(getWorldGroundHeight(80, -64.8), 1.64);
+  assert.equal(getWorldGroundHeight(80, -65.8), 2.04);
+  assert.equal(getWorldGroundHeight(80, -73.8), 5.24);
+  assert.equal(getWorldGroundHeight(70, -70, 5.24), 5.35);
+  assert.equal(getWorldGroundHeight(70, -70, BASE_PLAYER_GROUND_Y), BASE_PLAYER_GROUND_Y);
 });
