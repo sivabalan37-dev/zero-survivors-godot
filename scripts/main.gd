@@ -2090,6 +2090,8 @@ func _on_lobby_loadout_visual_updated(character_id: String, pet_id: String) -> v
     _set_lobby_character_badge(character_id)
     _set_lobby_3d_hero(character_id)
     _set_lobby_3d_pet(pet_id)
+    if is_instance_valid(royale_emote_panel):
+        royale_emote_panel.call("set_preview_character", character_id)
     if is_instance_valid(player) and not player.network_mode_enabled:
         player.set_server_character_id(character_id)
         player.set_server_pet_id(pet_id)
