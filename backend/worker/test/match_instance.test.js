@@ -2639,7 +2639,7 @@ test("equipped Royale emote plays through the match server and broadcasts to eve
       DB: {
         prepare: (sql) => ({
           bind: (...params) => ({
-            first: async () => sql.includes("player_equipped_royale_emotes")
+            first: async () => sql.includes("player_equipped_royale_emote_slots")
               ? { emoteId: "royale_lucky_wave" } : null
           })
         })
@@ -2659,7 +2659,7 @@ test("equipped Royale emote plays through the match server and broadcasts to eve
     const teammate = { send: (raw) => teammateMessages.push(JSON.parse(raw)) };
     state.sockets.push(sender, teammate);
 
-    await instance.webSocketMessage(sender, JSON.stringify({ type: "emote_play" }));
+    await instance.webSocketMessage(sender, JSON.stringify({ type: "emote_play", slot: 1 }));
     const event = senderMessages.find((packet) => packet.type === "emote_played");
     assert.deepEqual(event, {
       type: "emote_played", playerRef: "P-EMOTE01",
