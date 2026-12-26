@@ -35,6 +35,8 @@ signal collection_purchase_completed(result: Dictionary)
 signal collection_equip_completed(result: Dictionary)
 signal mastery_reward_claim_completed(result: Dictionary)
 signal mastery_cosmetic_equip_completed(result: Dictionary)
+signal royale_emote_claim_completed(result: Dictionary)
+signal royale_emote_equip_completed(result: Dictionary)
 signal missions_received(result: Dictionary)
 signal mission_claim_completed(result: Dictionary)
 signal match_history_received(result: Dictionary)
@@ -218,6 +220,24 @@ func get_collection() -> void:
         request_failed.emit("collection", "Sign in to your game account to view characters and pets.")
         return
     _send_request("collection", "/v1/collection", {}, session_token, HTTPClient.METHOD_GET)
+
+func claim_royale_emote(track_id: String) -> void:
+    if not has_valid_session():
+        request_failed.emit("royale_emote_claim", "Sign in to claim Royale emotes.")
+        return
+    if track_id not in ["lucky_royale", "diamond_royale"]:
+        request_failed.emit("royale_emote_claim", "That Royale reward track is invalid.")
+        return
+    _send_request("royale_emote_claim", "/v1/royale/emotes/claim", {"trackId": track_id}, session_token)
+
+func equip_royale_emote(emote_id: String) -> void:
+    if not has_valid_session():
+        request_failed.emit("royale_emote_equip", "Sign in to equip Royale emotes.")
+        return
+    if emote_id not in ["royale_lucky_wave", "royale_diamond_salute"]:
+        request_failed.emit("royale_emote_equip", "That emote is invalid.")
+        return
+    _send_request("royale_emote_equip", "/v1/royale/emotes/equip", {"emoteId": emote_id}, session_token)
 
 func equip_mastery_cosmetic(reward_id: String) -> void:
     if not has_valid_session():
@@ -756,6 +776,12 @@ func _on_request_completed(_result: int, response_code: int, _headers: PackedStr
             get_collection()
         "mastery_cosmetic_equip":
             mastery_cosmetic_equip_completed.emit(parsed)
+            get_collection()
+        "royale_emote_claim":
+            royale_emote_claim_completed.emit(parsed)
+            get_collection()
+        "royale_emote_equip":
+            royale_emote_equip_completed.emit(parsed)
             get_collection()
         "matchmaking":
             var ticket = parsed.get("ticket", {})
