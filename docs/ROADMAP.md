@@ -23,7 +23,7 @@
 - [ ] Add only feature-required Android runtime permissions with in-context disclosure (microphone when voice chat is implemented; notifications when enabled); camera/location are not requested without a shipped feature
 - [ ] Touch testing and profiling on target Android devices
 - [x] Two original, guaranteed Royale emote rewards with server-verified match thresholds, persistent claim/equip and lobby preview (source/tests; D1 migration and Android validation pending)
-- [ ] Server-broadcast in-match emote playback and Android animation validation
+- [x] Server-verified, cooldown-limited in-match emote broadcast and remote-player animation replication (source/tests; live D1 migration and Android device validation pending)
 - [ ] Enterable buildings, doors and interior navigation
 - [x] Server-owned 200 HP health state, idempotent trusted damage events, elimination and crate placeholder (source/backend tests only)
 - [x] Server-broadcast damage-state events for HP, shield absorption and elimination (source/backend tests)
