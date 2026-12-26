@@ -43,6 +43,12 @@
       }
     ]
   },
+  "migrations": [
+    {
+      "tag": "squad-room-v1",
+      "new_sqlite_classes": ["SquadRoom"]
+    }
+  ],
   "exports": {
     "Matchmaker": {
       "type": "durable-object",
