@@ -138,6 +138,7 @@ var royale_emote_panel: Control
 var emote_button: Button
 var emote_slot_menu: PopupMenu
 var selected_royale_emote_slot := 1
+var equipped_royale_emote_slots: Array = []
 var equipped_royale_emote_id := ""
 var emote_action_pending := false
 var missions_panel: Control
@@ -582,11 +583,14 @@ func _on_team_chat_received(message: Dictionary) -> void:
 func _on_royale_collection_received(collection: Dictionary) -> void:
     var royale: Dictionary = collection.get("royaleEmotes", {}) if collection.get("royaleEmotes", {}) is Dictionary else {}
     equipped_royale_emote_id = str(royale.get("equippedEmoteId", ""))
+    equipped_royale_emote_slots = royale.get("equippedSlots", []) if royale.get("equippedSlots", []) is Array else []
+    if equipped_royale_emote_id.is_empty() and not equipped_royale_emote_slots.is_empty():
+        equipped_royale_emote_id = str(equipped_royale_emote_slots[0].get("emoteId", ""))
     if is_instance_valid(backend_client):
         backend_client.equipped_royale_emote_id = equipped_royale_emote_id
     if is_instance_valid(emote_button):
-        emote_button.disabled = equipped_royale_emote_id.is_empty() or not player.network_mode_enabled
-        emote_button.text = "EMOTE" if not equipped_royale_emote_id.is_empty() else "EMOTE LOCKED"
+        emote_button.disabled = equipped_royale_emote_slots.is_empty() or not player.network_mode_enabled
+        emote_button.text = "EMOTE" if not equipped_royale_emote_slots.is_empty() else "EMOTE LOCKED"
 
 func _open_royale_emote_wheel() -> void:
     if is_instance_valid(emote_slot_menu):
@@ -607,7 +611,7 @@ func _on_royale_emote_failed(details: Dictionary) -> void:
     var code := str(details.get("code", "EMOTE_ACTION_REJECTED"))
     _set_status("EMOTE NOT PLAYED • %s" % code)
     if is_instance_valid(emote_button):
-        emote_button.disabled = equipped_royale_emote_id.is_empty()
+        emote_button.disabled = equipped_royale_emote_slots.is_empty()
 
 func _on_royale_emote_played(details: Dictionary) -> void:
     var player_ref := str(details.get("playerRef", ""))
