@@ -2609,9 +2609,9 @@ test("authoritative movement transaction blocks the house door until its stored 
         send: () => {}
       };
       state.sockets.push(socket);
-      await instance.webSocketMessage(socket, JSON.stringify({ type: "move", seq: 1, moveX: 0, moveZ: 1, yaw: 0 }));
+      await instance.webSocketMessage(socket, JSON.stringify({ type: "input", seq: 1, moveX: 0, moveZ: 1, yaw: 0 }));
       now += 20;
-      await instance.webSocketMessage(socket, JSON.stringify({ type: "move", seq: 2, moveX: 0, moveZ: 1, yaw: 0 }));
+      await instance.webSocketMessage(socket, JSON.stringify({ type: "input", seq: 2, moveX: 0, moveZ: 1, yaw: 0 }));
       return (await storage.get("player:firebase-user-001")).position.z;
     }
 
