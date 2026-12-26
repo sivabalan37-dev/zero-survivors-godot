@@ -2663,12 +2663,12 @@ test("equipped Royale emote plays through the match server and broadcasts to eve
     const event = senderMessages.find((packet) => packet.type === "emote_played");
     assert.deepEqual(event, {
       type: "emote_played", playerRef: "P-EMOTE01",
-      emoteId: "royale_lucky_wave", serverTime: now
+      emoteId: "royale_lucky_wave", slot: 1, serverTime: now
     });
     assert.equal(teammateMessages.some((packet) =>
       packet.type === "emote_played" && packet.emoteId === "royale_lucky_wave"), true);
 
-    await instance.webSocketMessage(sender, JSON.stringify({ type: "emote_play" }));
+    await instance.webSocketMessage(sender, JSON.stringify({ type: "emote_play", slot: 1 }));
     assert.equal(senderMessages.some((packet) => packet.code === "EMOTE_COOLDOWN"), true);
 
     now += 3500;
