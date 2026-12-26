@@ -21,7 +21,7 @@ export async function getRoyaleEmoteProgress(env, uid) {
     ).bind(uid).all(),
     env.DB.prepare(
       "SELECT slot, emote_id AS emoteId, equipped_at AS equippedAt FROM player_equipped_royale_emote_slots WHERE user_id = ? ORDER BY slot"
-    ).bind(uid).first()
+    ).bind(uid).all()
   ]);
   const claims = new Map((claimsResult.results || []).map((claim) => [claim.trackId, claim]));
   return {
