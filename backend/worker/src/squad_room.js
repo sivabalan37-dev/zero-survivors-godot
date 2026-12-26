@@ -26,7 +26,8 @@ async function verifySquadSession(request, secret) {
       || typeof payload.sub !== "string" || !payload.sub
       || !Number.isInteger(payload.exp) || payload.exp <= now
       || !Number.isInteger(payload.iat) || payload.iat > now + 30
-      || payload.exp - payload.iat > 15 * 60) return null;
+      || payload.exp <= payload.iat || payload.exp - payload.iat > 15 * 60
+      || typeof payload.jti !== "string" || payload.jti.length < 16) return null;
     const key = await crypto.subtle.importKey(
       "raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]
     );
@@ -55,6 +56,7 @@ export class SquadRoom {
         return new Response("Invalid event", { status: 400 });
       }
       const sockets = this.ctx.getWebSockets();
+      let delivered = 0;
       for (const socket of sockets) {
         const attachment = socket.deserializeAttachment() || {};
         const membership = await this.env.DB.prepare(
@@ -64,9 +66,9 @@ export class SquadRoom {
           try { socket.close(4001, "Squad membership changed"); } catch {}
           continue;
         }
-        try { socket.send(JSON.stringify({ ...event, serverTime: Date.now() })); } catch {}
+        try { socket.send(JSON.stringify({ ...event, serverTime: Date.now() })); delivered += 1; } catch {}
       }
-      return Response.json({ ok: true, delivered: sockets.length });
+      return Response.json({ ok: true, delivered });
     }
     if (request.method !== "GET" || (request.headers.get("upgrade") || "").toLowerCase() !== "websocket") {
       return new Response("WebSocket upgrade required", { status: 426 });
