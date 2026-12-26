@@ -233,14 +233,14 @@ func claim_royale_emote(track_id: String) -> void:
         return
     _send_request("royale_emote_claim", "/v1/royale/emotes/claim", {"trackId": track_id}, session_token)
 
-func equip_royale_emote(emote_id: String) -> void:
+func equip_royale_emote(emote_id: String, slot: int = 1) -> void:
     if not has_valid_session():
         request_failed.emit("royale_emote_equip", "Sign in to equip Royale emotes.")
         return
-    if emote_id not in ["royale_lucky_wave", "royale_diamond_salute"]:
-        request_failed.emit("royale_emote_equip", "That emote is invalid.")
+    if emote_id not in ["royale_lucky_wave", "royale_diamond_salute"] or slot < 1 or slot > 4:
+        request_failed.emit("royale_emote_equip", "That emote or slot is invalid.")
         return
-    _send_request("royale_emote_equip", "/v1/royale/emotes/equip", {"emoteId": emote_id}, session_token)
+    _send_request("royale_emote_equip", "/v1/royale/emotes/equip", {"emoteId": emote_id, "slot": slot}, session_token)
 
 func equip_mastery_cosmetic(reward_id: String) -> void:
     if not has_valid_session():
