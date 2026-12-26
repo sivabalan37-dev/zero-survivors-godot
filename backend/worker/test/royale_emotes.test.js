@@ -117,7 +117,7 @@ test("Diamond Royale emote needs eight verified matches and equips only after cl
   env.DB.matchesPlayed = 8;
   const claim = await claimRoyaleEmote(env, "player-2", { trackId: "diamond_royale" });
   assert.equal(claim.emoteId, "royale_diamond_salute");
-  const equipped = await equipRoyaleEmote(env, "player-2", { emoteId: "royale_diamond_salute" });
+  const equipped = await equipRoyaleEmote(env, "player-2", { emoteId: "royale_diamond_salute", slot: 1 });
   assert.equal(equipped.emoteId, "royale_diamond_salute");
   assert.equal(env.DB.equippedEmoteId, "royale_diamond_salute");
 });
