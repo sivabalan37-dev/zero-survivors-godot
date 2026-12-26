@@ -2759,3 +2759,274 @@ test("emote wheel selection resolves the requested server-owned slot and rejects
   await instance.webSocketMessage(socket, JSON.stringify({ type: "emote_play", slot: 0 }));
   assert.equal(messages.some((packet) => packet.type === "emote_action_error" && packet.code === "INVALID_EMOTE_SLOT"), true);
 });
+
+
+test("disconnect starts a fixed 90-second reconnect grace and duplicate callbacks cannot extend it", async () => {
+  const { instance, storage } = makeInstance();
+  const playerId = "offline-player";
+  await storage.put("player:" + playerId, {
+    playerId,
+    playerRef: "P-OFFLINE01",
+    connectionId: "connection-offline",
+    connected: true,
+    eliminated: false,
+    position: { x: 8, y: 1.2, z: 12 }
+  });
+  const socket = {
+    deserializeAttachment: () => ({ playerId, connectionId: "connection-offline" })
+  };
+  const originalNow = Date.now;
+  try {
+    Date.now = () => 1_000;
+    await instance.markDisconnected(socket);
+    const first = await storage.get("player:" + playerId);
+    assert.equal(first.connected, false);
+    assert.equal(first.disconnectedAt, 1_000);
+    assert.equal(first.reconnectUntil, 91_000);
+
+    Date.now = () => 10_000;
+    await instance.markDisconnected(socket);
+    const repeated = await storage.get("player:" + playerId);
+    assert.equal(repeated.reconnectUntil, 91_000);
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
+test("refuses a reconnect grant after the disconnect grace has expired", async () => {
+  const { instance, storage } = makeInstance();
+  const body = authorization({ grantHash: "e".repeat(43) });
+  await storage.put("meta", {
+    matchId: body.matchId,
+    instanceId: body.instanceId,
+    runtimeStatus: "active",
+    createdAt: 1,
+    startedAt: 1
+  });
+  await storage.put("player:" + body.playerId, {
+    playerId: body.playerId,
+    connected: false,
+    reconnectCount: 0,
+    lastSeenAt: 100,
+    reconnectUntil: 999
+  });
+  const originalNow = Date.now;
+  try {
+    Date.now = () => 1_000;
+    const response = await send(instance, "/authorize", "POST", body);
+    const payload = await response.json();
+    assert.equal(response.status, 409);
+    assert.equal(payload.code, "RECONNECT_EXPIRED");
+    assert.equal(await storage.get("grant:" + body.grantHash), undefined);
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
+test("limits each player to five reconnects in one match", async () => {
+  const { instance, storage } = makeInstance();
+  const body = authorization({ grantHash: "f".repeat(43) });
+  await storage.put("meta", {
+    matchId: body.matchId,
+    instanceId: body.instanceId,
+    runtimeStatus: "active",
+    createdAt: 1,
+    startedAt: 1
+  });
+  await storage.put("player:" + body.playerId, {
+    playerId: body.playerId,
+    connected: false,
+    reconnectCount: 5,
+    reconnectUntil: Date.now() + 30_000
+  });
+  const response = await send(instance, "/authorize", "POST", body);
+  const payload = await response.json();
+  assert.equal(response.status, 409);
+  assert.equal(payload.code, "RECONNECT_LIMIT_REACHED");
+  assert.equal(await storage.get("grant:" + body.grantHash), undefined);
+});
+
+test("rejects new authorization grants after a match reaches results", async () => {
+  const { instance, storage } = makeInstance();
+  const body = authorization({ grantHash: "g".repeat(43) });
+  await storage.put("meta", {
+    matchId: body.matchId,
+    instanceId: body.instanceId,
+    runtimeStatus: "results",
+    matchResults: { matchId: body.matchId, playerCount: 2 }
+  });
+  const response = await send(instance, "/authorize", "POST", body);
+  const payload = await response.json();
+  assert.equal(response.status, 409);
+  assert.equal(payload.code, "MATCH_CLOSED");
+  assert.equal(await storage.get("grant:" + body.grantHash), undefined);
+});
+
+test("a connection grant issued before match completion cannot open a results instance", async () => {
+  const { instance, storage, state } = makeInstance();
+  const grant = "h".repeat(43);
+  const grantHash = createHash("sha256").update(grant).digest("base64url");
+  const body = authorization({ grantHash });
+  await storage.put("meta", {
+    matchId: body.matchId,
+    instanceId: body.instanceId,
+    runtimeStatus: "results",
+    matchResults: { matchId: body.matchId, playerCount: 2 }
+  });
+  await storage.put("grant:" + grantHash, {
+    playerId: body.playerId,
+    matchId: body.matchId,
+    instanceId: body.instanceId,
+    expiresAt: Date.now() + 30_000
+  });
+  await storage.put("pending:" + body.playerId, { grantHash, expiresAt: Date.now() + 30_000 });
+  const response = await send(
+    instance,
+    "/v1/instances/" + body.instanceId + "/connect?grant=" + encodeURIComponent(grant),
+    "GET",
+    null,
+    { upgrade: "websocket" }
+  );
+  const payload = await response.json();
+  assert.equal(response.status, 409);
+  assert.equal(payload.code, "MATCH_CLOSED");
+  assert.equal(state.accepted.length, 0);
+  assert.equal(await storage.get("grant:" + grantHash), undefined);
+});
+
+test("disconnect grace expiry eliminates the inactive player and creates a server-owned loot crate", async () => {
+  const { instance, storage } = makeInstance();
+  const playerId = "expired-disconnect-player";
+  await storage.put("meta", {
+    matchId: "zs_0123456789abcdefabcd",
+    instanceId: "zsi_0123456789abcdefabcd",
+    runtimeStatus: "active",
+    startedAt: 100
+  });
+  await storage.put("player:" + playerId, {
+    playerId,
+    playerRef: "P-EXPIRED01",
+    teamId: "zs_0123456789abcdefabcd_team_01",
+    teamIndex: 1,
+    position: { x: 8, y: 1.2, z: 12 },
+    connected: false,
+    reconnectUntil: 999,
+    health: 200,
+    shield: 25,
+    eliminated: false,
+    inventory: {
+      items: { arc_tool: 1, field_kit: 2, energy_cell: 4 },
+      equipped: { tool: "arc_tool", gadget: null },
+      armorLevel: 3
+    }
+  });
+  const originalNow = Date.now;
+  try {
+    Date.now = () => 1_000;
+    await instance.expireDisconnectedPlayers(1_000);
+    const player = await storage.get("player:" + playerId);
+    assert.equal(player.eliminated, true);
+    assert.equal(player.health, 0);
+    assert.equal(player.lastDamageCause, "disconnect");
+    assert.equal(player.reconnectUntil, null);
+    assert.ok(player.lootCrate?.crateId);
+    const crate = await storage.get("loot-crate:" + player.lootCrate.crateId);
+    assert.equal(crate.ownerPlayerId, playerId);
+    assert.equal(crate.itemCount, 6);
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
+test("abandons an unused reserved instance after five minutes and removes pending grants", async () => {
+  const { instance, storage } = makeInstance();
+  const body = authorization({ grantHash: "i".repeat(43), expiresAt: 600_000 });
+  await storage.put("meta", {
+    matchId: body.matchId,
+    instanceId: body.instanceId,
+    runtimeStatus: "reserved",
+    createdAt: 1_000
+  });
+  await storage.put("grant:" + body.grantHash, {
+    playerId: body.playerId,
+    expiresAt: 600_000
+  });
+  await storage.put("pending:" + body.playerId, {
+    grantHash: body.grantHash,
+    expiresAt: 600_000
+  });
+  const originalNow = Date.now;
+  try {
+    Date.now = () => 301_000;
+    await instance.alarm();
+    const meta = await storage.get("meta");
+    assert.equal(meta.runtimeStatus, "abandoned");
+    assert.equal(meta.abandonedAt, 301_000);
+    assert.equal(await storage.get("grant:" + body.grantHash), undefined);
+    assert.equal(await storage.get("pending:" + body.playerId), undefined);
+    assert.equal(await storage.getAlarm(), null);
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
+test("the match duration finalizes a one-player instance instead of leaving it active forever", async () => {
+  const { instance, storage } = makeInstance();
+  const matchId = "zs_0123456789abcdefabcd";
+  await storage.put("meta", {
+    matchId,
+    instanceId: "zsi_0123456789abcdefabcd",
+    runtimeStatus: "active",
+    startedAt: 1_000,
+    settlementStatus: "pending"
+  });
+  await storage.put("player:solo-survivor", {
+    playerId: "solo-survivor",
+    playerRef: "P-SOLO001",
+    teamId: matchId + "_team_01",
+    teamIndex: 1,
+    position: { x: 0, y: 1.2, z: 0 },
+    health: 100,
+    eliminated: false,
+    connected: true,
+    joinedAt: 1_000,
+    kills: 0,
+    damageDealt: 0
+  });
+  const originalNow = Date.now;
+  try {
+    Date.now = () => 601_000;
+    await instance.alarm();
+    const meta = await storage.get("meta");
+    assert.equal(meta.runtimeStatus, "results");
+    assert.equal(meta.matchResults.playerCount, 1);
+    assert.equal(meta.matchResults.players[0].winner, true);
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
+test("archives a fully settled match while retaining its final results record", async () => {
+  const { instance, storage } = makeInstance();
+  const matchId = "zs_0123456789abcdefabcd";
+  await storage.put("meta", {
+    matchId,
+    runtimeStatus: "results",
+    settlementStatus: "complete",
+    matchResults: { matchId, playerCount: 1 },
+    matchSettlement: [{ userId: "player-one" }],
+    resultsExpiresAt: 10_000
+  });
+  await storage.put("player:player-one", { playerId: "player-one" });
+  await storage.put("loot:seeded", { count: 30 });
+  const archived = await instance.archiveFinishedMatch(await storage.get("meta"), 10_000);
+  const meta = await storage.get("meta");
+  assert.equal(archived, true);
+  assert.equal(meta.runtimeStatus, "archived");
+  assert.equal(meta.archivedAt, 10_000);
+  assert.equal(meta.matchResults.playerCount, 1);
+  assert.equal(Object.hasOwn(meta, "matchSettlement"), false);
+  assert.equal(await storage.get("player:player-one"), undefined);
+  assert.equal(await storage.get("loot:seeded"), undefined);
+  assert.equal(await storage.getAlarm(), null);
+});
