@@ -2400,3 +2400,48 @@ test("LiveKit cleanup refuses to act on a different match record", async () => {
   await storage.put("meta", { matchId: "zs_0123456789abcdefabcd", matchResults: {} });
   assert.equal(await instance.cleanupLiveKitRooms("zs_abcdef0123456789abcd"), false);
 });
+
+
+test("server movement can climb garage stairs and enter the upper office through its doorway", () => {
+  let position = { x: 80, y: 1.2, z: -63.8 };
+  let state = {
+    groundY: 1.2,
+    verticalVelocity: 0,
+    grounded: true,
+    previousJump: false
+  };
+
+  for (let step = 0; step < 19; step++) {
+    state = stepPlayerPhysics(
+      position,
+      { moveX: 0, moveZ: -1, jump: false },
+      0.1,
+      state
+    );
+    position = state.position;
+  }
+
+  assert.ok(position.z < -73.1 && position.z > -75.0, "player reaches the top stair/landing");
+  assert.ok(position.y >= 5.2 && position.y <= 5.36, "server places player at upper-floor height");
+  assert.equal(state.grounded, true);
+
+  for (let step = 0; step < 3; step++) {
+    state = stepPlayerPhysics(
+      position,
+      { moveX: -1, moveZ: 0, jump: false },
+      0.1,
+      state
+    );
+    position = state.position;
+  }
+
+  assert.ok(position.x < 79, "player crosses the upper stair doorway");
+  assert.ok(Math.abs(position.y - 5.35) < 1e-9, "player stands on the upper office floor");
+  assert.equal(state.grounded, true);
+});
+
+test("server vertical collision does not permit walking through the garage wall from ground level", () => {
+  const start = { x: 80, y: 1.2, z: -70 };
+  const stopped = stepPlayerPosition(start, { moveX: -1, moveZ: 0 }, 0.1, 1, [], Date.now(), start.y);
+  assert.ok(stopped.x >= 79.5, "ground-level movement is stopped by the right wall");
+});
