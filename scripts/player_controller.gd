@@ -159,6 +159,12 @@ func play_visual_action(action_name: String, duration: float = 0.35) -> void:
     if is_instance_valid(hero_visual):
         hero_visual.play_action(action_name, duration)
 
+func play_royale_emote(emote_id: String) -> void:
+    if not network_mode_enabled or network_eliminated or vehicle_mode_enabled:
+        return
+    if is_instance_valid(hero_visual):
+        hero_visual.play_emote(emote_id)
+
 func play_weapon_visual_action(weapon_id: String) -> void:
     if is_instance_valid(hero_visual):
         hero_visual.play_weapon_action(weapon_id)
