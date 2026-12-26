@@ -822,6 +822,8 @@ func _on_match_instance_state_updated(packet: Dictionary) -> void:
     for player_ref in remote_players.keys():
         if not seen.has(player_ref) and is_instance_valid(remote_players[player_ref]):
             remote_players[player_ref].visible = false
+    if is_instance_valid(player) and player.network_eliminated and spectator_target_ref.is_empty():
+        _cycle_spectator_target()
 
 
 func _refresh_survivor_count(roster: Array) -> void:
