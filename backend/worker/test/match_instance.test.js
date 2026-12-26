@@ -2674,7 +2674,7 @@ test("equipped Royale emote plays through the match server and broadcasts to eve
     now += 3500;
     const player = await storage.get("player:firebase-user-001");
     await storage.put("player:firebase-user-001", { ...player, vehicleId: "rover_01" });
-    await instance.webSocketMessage(sender, JSON.stringify({ type: "emote_play" }));
+    await instance.webSocketMessage(sender, JSON.stringify({ type: "emote_play", slot: 1 }));
     assert.equal(senderMessages.some((packet) => packet.code === "IN_VEHICLE"), true);
   } finally {
     Date.now = originalNow;
@@ -2700,19 +2700,19 @@ test("Royale emote action rejects unowned emotes, eliminated players and stale c
     send: (raw) => messages.push(JSON.parse(raw))
   };
   state.sockets.push(socket);
-  await instance.webSocketMessage(socket, JSON.stringify({ type: "emote_play" }));
+  await instance.webSocketMessage(socket, JSON.stringify({ type: "emote_play", slot: 1 }));
   assert.equal(messages.some((packet) => packet.code === "EMOTE_NOT_EQUIPPED"), true);
 
   instance.env.DB = {
     prepare: () => ({ bind: () => ({ first: async () => ({ emoteId: "royale_diamond_salute" }) }) })
   };
   socket.deserializeAttachment = () => ({ playerId: "firebase-user-001", connectionId: "emote-old" });
-  await instance.webSocketMessage(socket, JSON.stringify({ type: "emote_play" }));
+  await instance.webSocketMessage(socket, JSON.stringify({ type: "emote_play", slot: 1 }));
   assert.equal(messages.some((packet) => packet.code === "PLAYER_NOT_ACTIVE"), true);
 
   socket.deserializeAttachment = () => ({ playerId: "firebase-user-001", connectionId: "emote-current" });
   const current = await storage.get("player:firebase-user-001");
   await storage.put("player:firebase-user-001", { ...current, eliminated: true });
-  await instance.webSocketMessage(socket, JSON.stringify({ type: "emote_play" }));
+  await instance.webSocketMessage(socket, JSON.stringify({ type: "emote_play", slot: 1 }));
   assert.equal(messages.some((packet) => packet.code === "PLAYER_ELIMINATED"), true);
 });
