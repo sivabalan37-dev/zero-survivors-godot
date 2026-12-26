@@ -3484,7 +3484,7 @@ func _build_touch_controls() -> void:
 
     emote_wheel = ROYALE_EMOTE_WHEEL_SCRIPT.new()
     emote_wheel.name = "RoyaleEmoteWheel"
-    emote_wheel.slot_selected.connect(_play_royale_emote_slot)
+    emote_wheel.connect("slot_selected", Callable(self, "_play_royale_emote_slot"))
     hud_layer.add_child(emote_wheel)
 
     jump_button = Button.new()
