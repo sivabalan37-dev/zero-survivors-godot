@@ -310,6 +310,25 @@ func apply_authoritative_status(health: int, max_health: int, mp: float, max_mp:
 func set_spectator_target(target: Node3D) -> void:
     spectator_target = target
 
+func exit_network_match() -> void:
+    network_mode_enabled = false
+    network_eliminated = false
+    has_server_position = false
+    spectator_target = null
+    network_send_elapsed = 0.0
+    network_jump_pending = false
+    vehicle_id = ""
+    vehicle_seat = ""
+    vehicle_mode_enabled = false
+    touch_move = Vector2.ZERO
+    velocity = Vector3.ZERO
+    apply_authoritative_status(200, 200, 0.0, 200.0, false)
+    global_position = Vector3(0.0, 1.2, 18.0)
+    if is_instance_valid(hero_visual):
+        hero_visual.visible = true
+    if is_instance_valid(body_collider):
+        body_collider.disabled = false
+
 func apply_authoritative_transform(server_position: Vector3, server_yaw: float) -> void:
     server_target_position = server_position
     server_target_yaw = server_yaw
