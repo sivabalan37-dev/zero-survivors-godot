@@ -52,7 +52,7 @@ export class SquadRoom {
       }
       let event;
       try { event = await request.json(); } catch { return new Response("Invalid event", { status: 400 }); }
-      if (!event || event.type !== "squad.refresh" || !["created", "invite", "joined", "ready", "removed", "left"].includes(event.reason)) {
+      if (!event || event.type !== "squad.refresh" || !["created", "invite", "joined", "ready", "removed", "left", "loadout"].includes(event.reason)) {
         return new Response("Invalid event", { status: 400 });
       }
       const sockets = this.ctx.getWebSockets();
