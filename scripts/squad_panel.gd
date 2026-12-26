@@ -9,6 +9,7 @@ var invite_button: Button
 var ready_button: Button
 var create_button: Button
 var leave_button: Button
+var start_match_button: Button
 var status_label: Label
 var emote_preview_stage: Control
 var leader_mode := false
@@ -25,6 +26,7 @@ func _ready() -> void:
     if is_instance_valid(backend):
         backend.squad_overview_received.connect(_on_squad_received)
         backend.squad_action_completed.connect(_on_squad_action)
+        backend.matchmaking_ticket_updated.connect(_on_matchmaking_ticket_updated)
         backend.request_failed.connect(_on_request_failed)
         if backend.has_signal("squad_live_event_received"):
             backend.squad_live_event_received.connect(_on_squad_live_event)
@@ -97,6 +99,10 @@ func _build_ui() -> void:
     ready_button.text = "READY UP"
     ready_button.pressed.connect(_toggle_ready)
     controls.add_child(ready_button)
+    start_match_button = Button.new()
+    start_match_button.text = "FIND SQUAD MATCH"
+    start_match_button.pressed.connect(_start_squad_match)
+    controls.add_child(start_match_button)
     leave_button = Button.new()
     leave_button.text = "LEAVE"
     leave_button.pressed.connect(func(): backend.leave_squad())
@@ -167,6 +173,23 @@ func _process(delta: float) -> void:
     if auto_sync_remaining <= 0.0:
         auto_sync_remaining = AUTO_SYNC_INTERVAL
         backend.get_squad()
+
+func _start_squad_match() -> void:
+    if not squad_exists or not leader_mode or not is_instance_valid(backend):
+        return
+    # The Worker independently verifies leader identity, party capacity and every
+    # member's READY state; this UI gate is only an early usability check.
+    backend.join_matchmaking("squad", "asia")
+    status_label.text = "REQUESTING SQUAD MATCH • SERVER CHECKING READINESS…"
+
+func _on_matchmaking_ticket_updated(ticket: Dictionary) -> void:
+    var ticket_status := str(ticket.get("status", "unknown")).to_upper()
+    if ticket_status == "QUEUED":
+        status_label.text = "SQUAD QUEUED • POSITION %s" % str(ticket.get("position", "…"))
+    elif ticket_status == "MATCHED":
+        status_label.text = "MATCH RESERVED • CONNECTING WHEN THE MATCH RUNTIME IS AVAILABLE."
+    else:
+        status_label.text = "SQUAD MATCH • %s" % ticket_status
 
 func _toggle_ready() -> void:
     if squad_exists and is_instance_valid(backend):
@@ -285,6 +308,7 @@ func _on_squad_received(result: Dictionary) -> void:
 
     create_button.disabled = squad_exists
     ready_button.disabled = not squad_exists
+    start_match_button.disabled = not squad_exists or not leader_mode
     ready_button.text = "NOT READY" if self_ready else "READY UP"
     leave_button.disabled = not squad_exists
     invite_button.disabled = not leader_mode
@@ -330,5 +354,5 @@ func _on_squad_action(_result: Dictionary) -> void:
     auto_sync_remaining = AUTO_SYNC_INTERVAL
 
 func _on_request_failed(action: String, message: String) -> void:
-    if action == "squad" or action == "squad_action":
+    if action == "squad" or action == "squad_action" or action == "matchmaking":
         status_label.text = message
