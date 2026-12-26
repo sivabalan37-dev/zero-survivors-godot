@@ -498,10 +498,10 @@ func request_online_building_state(building_id: String, is_open: bool) -> bool:
         "isOpen": is_open
     })) == OK
 
-func play_equipped_royale_emote() -> bool:
-    if not is_match_connected() or equipped_royale_emote_id.is_empty():
+func play_equipped_royale_emote(slot: int = 1) -> bool:
+    if not is_match_connected() or slot < 1 or slot > 4:
         return false
-    return match_socket.send_text(JSON.stringify({"type": "emote_play"})) == OK
+    return match_socket.send_text(JSON.stringify({"type": "emote_play", "slot": slot})) == OK
 
 func send_movement_input(move: Vector2, yaw: float = 0.0, jump: bool = false) -> bool:
     if not is_match_connected():
