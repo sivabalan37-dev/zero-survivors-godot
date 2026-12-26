@@ -18,9 +18,10 @@ Both rewards are fixed. No spins, random reward tables, entry fees, currency cos
 - `player_equipped_royale_emotes` stores one equipped emote per account.
 - Authenticated endpoints: `POST /v1/royale/emotes/claim` and `POST /v1/royale/emotes/equip`.
 - The collection response includes current verified-match progress, claim status and equipped emote.
+- The match HUD sends an emote-play action without specifying an emote ID; the match server looks up the account's equipped emote in D1, verifies the current live player connection, alive/on-foot state and a 3.5-second cooldown, then broadcasts `emote_played` to the match. The Godot client replicates the animation on remote avatars.
 
 ## Migration and validation
 
 Apply `backend/worker/migrations/0004_royale_emotes.sql` to the configured D1 database before using these endpoints. The migration is additive and does not rewrite existing accounts, currency balances, characters or pets.
 
-Source tests cover both thresholds, locked claims, repeat-claim idempotency, equip ownership and invalid IDs. The Godot lobby offers animation preview, but in-match multiplayer emote playback still requires a server-broadcast action and client-side replication. No production Worker deployment or live database migration is performed by these source changes.
+Source tests cover both reward thresholds, claim idempotency, equip ownership, and live emote broadcast/validation. Godot headless CI validates the UI and animation scripts. No production Worker deployment, live D1 migration or Android device test is performed by these source changes.
