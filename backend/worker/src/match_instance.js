@@ -1063,7 +1063,7 @@ export class MatchInstance {
 
   async handleEmoteAction(ws, attachment) {
     if (!this.env?.DB) {
-      ws.send(JSON.stringify({ type: "error", code: "EMOTE_SERVICE_UNAVAILABLE" }));
+      ws.send(JSON.stringify({ type: "emote_action_error", code: "EMOTE_SERVICE_UNAVAILABLE" }));
       return;
     }
 
@@ -1078,7 +1078,7 @@ export class MatchInstance {
     }
     const emoteId = equippedEmote?.emoteId;
     if (!ROYALE_EMOTE_IDS.has(emoteId)) {
-      ws.send(JSON.stringify({ type: "error", code: "EMOTE_NOT_EQUIPPED" }));
+      ws.send(JSON.stringify({ type: "emote_action_error", code: "EMOTE_NOT_EQUIPPED" }));
       return;
     }
 
@@ -1101,7 +1101,7 @@ export class MatchInstance {
     });
 
     if (!result.player) {
-      ws.send(JSON.stringify({ type: "error", code: result.code || "EMOTE_ACTION_REJECTED" }));
+      ws.send(JSON.stringify({ type: "emote_action_error", code: result.code || "EMOTE_ACTION_REJECTED" }));
       return;
     }
 
