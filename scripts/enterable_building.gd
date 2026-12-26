@@ -203,7 +203,7 @@ func _toggle_door() -> void:
 	var requested_open := not door_is_open
 	var backend := get_tree().get_first_node_in_group("game_backend")
 	if is_instance_valid(backend) and backend.has_method("is_match_connected") and bool(backend.call("is_match_connected")):
-		if bool(backend.call("request_online_building_state","greenfall_house", requested_open):
+		if bool(backend.call("request_online_building_state", "greenfall_house", requested_open)):
 			interact_button.disabled = true
 			status_label.text = "WAITING FOR SERVER..."
 		else:
