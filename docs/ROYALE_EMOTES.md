@@ -46,7 +46,7 @@ The preview character follows the account's selected lobby hero. Changing the ch
 
 ## Profile and squad previews
 
-The authenticated profile response includes the account's server-saved equipped Royale emote slots. The squad overview returns each squad member's public equipped character and emote slots from the same server-owned collection tables. The profile panel and squad hub provide local 3D previews for those saved slots; selecting a preview does not equip an emote, alter squad state, or send an emote action to a live match.
+The authenticated profile response includes the account's server-saved equipped Royale emote slots. The squad overview returns each squad member's public equipped character and emote slots from the same server-owned collection tables. The profile panel and squad hub provide local 3D previews for those saved slots; selecting a preview does not equip an emote, alter squad state, or send an emote action to a live match. While the squad hub is open, it polls the authenticated squad overview every eight seconds for updated membership, readiness, character, and emote-slot data. Polling pauses while the shared backend HTTP request is busy or the session is unavailable, preventing overlap with invite and ready actions.
 
 Only the two catalogued emote IDs are accepted by the preview UI. Squad data omits account IDs and exposes only the cosmetic character/emote fields needed by squad members.
 
