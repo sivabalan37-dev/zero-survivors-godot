@@ -8,6 +8,8 @@ const HOUSE_DEPTH := 10.0
 const DOOR_WIDTH := 2.0
 const DOOR_HEIGHT := 2.35
 
+const PICKUP_SCRIPT := preload("res://scripts/item_pickup.gd")
+
 var door_pivot: Node3D
 var door_is_open := false
 var player_in_range := false
@@ -104,6 +106,11 @@ func _build_house() -> void:
 	_add_box(shell, "DiningTable", Vector3(2.8, 0.65, 1.0), Vector3(2.2, 0.16, 1.2), Color("#76543A"))
 	_add_box(shell, "StorageCabinet", Vector3(4.6, 1.0, -3.1), Vector3(1.0, 2.0, 0.65), Color("#806B53"))
 
+	# Small local-training loot set, placed clear of furniture and doorways.
+	_spawn_building_loot(shell, "light_ammo", 30, Vector3(-1.3, 0.25, -3.1))
+	_spawn_building_loot(shell, "field_kit", 1, Vector3(1.5, 0.25, -3.3))
+	_spawn_building_loot(shell, "barrier_pod", 1, Vector3(-1.2, 0.25, 3.1))
+
 	var sign := Label3D.new()
 	sign.text = "GREENFALL RESIDENCE"
 	sign.position = Vector3(0, 3.45, HOUSE_DEPTH * 0.5 + 0.25)
@@ -111,6 +118,15 @@ func _build_house() -> void:
 	sign.outline_size = 5
 	sign.modulate = Color("#F5D58A")
 	add_child(sign)
+
+func _spawn_building_loot(parent: Node, item_id: String, item_amount: int, at: Vector3) -> void:
+	var pickup: Area3D = PICKUP_SCRIPT.new()
+	pickup.name = "BuildingLoot_" + item_id
+	pickup.item_id = item_id
+	pickup.amount = item_amount
+	pickup.position = at
+	pickup.add_to_group("local_training_only")
+	parent.add_child(pickup)
 
 func _add_window_frame(parent: Node, center: Vector3, dimensions: Vector2) -> void:
 	var glass := MeshInstance3D.new()
