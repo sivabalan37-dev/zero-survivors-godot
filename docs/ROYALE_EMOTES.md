@@ -25,3 +25,8 @@ Both rewards are fixed. No spins, random reward tables, entry fees, currency cos
 Apply `backend/worker/migrations/0004_royale_emotes.sql` to the configured D1 database before using these endpoints. The migration is additive and does not rewrite existing accounts, currency balances, characters or pets.
 
 Source tests cover both reward thresholds, claim idempotency, equip ownership, and live emote broadcast/validation. Godot headless CI validates the UI and animation scripts. No production Worker deployment, live D1 migration or Android device test is performed by these source changes.
+
+
+## Four-slot loadout
+
+Players can assign claimed emotes to one of four saved slots from the Royale panel. The mobile match HUD opens a touch-friendly slot picker; the selected slot number is sent to the match server, which looks up the emote from the authenticated player's D1 loadout. Clients cannot choose an arbitrary emote ID. Migration `0005_royale_emote_slots.sql` creates the slot table and copies the previous single equipped emote into slot 1. Slots are account-backed and do not consume Diamonds or other currency.
