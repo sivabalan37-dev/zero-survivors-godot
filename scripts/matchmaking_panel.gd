@@ -142,11 +142,11 @@ func _process(_delta: float) -> void:
         var grace_left := ceili(float(reconnect_deadline_unix_ms - _current_time_ms()) / 1000.0)
         if grace_left <= 0:
             _expire_reconnect_window("The server's 90-second reconnect window has expired.")
-        elif not backend.is_match_connected() and is_instance_valid(reconnect_timer) and reconnect_timer.time_left > 0.0:
+        elif is_instance_valid(backend) and not backend.is_match_connected() and is_instance_valid(reconnect_timer) and reconnect_timer.time_left > 0.0:
             detail_label.text = "Reconnect attempt %d of %d starts in %d seconds. Server reconnect window: %d seconds remaining." % [
                 reconnect_attempt, MAX_RECONNECT_ATTEMPTS, ceili(reconnect_timer.time_left), grace_left
             ]
-        elif not backend.is_match_connected() and not reconnect_enabled:
+        elif is_instance_valid(backend) and not backend.is_match_connected() and not reconnect_enabled:
             detail_label.text = "Automatic retries paused. You can still try RECONNECT NOW for %d more seconds." % grace_left
 
 func _build_ui() -> void:
@@ -370,6 +370,7 @@ func _save_matchmaking_preferences() -> void:
     var config := ConfigFile.new()
     config.set_value("matchmaking", "mode", _selected_mode())
     config.set_value("matchmaking", "region", _selected_region())
+    config.set_value("matchmaking", "terminal_match_id", terminal_match_id)
     config.save("user://matchmaking.cfg")
     matched_mode = _selected_mode()
     matched_region = _selected_region()
