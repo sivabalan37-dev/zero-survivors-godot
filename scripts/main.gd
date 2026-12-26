@@ -3774,10 +3774,11 @@ func _build_results_panel() -> void:
     results_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     scroll.add_child(results_list)
 
-    var close_button := Button.new()
-    close_button.text = "CLOSE RESULTS"
-    close_button.pressed.connect(func(): results_panel.visible = false)
-    layout.add_child(close_button)
+    var return_button := Button.new()
+    return_button.text = "RETURN TO LOBBY"
+    return_button.custom_minimum_size = Vector2(0, 48)
+    return_button.pressed.connect(_return_to_lobby_after_match)
+    layout.add_child(return_button)
 
 func _cycle_ping_category() -> void:
     ping_category_index = (ping_category_index + 1) % 3
@@ -3934,6 +3935,35 @@ func _on_match_results_received(results: Dictionary) -> void:
     results_panel.visible = true
     if is_instance_valid(status_label):
         status_label.text = "MATCH COMPLETE • RESULTS"
+
+func _return_to_lobby_after_match() -> void:
+    if is_instance_valid(results_panel):
+        results_panel.visible = false
+    if is_instance_valid(team_status_panel):
+        team_status_panel.call("end_match_voice")
+    if is_instance_valid(matchmaking_panel):
+        matchmaking_panel.call("return_to_lobby")
+        matchmaking_panel.visible = true
+    elif is_instance_valid(backend_client):
+        backend_client.close_match_instance()
+    if is_instance_valid(player):
+        player.set_spectator_target(null)
+        if player.has_method("exit_network_match"):
+            player.exit_network_match()
+    for remote_value in remote_players.values():
+        var remote := remote_value as Node3D
+        if is_instance_valid(remote):
+            remote.queue_free()
+    remote_players.clear()
+    elimination_crates.clear()
+    local_player_ref = ""
+    local_team_index = -1
+    spectator_target_ref = ""
+    if is_instance_valid(network_status_label):
+        network_status_label.visible = true
+        network_status_label.text = "LOBBY • READY"
+        network_status_label.add_theme_color_override("font_color", Color("#65D6A5"))
+    _set_status("RETURNED TO LOBBY • READY FOR YOUR NEXT MATCH")
 
 func _cycle_spectator_target() -> void:
     var candidates: Array[String] = []
