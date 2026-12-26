@@ -1004,10 +1004,12 @@ func _apply_remote_player_entry(entry: Dictionary) -> void:
     remote.set_meta("server_team_index", remote_team_index)
     var riding_vehicle := not str(entry.get("vehicleId", "")).is_empty()
     remote.visible = remote_connected and (not eliminated or (is_instance_valid(remote_visual) and remote_visual.is_elimination_playing())) and not concealed and not riding_vehicle
-    if spectator_target_ref == player_ref and (eliminated or not remote_connected):
+    if spectator_target_ref == player_ref and (eliminated or not remote_connected or not remote.visible):
         _cycle_spectator_target()
     elif spectator_target_ref == player_ref:
         _refresh_spectator_hud()
+    elif is_instance_valid(player) and player.network_eliminated and spectator_target_ref.is_empty() and remote.visible:
+        _cycle_spectator_target()
 
 func _create_remote_player(player_ref: String, team_index: int, at: Vector3) -> Node3D:
     var remote := Node3D.new()
@@ -4009,7 +4011,6 @@ func _return_to_lobby_after_match() -> void:
         if is_instance_valid(remote):
             remote.queue_free()
     remote_players.clear()
-    latest_match_roster.clear()
     elimination_crates.clear()
     spectator_button.visible = false
     spectator_button.disabled = false
@@ -4038,7 +4039,12 @@ func _get_spectator_candidates() -> Array[String]:
     for ref_value in remote_players.keys():
         var ref := str(ref_value)
         var remote: Node3D = remote_players.get(ref)
-        if is_instance_valid(remote) and remote.visible and bool(remote.get_meta("server_connected", false)) and not bool(remote.get_meta("server_eliminated", false)):
+        if (
+            is_instance_valid(remote)
+            and remote.visible
+            and bool(remote.get_meta("server_connected", false))
+            and not bool(remote.get_meta("server_eliminated", false))
+        ):
             candidates.append(ref)
     candidates.sort()
     return candidates
