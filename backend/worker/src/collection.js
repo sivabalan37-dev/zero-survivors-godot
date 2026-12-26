@@ -1,12 +1,15 @@
 // Server-owned, original ZERO SURVIVORS character and cosmetic pet catalogue.
 import { characterMasteryProgress } from "./character_mastery.js";
+import { getRoyaleEmoteProgress } from "./royale_emotes.js";
 export const COLLECTION_CATALOG = Object.freeze([
   Object.freeze({ id: "kael_vanguard", type: "character", name: "Kael Vanguard", rarity: "common", price: 0, currency: "gold_coins", description: "A disciplined frontier defender.", default: true }),
   Object.freeze({ id: "nyra_flux", type: "character", name: "Nyra Flux", rarity: "rare", price: 1200, currency: "gold_coins", description: "A quick-thinking energy scout." }),
   Object.freeze({ id: "orion_spark", type: "character", name: "Orion Spark", rarity: "epic", price: 2400, currency: "gold_coins", description: "A bold explorer of unstable worlds." }),
   Object.freeze({ id: "emberling", type: "pet", name: "Emberling", rarity: "rare", price: 700, currency: "gold_coins", description: "A tiny glowing companion; cosmetic only." }),
   Object.freeze({ id: "holo_fox", type: "pet", name: "Holo Fox", rarity: "epic", price: 1100, currency: "gold_coins", description: "A holographic lobby companion; cosmetic only." }),
-  Object.freeze({ id: "skyfinch", type: "pet", name: "Skyfinch", rarity: "common", price: 500, currency: "gold_coins", description: "A cheerful flying lobby companion; cosmetic only." })
+  Object.freeze({ id: "skyfinch", type: "pet", name: "Skyfinch", rarity: "common", price: 500, currency: "gold_coins", description: "A cheerful flying lobby companion; cosmetic only." }),
+  Object.freeze({ id: "royale_lucky_wave", type: "emote", name: "Lucky Wave", rarity: "rare", price: 0, currency: "gold_coins", trackId: "lucky_royale", unlockMatches: 3, description: "A cheerful wave; guaranteed after 3 verified matches." }),
+  Object.freeze({ id: "royale_diamond_salute", type: "emote", name: "Diamond Salute", rarity: "epic", price: 0, currency: "gold_coins", trackId: "diamond_royale", unlockMatches: 8, description: "A bright salute; guaranteed after 8 verified matches." })
 ]);
 
 function collectionError(code, message, status = 400) {
@@ -19,7 +22,8 @@ function collectionError(code, message, status = 400) {
 function publicAsset(asset, owned) {
   return { id: asset.id, type: asset.type, name: asset.name, rarity: asset.rarity,
     price: asset.price, currency: asset.currency, description: asset.description,
-    owned: Boolean(owned), default: Boolean(asset.default), cosmeticOnly: asset.type === "pet" };
+    owned: Boolean(owned), default: Boolean(asset.default), cosmeticOnly: asset.type !== "character",
+    trackId: asset.trackId || "", unlockMatches: Number(asset.unlockMatches) || 0 };
 }
 
 export async function getPlayerCollection(env, uid) {
@@ -44,11 +48,13 @@ export async function getPlayerCollection(env, uid) {
       "SELECT slot, reward_id AS rewardId, equipped_at AS equippedAt FROM player_mastery_equipped_cosmetics WHERE user_id = ? ORDER BY slot"
     ).bind(uid).all()
   ]);
+  const royaleEmotes = await getRoyaleEmoteProgress(env, uid);
+  const royaleOwned = new Set(royaleEmotes.tracks.filter((track) => track.claimed).map((track) => track.emoteId));
   const owned = new Set((ownedResult.results || []).map((row) => row.assetId));
   const masteryByCharacter = new Map((masteryResult.results || []).map((row) => [row.characterId, characterMasteryProgress(Number(row.totalXp) || 0)]));
   return {
     assets: COLLECTION_CATALOG.map((asset) => ({
-      ...publicAsset(asset, owned.has(asset.id)),
+      ...publicAsset(asset, asset.type === "emote" ? royaleOwned.has(asset.id) : owned.has(asset.id)),
       ...(asset.type === "character"
         ? (masteryByCharacter.get(asset.id) || characterMasteryProgress(0))
         : {})
@@ -63,7 +69,8 @@ export async function getPlayerCollection(env, uid) {
     equippedMasteryCosmetics: (equippedMasteryResult.results || []).map((row) => ({
       slot: row.slot, rewardId: row.rewardId, equippedAt: Number(row.equippedAt)
     })),
-    equipped: loadout || { characterId: "kael_vanguard", petId: null }
+    equipped: loadout || { characterId: "kael_vanguard", petId: null },
+    royaleEmotes
   };
 }
 
