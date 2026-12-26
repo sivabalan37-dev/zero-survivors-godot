@@ -11,6 +11,7 @@ signal match_results_received(results: Dictionary)
 signal storm_state_received(storm: Dictionary)
 signal airdrop_state_updated(airdrops: Array)
 signal vehicle_state_updated(vehicles: Array)
+signal building_state_updated(state: Dictionary)
 signal energy_wall_state_updated(walls: Array)
 signal vehicle_action_updated(details: Dictionary)
 signal vehicle_impact_received(details: Dictionary)
@@ -465,6 +466,15 @@ func send_vehicle_input(steer: float, throttle: float) -> bool:
         "throttle": clampf(throttle, -1.0, 1.0)
     })) == OK
 
+func request_online_building_state(building_id: String, is_open: bool) -> bool:
+    if not is_match_connected() or building_id not in ["greenfall_house", "rustyard_garage"]:
+        return false
+    return match_socket.send_text(JSON.stringify({
+        "type": "building_interact",
+        "buildingId": building_id,
+        "isOpen": is_open
+    })) == OK
+
 func send_movement_input(move: Vector2, yaw: float = 0.0, jump: bool = false) -> bool:
     if not is_match_connected():
         return false
@@ -570,6 +580,10 @@ func _handle_match_socket_message(raw: String) -> void:
                 airdrop_state_updated.emit(parsed.get("airdrops", []))
             if parsed.get("vehicles", []) is Array:
                 vehicle_state_updated.emit(parsed.get("vehicles", []))
+            if parsed.get("buildingStates", []) is Array:
+                for building_state in parsed.get("buildingStates", []):
+                    if building_state is Dictionary:
+                        building_state_updated.emit(building_state)
             if parsed.get("energyWalls", []) is Array:
                 energy_wall_state_updated.emit(parsed.get("energyWalls", []))
             if parsed.get("inventory", {}) is Dictionary:
@@ -581,6 +595,9 @@ func _handle_match_socket_message(raw: String) -> void:
             match_instance_state_updated.emit(parsed)
         "vehicle_state":
             vehicle_state_updated.emit(parsed.get("vehicles", []))
+        "building_state":
+            if parsed.get("state", {}) is Dictionary:
+                building_state_updated.emit(parsed.get("state", {}))
         "energy_wall_state":
             energy_wall_state_updated.emit(parsed.get("walls", []))
         "energy_wall_deployed":
