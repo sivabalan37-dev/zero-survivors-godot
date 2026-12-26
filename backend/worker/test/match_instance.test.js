@@ -2628,3 +2628,91 @@ test("authoritative movement transaction blocks the house door until its stored 
     Date.now = originalNow;
   }
 });
+
+test("equipped Royale emote plays through the match server and broadcasts to every connected player", async () => {
+  const { instance, storage, state } = makeInstance();
+  const originalNow = Date.now;
+  let now = 90_000;
+  Date.now = () => now;
+  try {
+    instance.env = {
+      DB: {
+        prepare: (sql) => ({
+          bind: (...params) => ({
+            first: async () => sql.includes("player_equipped_royale_emotes")
+              ? { emoteId: "royale_lucky_wave" } : null
+          })
+        })
+      }
+    };
+    storage.data.set("player:firebase-user-001", {
+      playerId: "firebase-user-001", playerRef: "P-EMOTE01",
+      connectionId: "emote-connection", connected: true, eliminated: false,
+      vehicleId: "", lastEmoteAt: 0
+    });
+    const senderMessages = [];
+    const teammateMessages = [];
+    const sender = {
+      deserializeAttachment: () => ({ playerId: "firebase-user-001", connectionId: "emote-connection" }),
+      send: (raw) => senderMessages.push(JSON.parse(raw))
+    };
+    const teammate = { send: (raw) => teammateMessages.push(JSON.parse(raw)) };
+    state.sockets.push(sender, teammate);
+
+    await instance.webSocketMessage(sender, JSON.stringify({ type: "emote_play" }));
+    const event = senderMessages.find((packet) => packet.type === "emote_played");
+    assert.deepEqual(event, {
+      type: "emote_played", playerRef: "P-EMOTE01",
+      emoteId: "royale_lucky_wave", serverTime: now
+    });
+    assert.equal(teammateMessages.some((packet) =>
+      packet.type === "emote_played" && packet.emoteId === "royale_lucky_wave"), true);
+
+    await instance.webSocketMessage(sender, JSON.stringify({ type: "emote_play" }));
+    assert.equal(senderMessages.some((packet) => packet.code === "EMOTE_COOLDOWN"), true);
+
+    now += 3500;
+    const player = await storage.get("player:firebase-user-001");
+    await storage.put("player:firebase-user-001", { ...player, vehicleId: "rover_01" });
+    await instance.webSocketMessage(sender, JSON.stringify({ type: "emote_play" }));
+    assert.equal(senderMessages.some((packet) => packet.code === "IN_VEHICLE"), true);
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
+
+test("Royale emote action rejects unowned emotes, eliminated players and stale connections", async () => {
+  const { instance, storage, state } = makeInstance();
+  instance.env = {
+    DB: {
+      prepare: () => ({ bind: () => ({ first: async () => null }) })
+    }
+  };
+  storage.data.set("player:firebase-user-001", {
+    playerId: "firebase-user-001", playerRef: "P-EMOTE02",
+    connectionId: "emote-current", connected: true, eliminated: false,
+    vehicleId: "", lastEmoteAt: 0
+  });
+  const messages = [];
+  const socket = {
+    deserializeAttachment: () => ({ playerId: "firebase-user-001", connectionId: "emote-old" }),
+    send: (raw) => messages.push(JSON.parse(raw))
+  };
+  state.sockets.push(socket);
+  await instance.webSocketMessage(socket, JSON.stringify({ type: "emote_play" }));
+  assert.equal(messages.some((packet) => packet.code === "EMOTE_NOT_EQUIPPED"), true);
+
+  instance.env.DB = {
+    prepare: () => ({ bind: () => ({ first: async () => ({ emoteId: "royale_diamond_salute" }) }) })
+  };
+  socket.deserializeAttachment = () => ({ playerId: "firebase-user-001", connectionId: "emote-old" });
+  await instance.webSocketMessage(socket, JSON.stringify({ type: "emote_play" }));
+  assert.equal(messages.some((packet) => packet.code === "PLAYER_NOT_ACTIVE"), true);
+
+  socket.deserializeAttachment = () => ({ playerId: "firebase-user-001", connectionId: "emote-current" });
+  const current = await storage.get("player:firebase-user-001");
+  await storage.put("player:firebase-user-001", { ...current, eliminated: true });
+  await instance.webSocketMessage(socket, JSON.stringify({ type: "emote_play" }));
+  assert.equal(messages.some((packet) => packet.code === "PLAYER_ELIMINATED"), true);
+});
