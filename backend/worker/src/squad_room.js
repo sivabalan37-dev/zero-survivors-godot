@@ -44,30 +44,47 @@ export class SquadRoom {
   }
 
   async fetch(request) {
+    if (request.method === "POST" && new URL(request.url).pathname === "/broadcast") {
+      const internalSecret = request.headers.get("x-squad-internal-secret") || "";
+      if (!internalSecret || internalSecret !== this.env.SESSION_SIGNING_SECRET) {
+        return new Response("Forbidden", { status: 403 });
+      }
+      let event;
+      try { event = await request.json(); } catch { return new Response("Invalid event", { status: 400 }); }
+      if (!event || event.type !== "squad.refresh" || !["created", "invite", "joined", "ready", "removed", "left"].includes(event.reason)) {
+        return new Response("Invalid event", { status: 400 });
+      }
+      const sockets = this.ctx.getWebSockets();
+      for (const socket of sockets) {
+        const attachment = socket.deserializeAttachment() || {};
+        const membership = await this.env.DB.prepare(
+          "SELECT squad_id AS squadId FROM player_squad_members WHERE user_id = ? LIMIT 1"
+        ).bind(attachment.userId || "").first();
+        if (!membership?.squadId) {
+          try { socket.close(4001, "Squad membership ended"); } catch {}
+          continue;
+        }
+        try { socket.send(JSON.stringify({ ...event, serverTime: Date.now() })); } catch {}
+      }
+      return Response.json({ ok: true, delivered: sockets.length });
+    }
     if (request.method !== "GET" || (request.headers.get("upgrade") || "").toLowerCase() !== "websocket") {
       return new Response("WebSocket upgrade required", { status: 426 });
     }
     const userId = await verifySquadSession(request, this.env.SESSION_SIGNING_SECRET);
     if (!userId) return new Response("Unauthorized", { status: 401 });
-
     const membership = await this.env.DB.prepare(
       "SELECT squad_id AS squadId FROM player_squad_members WHERE user_id = ? LIMIT 1"
     ).bind(userId).first();
     if (!membership?.squadId) return new Response("Squad membership required", { status: 403 });
-
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
     this.ctx.acceptWebSocket(server, [userId]);
     server.serializeAttachment({ userId });
-    server.send(JSON.stringify({
-      type: "squad.connected",
-      squadId: membership.squadId,
-      serverTime: Date.now()
-    }));
+    server.send(JSON.stringify({ type: "squad.connected", squadId: membership.squadId, serverTime: Date.now() }));
     return new Response(null, { status: 101, webSocket: client });
   }
-
   async webSocketMessage(socket, message) {
     // Lobby sockets are receive-only for clients. State changes must use
     // authenticated HTTP endpoints so clients cannot forge squad events.
