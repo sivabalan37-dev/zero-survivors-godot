@@ -869,6 +869,8 @@ func _on_request_failed(action: String, message: String) -> void:
         squad_invite_button.disabled = false
         squad_remove_button.disabled = false
         squad_leave_button.disabled = false
+        if action == "squad" and queue_recovery_pending:
+            _restore_saved_queue_status()
         return
     if action != "matchmaking" and action != "match_connect":
         return
