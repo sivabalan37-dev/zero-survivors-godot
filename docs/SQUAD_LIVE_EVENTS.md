@@ -62,3 +62,12 @@ The squad-room socket is separate. It is connected when the authoritative squad 
 - Automated tests cover recipient-only routing, internal-secret enforcement, malformed event rejection, transient delivery failure, and signed-session validation.
 - Real two-account Android delivery and acceptance testing is still outstanding.
 - The `SquadInbox` Durable Object migration and D1 migrations are declared in source but have not been applied to the live Worker. This work has not been deployed.
+
+
+## Matchmaking party integrity
+
+The Worker builds a party roster from authenticated D1 squad membership and requires every member to be READY before a leader can queue Duo or Squad matchmaking. The client cannot submit arbitrary member IDs.
+
+When squad membership or readiness changes, the Worker invalidates queued tickets for the affected roster across Solo, Duo, and Squad queues in all configured regions. A queued party is cancelled as a group through the Matchmaker's normal leave path; already-matched assignments are not cancelled by this queue cleanup.
+
+Queue synchronization does not treat a failed Durable Object response as success: a failure returns a retryable MATCH_QUEUE_SYNC_FAILED response. No additional D1 or Durable Object migration is required for this behavior.

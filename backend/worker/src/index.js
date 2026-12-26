@@ -11,6 +11,7 @@ import { getPlayerProfile } from "./player_profile.js";
 import { searchPlayers, getFriendsOverview, sendFriendRequest, respondToFriendRequest, updatePresence } from "./friends.js";
 import { getSquadOverview, createSquad, inviteSquadFriend, respondSquadInvite, setSquadReady, leaveSquad, removeSquadMember } from "./squads.js";
 import { publishSquadInvite } from "./squad_inbox_delivery.js";
+import { invalidateMatchmakingQueues, invalidateSquadQueueTickets } from "./matchmaking_queue_invalidation.js";
 import { createLiveKitJoinGrant } from "./voice.js";
 export { Matchmaker, MatchInstance, SquadRoom, SquadInbox };
 
@@ -782,7 +783,10 @@ export default {
       if (url.pathname === "/v1/squad/create" && request.method === "POST") {
         const session = await requireSession(request, env);
         const result = await createSquad(env, session.sub);
-        if (result.created) await publishSquadRefresh(env, result.squadId, "created");
+        if (result.created) {
+          await invalidateMatchmakingQueues(env, [session.sub]);
+          await publishSquadRefresh(env, result.squadId, "created");
+        }
         return jsonResponse(request, { ok: true, ...result }, 201);
       }
       if (url.pathname === "/v1/squad/invite" && request.method === "POST") {
@@ -803,7 +807,10 @@ export default {
         const body = await readJson(request);
         const invite = await env.DB.prepare("SELECT squad_id AS squadId FROM player_squad_invites WHERE invite_id = ? AND to_user_id = ? LIMIT 1").bind(body?.inviteId || "", session.sub).first();
         const result = await respondSquadInvite(env, session.sub, body?.inviteId, body?.accept);
-        if (result.accepted && invite?.squadId) await publishSquadRefresh(env, invite.squadId, "joined");
+        if (result.accepted && invite?.squadId) {
+          await publishSquadRefresh(env, invite.squadId, "joined");
+          await invalidateSquadQueueTickets(env, invite.squadId, [session.sub]);
+        }
         return jsonResponse(request, { ok: true, ...result });
       }
       if (url.pathname === "/v1/squad/ready" && request.method === "POST") {
@@ -811,22 +818,35 @@ export default {
         const body = await readJson(request);
         const membership = await env.DB.prepare("SELECT squad_id AS squadId FROM player_squad_members WHERE user_id = ? LIMIT 1").bind(session.sub).first();
         const result = await setSquadReady(env, session.sub, body?.ready);
-        if (membership?.squadId) await publishSquadRefresh(env, membership.squadId, "ready");
+        if (membership?.squadId) {
+          await publishSquadRefresh(env, membership.squadId, "ready");
+          await invalidateSquadQueueTickets(env, membership.squadId);
+        }
         return jsonResponse(request, { ok: true, ...result });
       }
       if (url.pathname === "/v1/squad/remove" && request.method === "POST") {
         const session = await requireSession(request, env);
         const body = await readJson(request);
         const membership = await env.DB.prepare("SELECT squad_id AS squadId FROM player_squad_members WHERE user_id = ? LIMIT 1").bind(session.sub).first();
+        const targetUsername = typeof body?.username === "string" ? body.username.trim().toLowerCase() : "";
+        const targetMember = targetUsername
+          ? await env.DB.prepare("SELECT user_id AS userId FROM player_usernames WHERE normalized_username = ? LIMIT 1").bind(targetUsername).first()
+          : null;
         const result = await removeSquadMember(env, session.sub, body?.username);
-        if (membership?.squadId) await publishSquadRefresh(env, membership.squadId, "removed");
+        if (membership?.squadId) {
+          await publishSquadRefresh(env, membership.squadId, "removed");
+          await invalidateSquadQueueTickets(env, membership.squadId, targetMember?.userId ? [targetMember.userId] : []);
+        }
         return jsonResponse(request, { ok: true, ...result });
       }
       if (url.pathname === "/v1/squad/leave" && request.method === "POST") {
         const session = await requireSession(request, env);
         const membership = await env.DB.prepare("SELECT squad_id AS squadId FROM player_squad_members WHERE user_id = ? LIMIT 1").bind(session.sub).first();
         const result = await leaveSquad(env, session.sub);
-        if (result.left && membership?.squadId) await publishSquadRefresh(env, membership.squadId, "left");
+        if (result.left && membership?.squadId) {
+          await publishSquadRefresh(env, membership.squadId, "left");
+          await invalidateSquadQueueTickets(env, membership.squadId, [session.sub]);
+        }
         return jsonResponse(request, { ok: true, ...result });
       }
 
