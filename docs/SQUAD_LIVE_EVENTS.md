@@ -30,3 +30,9 @@ Clients may send the literal text `ping` and receive `pong`. Other client messag
 - Godot client connection, reconnect/backoff, and UI refresh handling are not yet connected.
 - Incoming invitation recipients are not yet pushed because they are not members of the inviter's squad room; the existing squad overview endpoint remains the source for incoming invites.
 - This change does not deploy the Worker or apply any D1 migration.
+
+## Godot client integration
+
+The Godot `BackendClient` opens the socket only after an authoritative squad overview confirms membership. It sends the game session as a Bearer header, polls the socket independently from the gameplay match socket, sends periodic pings, and retries dropped connections with a capped backoff. The Squad Hub refreshes its authoritative roster after each live refresh hint and retains a slower HTTP refresh as a recovery fallback. Closing the Squad Hub closes the lobby socket; reopening it fetches the latest roster and reconnects.
+
+The incoming-invitation recipient still relies on the Squad Hub's HTTP refresh because invitees do not yet have a squad room to subscribe to.
