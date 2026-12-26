@@ -34,6 +34,10 @@ class FakeRoyaleDb {
           return row ? { emoteId: row.emoteId, claimedAt: row.claimedAt, owned: 1 } : null;
         }
         if (sql.includes("FROM player_equipped_royale_emote_slots")) {
+          if (sql.includes("AND emote_id = ?")) {
+            const row = [...db.equippedSlots.values()].find((entry) => entry.emoteId === params[1]);
+            return row ? { slot: row.slot } : null;
+          }
           const row = [...db.equippedSlots.values()].find((entry) => entry.slot === params[1]);
           return row || null;
         }
@@ -143,4 +147,21 @@ test("invalid Royale track and unowned emote IDs are rejected", async () => {
     equipRoyaleEmote(env, "player-4", { emoteId: "not_an_emote" }),
     (error) => error.code === "INVALID_ROYALE_EMOTE"
   );
+});
+
+
+test("four-slot loadout keeps emotes in distinct slots and rejects duplicate assignments", async () => {
+  const env = makeEnv(8);
+  await claimRoyaleEmote(env, "player-slots", { trackId: "lucky_royale" });
+  await claimRoyaleEmote(env, "player-slots", { trackId: "diamond_royale" });
+  await equipRoyaleEmote(env, "player-slots", { emoteId: "royale_lucky_wave", slot: 1 });
+  await equipRoyaleEmote(env, "player-slots", { emoteId: "royale_diamond_salute", slot: 2 });
+  await assert.rejects(
+    equipRoyaleEmote(env, "player-slots", { emoteId: "royale_lucky_wave", slot: 3 }),
+    (error) => error.code === "ROYALE_EMOTE_ALREADY_SLOTTED" && error.status === 409
+  );
+  const progress = await getRoyaleEmoteProgress(env, "player-slots");
+  assert.deepEqual(progress.equippedSlots.map((entry) => [entry.slot, entry.emoteId]), [
+    [1, "royale_lucky_wave"], [2, "royale_diamond_salute"]
+  ]);
 });
