@@ -16,13 +16,16 @@ Inventory supports 12 distinct item stacks. The client cannot choose quantities,
 
 ## Island loot
 
-- The instance creates a deterministic set of up to 24 supply drops.
+- The instance creates 24 deterministic island supply drops plus six fixed building drops (30 total before scheduled airdrops).
 - Candidate locations are filtered through the same Veyra server collision map used for movement and spawning.
 - The server sends the unclaimed loot snapshot in the match welcome packet.
 - The Godot client displays touch-to-collect supply crates.
 - A claim contains only the server-issued drop ID. The server checks player session, active connection, alive state, distance (4.5 world units), inventory capacity and whether the drop has already been claimed.
 - A storage transaction adds the item and marks the drop claimed atomically. Concurrent claims cannot duplicate a drop.
 - Remaining loot is broadcast to all connected clients after a successful claim.
+- Six server-owned drops are placed inside the Greenfall residence and Rustyard garage ground floors: Pulse Cell, Field Kit, Barrier Pod, Energy Cell, Armor Plate and Nova Repeater. All coordinates, item IDs and quantities are fixed by the Worker, not the client.
+- The seeding routine backfills missing building drops into existing match storage without overwriting claimed drops from an earlier initialization.
+- Upper-floor loot is intentionally not enabled until the server supports authoritative vertical and stair movement.
 
 ## Equipment and consumables
 
@@ -48,4 +51,4 @@ This phase does not add realistic weapon mechanics or firing behavior. The Arc T
 
 ## Validation
 
-Backend tests cover item limits, ownership checks, safe loot seeding, proximity, duplicate and concurrent claims, server-side consumable use, armor mitigation, elimination inventory extraction, partial cache claims, and client-forgery rejection. Godot headless import/startup checks parse and start the project but do not replace Android device testing. The Cloudflare backend source is not yet deployed to the live service, so live multiplayer inventory behavior has not been verified.
+Backend tests cover the fixed indoor building drop coordinates, incremental seeding, server-owned item data, range checks and successful/failed pickup claims in addition to the existing inventory coverage. Backend tests cover item limits, ownership checks, safe loot seeding, proximity, duplicate and concurrent claims, server-side consumable use, armor mitigation, elimination inventory extraction, partial cache claims, and client-forgery rejection. Godot headless import/startup checks parse and start the project but do not replace Android device testing. The Cloudflare backend source is not yet deployed to the live service, so live multiplayer inventory behavior has not been verified.
