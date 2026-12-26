@@ -121,10 +121,20 @@ func _ready() -> void:
     _refresh_controls()
 
 func _notification(what: int) -> void:
-    if what == NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree() and matchmaking_countdown_active:
-        _cancel_matchmaking_countdown("Countdown stopped because the matchmaking screen was closed.")
+    if what == NOTIFICATION_VISIBILITY_CHANGED:
+        if not is_visible_in_tree() and matchmaking_countdown_active:
+            _cancel_matchmaking_countdown("Countdown stopped because the matchmaking screen was closed.")
+        elif is_visible_in_tree() and is_instance_valid(backend) and backend.has_valid_session():
+            # Re-check server state when the player returns to the matchmaking screen.
+            queue_recovery_pending = true
+    elif what == NOTIFICATION_APPLICATION_RESUMED:
+        if is_instance_valid(backend) and backend.has_valid_session():
+            # Mobile OSes can suspend the app while sockets and queue state change.
+            queue_recovery_pending = true
 
 func _process(_delta: float) -> void:
+    if queue_recovery_pending and is_instance_valid(backend) and backend.has_valid_session() and not backend.is_busy():
+        _restore_saved_queue_status()
     if is_instance_valid(reconnect_timer) and reconnect_timer.time_left > 0.0 and reconnect_enabled and not match_finished:
         var seconds_left := ceili(reconnect_timer.time_left)
         detail_label.text = "Reconnect attempt %d of %d starts in %d seconds. Your match assignment is being kept." % [
@@ -359,9 +369,10 @@ func _update_queue_elapsed_label() -> void:
     queue_time_label.text = "QUEUE TIME • %02d:%02d" % [minutes, seconds]
 
 func _restore_saved_queue_status() -> void:
-    queue_recovery_pending = false
     if not is_instance_valid(backend) or not backend.has_valid_session() or backend.is_busy():
+        # Keep the pending flag set; _process retries once the shared HTTP request is idle.
         return
+    queue_recovery_pending = false
     matched_mode = _selected_mode()
     matched_region = _selected_region()
     status_label.text = "RESTORING MATCHMAKING STATUS"
