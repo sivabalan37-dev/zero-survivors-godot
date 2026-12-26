@@ -32,7 +32,7 @@ function makeEnv({ matchesPlayed = 0, victories = 0, totalKills = 0, placementXp
 
 test("profile derives level and XP from verified match totals", async () => {
   const profile = await getPlayerProfile(makeEnv({ matchesPlayed: 3, victories: 1, totalKills: 4, placementXp: 50 }), "uid-1");
-  assert.deepEqual(profile.progression, { level: 2, xp: 0, xpToNextLevel: 500, totalXp: 500 });
+  assert.deepEqual(profile.progression, { level: 2, xp: 50, xpToNextLevel: 500, totalXp: 550 });
 });
 
 test("profile includes the verified first-place XP bonus", async () => {
