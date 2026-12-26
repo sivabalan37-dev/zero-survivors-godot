@@ -2796,7 +2796,7 @@ test("disconnect starts a fixed 90-second reconnect grace and duplicate callback
 
 test("refuses a reconnect grant after the disconnect grace has expired", async () => {
   const { instance, storage } = makeInstance();
-  const body = authorization({ grantHash: "e".repeat(43) });
+  const body = authorization({ grantHash: "e".repeat(43), expiresAt: 60_000 });
   await storage.put("meta", {
     matchId: body.matchId,
     instanceId: body.instanceId,
