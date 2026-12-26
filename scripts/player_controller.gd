@@ -363,6 +363,9 @@ func set_touch_move(value: Vector2) -> void:
     touch_move = value.limit_length(1.0)
 
 func collect_pickup(item_id: String, amount: int) -> bool:
+    # Local training pickups must never mutate inventory during online matches.
+    if network_mode_enabled:
+        return false
     if not is_instance_valid(inventory):
         return false
     return inventory.add_item(item_id, amount) > 0
