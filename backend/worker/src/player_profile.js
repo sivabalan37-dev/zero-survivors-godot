@@ -3,7 +3,7 @@ export async function getPlayerProfile(env, userId) {
   if (!env?.DB || typeof userId !== "string" || !userId) {
     throw Object.assign(new Error("Profile service is unavailable."), { code: "DATABASE_UNAVAILABLE", status: 503 });
   }
-  const [username, stats, loadout, masteryCosmetics] = await Promise.all([
+  const [username, stats, loadout, masteryCosmetics, royaleEmotes] = await Promise.all([
     env.DB.prepare("SELECT username FROM player_usernames WHERE user_id = ? LIMIT 1").bind(userId).first(),
     env.DB.prepare(
       "SELECT COUNT(*) AS matchesPlayed, COALESCE(SUM(winner), 0) AS victories, COALESCE(SUM(kills), 0) AS totalKills, COALESCE(SUM(damage_dealt), 0) AS totalDamage, COALESCE(SUM(CASE WHEN placement = 1 THEN 50 ELSE 0 END), 0) AS placementXp, MIN(placement) AS bestPlacement FROM verified_match_results WHERE user_id = ?"
@@ -13,6 +13,9 @@ export async function getPlayerProfile(env, userId) {
     ).bind(userId).first(),
     env.DB.prepare(
       "SELECT slot, reward_id AS rewardId FROM player_mastery_equipped_cosmetics WHERE user_id = ? ORDER BY slot"
+    ).bind(userId).all(),
+    env.DB.prepare(
+      "SELECT slot, emote_id AS emoteId FROM player_equipped_royale_emote_slots WHERE user_id = ? ORDER BY slot"
     ).bind(userId).all()
   ]);
   const values = stats || {};
@@ -47,6 +50,10 @@ export async function getPlayerProfile(env, userId) {
     equippedMasteryCosmetics: (masteryCosmetics.results || []).map((row) => ({
       slot: row.slot,
       rewardId: row.rewardId
+    })),
+    equippedRoyaleEmotes: (royaleEmotes.results || []).map((row) => ({
+      slot: Number(row.slot),
+      emoteId: row.emoteId
     }))
   };
 }
