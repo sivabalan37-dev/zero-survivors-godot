@@ -493,14 +493,19 @@ async function spendCurrencyItem(env, uid, body) {
 async function publishSquadRefresh(env, squadId, reason) {
   if (!squadId || !env.SQUAD_ROOMS || !env.SESSION_SIGNING_SECRET) return;
   const room = env.SQUAD_ROOMS.get(env.SQUAD_ROOMS.idFromName(squadId));
-  await room.fetch("https://squad-room/broadcast", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "x-squad-internal-secret": env.SESSION_SIGNING_SECRET
-    },
-    body: JSON.stringify({ type: "squad.refresh", reason })
-  });
+  try {
+    await room.fetch("https://squad-room/broadcast", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-squad-internal-secret": env.SESSION_SIGNING_SECRET
+      },
+      body: JSON.stringify({ type: "squad.refresh", reason })
+    });
+  } catch {
+    // A transient push failure must not turn a committed squad action into an API failure.
+    // The Squad Hub can recover the latest state through GET /v1/squad.
+  }
 }
 
 export default {
