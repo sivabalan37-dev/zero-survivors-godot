@@ -10,6 +10,7 @@ import { ENERGY_WALL, createEnergyWall, damageEnergyWall, findEnergyWallOnSegmen
 const MAX_PLAYERS = 50;
 const GRANT_TTL_MAX_MS = 2 * 60 * 1000;
 const PLAYER_RECONNECT_GRACE_MS = 90_000;
+const MAX_PLAYER_RECONNECTS = 5;
 const RESERVED_INSTANCE_TTL_MS = 5 * 60 * 1000;
 const MATCH_RESULTS_RETENTION_MS = 24 * 60 * 60 * 1000;
 const PLAYER_SPEED = 5.5;
@@ -516,6 +517,7 @@ export class MatchInstance {
       if (existingGrant) return "GRANT_EXISTS";
       const player = await txn.get("player:" + playerId);
       if (player && player.connected !== true) {
+        if ((Number.isSafeInteger(player.reconnectCount) ? player.reconnectCount : 0) >= MAX_PLAYER_RECONNECTS) return "RECONNECT_LIMIT_REACHED";
         const reconnectUntil = Number.isSafeInteger(player.reconnectUntil)
           ? player.reconnectUntil
           : (Number.isFinite(player.lastSeenAt) ? player.lastSeenAt + PLAYER_RECONNECT_GRACE_MS : null);
@@ -633,6 +635,12 @@ export class MatchInstance {
       }
       const existing = await txn.get("player:" + entry.playerId);
       if (existing && existing.connected !== true) {
+        if ((Number.isSafeInteger(existing.reconnectCount) ? existing.reconnectCount : 0) >= MAX_PLAYER_RECONNECTS) {
+          await txn.delete(grantKey);
+          const pending = await txn.get("pending:" + entry.playerId);
+          if (pending?.grantHash === grantHash) await txn.delete("pending:" + entry.playerId);
+          return { rejected: "RECONNECT_LIMIT_REACHED" };
+        }
         const reconnectUntil = Number.isSafeInteger(existing.reconnectUntil)
           ? existing.reconnectUntil
           : (Number.isFinite(existing.lastSeenAt) ? existing.lastSeenAt + PLAYER_RECONNECT_GRACE_MS : null);
@@ -688,6 +696,9 @@ export class MatchInstance {
         connected: true,
         disconnectedAt: null,
         reconnectUntil: null,
+        reconnectCount: Number.isSafeInteger(existing?.reconnectCount)
+          ? existing.reconnectCount + (existing && existing.connected !== true ? 1 : 0)
+          : (existing && existing.connected !== true ? 1 : 0),
         joinedAt: existing?.joinedAt || Date.now(),
         lastSeenAt: Date.now(),
         lastInputSeq: 0,
@@ -703,7 +714,8 @@ export class MatchInstance {
     });
 
     if (reservation?.rejected) {
-      return json({ ok: false, code: reservation.rejected }, reservation.rejected === "MATCH_CLOSED" ? 409 : 401);
+      return json({ ok: false, code: reservation.rejected },
+        reservation.rejected === "RECONNECT_EXPIRED" ? 401 : 409);
     }
     if (!reservation) return json({ ok: false, code: "GRANT_INVALID_OR_USED" }, 401);
 
@@ -2870,7 +2882,7 @@ export class MatchInstance {
     if (!attachment?.playerId) return;
     const key = "player:" + attachment.playerId;
     const player = await this.storage.get(key);
-    if (!player || player.connectionId !== attachment.connectionId) return;
+    if (!player || player.connectionId !== attachment.connectionId || player.connected !== true) return;
     const now = Date.now();
     let vehicleChanged = false;
     if (player.vehicleId) {
