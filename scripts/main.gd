@@ -23,6 +23,7 @@ const HUD_EDITOR_SCRIPT := preload("res://scripts/hud_layout_editor.gd")
 const WEAPON_CATALOG_PANEL_SCRIPT := preload("res://scripts/weapon_catalog_panel.gd")
 const CURRENCY_SHOP_PANEL_SCRIPT := preload("res://scripts/currency_shop_panel.gd")
 const COLLECTION_PANEL_SCRIPT := preload("res://scripts/collection_panel.gd")
+const ROYALE_EMOTE_PANEL_SCRIPT := preload("res://scripts/royale_emote_panel.gd")
 const MISSIONS_PANEL_SCRIPT := preload("res://scripts/missions_panel.gd")
 const MATCH_HISTORY_PANEL_SCRIPT := preload("res://scripts/match_history_panel.gd")
 const PLAYER_PROFILE_PANEL_SCRIPT := preload("res://scripts/player_profile_panel.gd")
@@ -133,6 +134,7 @@ var hud_layout_editor: Node
 var weapon_catalog_panel: Control
 var currency_shop_panel: Control
 var collection_panel: Control
+var royale_emote_panel: Control
 var missions_panel: Control
 var match_history_panel: Control
 var player_profile_panel: Control
@@ -211,6 +213,7 @@ func _ready() -> void:
     _build_matchmaking_panel()
     _build_currency_shop_panel()
     _build_collection_panel()
+    _build_royale_emote_panel()
     _build_missions_panel()
     _build_match_history_panel()
     _build_lobby_hub()
@@ -1051,6 +1054,9 @@ func _open_lobby_section(section: String) -> void:
         "friends":
             friends_panel.visible = true
             friends_panel.call("refresh_friends")
+        "royale":
+            royale_emote_panel.visible = true
+            royale_emote_panel.call("refresh")
         "events":
             lobby_status_label.text = "EVENTS • NOT AVAILABLE YET"
 
@@ -1218,7 +1224,7 @@ func _build_lobby_hub() -> void:
         {"label":"MISSIONS", "id":"missions"},
         {"label":"MATCH HISTORY", "id":"history"},
         {"label":"ACCOUNT", "id":"account"},
-        {"label":"EVENTS", "id":"events"},
+        {"label":"ROYALE EMOTES", "id":"royale"},
         {"label":"FRIENDS", "id":"friends"},
         {"label":"SQUAD", "id":"squad"},
         {"label":"SETTINGS", "id":"settings"}
@@ -2012,6 +2018,14 @@ func _on_lobby_loadout_visual_updated(character_id: String, pet_id: String) -> v
 func _on_collection_panel_visibility_changed() -> void:
     if is_instance_valid(player):
         player.set_collection_preview_active(is_instance_valid(collection_panel) and collection_panel.visible)
+
+func _build_royale_emote_panel() -> void:
+    royale_emote_panel = ROYALE_EMOTE_PANEL_SCRIPT.new()
+    royale_emote_panel.name = "RoyaleEmotePanel"
+    royale_emote_panel.backend = backend_client
+    royale_emote_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+    royale_emote_panel.visible = false
+    hud_layer.add_child(royale_emote_panel)
 
 func _build_collection_panel() -> void:
     collection_panel = COLLECTION_PANEL_SCRIPT.new()
