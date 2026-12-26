@@ -5,6 +5,7 @@ import {
   PLAYER_COLLISION_RADIUS,
   isWorldPositionBlocked,
   isWorldPositionBlockedAtHeight,
+  isBuildingDoorBlockedAtHeight,
   getWorldGroundHeight,
   BASE_PLAYER_GROUND_Y,
   isWorldPositionSafe,
@@ -124,4 +125,34 @@ test("server floor model follows the garage stairs and retains the upper office 
   assert.equal(getWorldGroundHeight(80, -73.8), 5.24);
   assert.ok(Math.abs(getWorldGroundHeight(70, -70, 5.24) - 5.35) < 1e-9);
   assert.equal(getWorldGroundHeight(70, -70, BASE_PLAYER_GROUND_Y), BASE_PLAYER_GROUND_Y);
+});
+
+
+test("closed house door and garage shutter block server movement; open doors allow passage", () => {
+  const closed = {};
+  const house = { x: -3, y: BASE_PLAYER_GROUND_Y, z: 73.3 };
+  assert.equal(isBuildingDoorBlockedAtHeight(house.x, house.y, house.z, closed), false);
+  assert.equal(isBuildingDoorBlockedAtHeight(-3, BASE_PLAYER_GROUND_Y, 73.4, closed), true);
+  const stoppedAtHouse = stepPlayerPosition(house, { moveX: 0, moveZ: 1 }, 0.1, 1, [], Date.now(), house.y, closed);
+  assert.ok(stoppedAtHouse.z < 73.5 && stoppedAtHouse.z >= house.z, "closed house door blocks the entrance");
+
+  const openedHouse = { greenfall_house: true };
+  let houseInside = house;
+  for (let step = 0; step < 5; step++) {
+    houseInside = stepPlayerPosition(houseInside, { moveX: 0, moveZ: 1 }, 0.1, 1, [], Date.now(), houseInside.y, openedHouse);
+  }
+  assert.ok(houseInside.z > 75, "open house door permits crossing");
+
+  const garage = { x: 70, y: BASE_PLAYER_GROUND_Y, z: -63.3 };
+  assert.equal(isBuildingDoorBlockedAtHeight(70, BASE_PLAYER_GROUND_Y, -62.6, closed), true);
+  const stoppedAtGarage = stepPlayerPosition(garage, { moveX: 0, moveZ: -1 }, 0.1, 1, [], Date.now(), garage.y, closed);
+  assert.ok(stoppedAtGarage.z > -63.5 && stoppedAtGarage.z <= garage.z, "closed shutter blocks the garage entrance");
+
+  const openedGarage = { rustyard_garage: true };
+  let garageInside = garage;
+  for (let step = 0; step < 5; step++) {
+    garageInside = stepPlayerPosition(garageInside, { moveX: 0, moveZ: -1 }, 0.1, 1, [], Date.now(), garageInside.y, openedGarage);
+  }
+  assert.ok(garageInside.z < -65, "open garage shutter permits crossing");
+  assert.equal(isBuildingDoorBlockedAtHeight(70, 5.35, -62, closed), false, "upper-floor player is above the garage shutter panel");
 });
