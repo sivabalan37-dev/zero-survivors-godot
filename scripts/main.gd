@@ -1836,7 +1836,7 @@ func _on_lobby_squad_invite_received(event: Dictionary) -> void:
     lobby_new_squad_invite = true
     _refresh_lobby_notification_summary()
     if is_instance_valid(lobby_notification_summary):
-        lobby_notification_summary.text = "NEW LIVE SQUAD INVITATION • %s\\n\\n%s" % [sender, lobby_notification_summary.text]
+        lobby_notification_summary.text = "NEW LIVE SQUAD INVITATION • %s\n\n%s" % [sender, lobby_notification_summary.text]
     if is_instance_valid(lobby_invite_toast_label):
         lobby_invite_toast_label.text = "%s invited you to a squad." % sender
     if is_instance_valid(lobby_invite_toast):
