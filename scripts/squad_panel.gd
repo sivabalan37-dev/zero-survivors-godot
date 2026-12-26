@@ -14,8 +14,9 @@ var emote_preview_stage: Control
 var leader_mode := false
 var self_ready := false
 var squad_exists := false
-const AUTO_SYNC_INTERVAL := 8.0
+const AUTO_SYNC_INTERVAL := 30.0
 var auto_sync_remaining := AUTO_SYNC_INTERVAL
+var panel_was_visible := false
 
 func _ready() -> void:
     mouse_filter = Control.MOUSE_FILTER_STOP
@@ -25,6 +26,10 @@ func _ready() -> void:
         backend.squad_overview_received.connect(_on_squad_received)
         backend.squad_action_completed.connect(_on_squad_action)
         backend.request_failed.connect(_on_request_failed)
+        if backend.has_signal("squad_live_event_received"):
+            backend.squad_live_event_received.connect(_on_squad_live_event)
+        if backend.has_signal("squad_live_connection_changed"):
+            backend.squad_live_connection_changed.connect(_on_squad_live_connection_changed)
 
 func _build_ui() -> void:
     var shade := ColorRect.new()
@@ -141,7 +146,15 @@ func refresh_squad() -> void:
         backend.get_squad()
 
 func _process(delta: float) -> void:
-    if not visible or not is_instance_valid(backend):
+    if not visible:
+        if panel_was_visible and is_instance_valid(backend) and backend.has_method("close_squad_live"):
+            backend.close_squad_live()
+        panel_was_visible = false
+        return
+    if not panel_was_visible:
+        panel_was_visible = true
+        refresh_squad()
+    if not is_instance_valid(backend):
         return
     if not backend.has_method("has_valid_session") or not backend.has_valid_session():
         return
@@ -275,7 +288,7 @@ func _on_squad_received(result: Dictionary) -> void:
     leave_button.disabled = not squad_exists
     invite_button.disabled = not leader_mode
     invite_input.editable = leader_mode
-    status_label.text = "Squad synced • %d/4 members." % (squad.get("members", []).size() if squad_exists else 0)
+    status_label.text = "Squad synced • %d/4 members. • LIVE" % (squad.get("members", []).size() if squad_exists else 0) if backend.is_squad_live_connected() else "Squad synced • %d/4 members. • RECONNECTING" % (squad.get("members", []).size() if squad_exists else 0)
 
 func _preview_squad_member(username: String, character_id: String, emote_id: String) -> void:
     if is_instance_valid(emote_preview_stage):
@@ -288,6 +301,17 @@ func _add_empty(parent: VBoxContainer, message: String) -> void:
     label.text = message
     label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     parent.add_child(label)
+
+func _on_squad_live_event(event: Dictionary) -> void:
+    var reason := str(event.get("reason", "update")).to_upper()
+    status_label.text = "SQUAD UPDATE • %s • REFRESHING" % reason
+    # BackendClient serializes the authoritative GET behind any active request.
+
+func _on_squad_live_connection_changed(connected: bool) -> void:
+    if connected:
+        status_label.text = "SQUAD LIVE • REAL-TIME UPDATES CONNECTED"
+    elif squad_exists:
+        status_label.text = "SQUAD • RECONNECTING LIVE UPDATES"
 
 func _on_squad_action(_result: Dictionary) -> void:
     status_label.text = "Squad updated • syncing latest member loadouts…"
