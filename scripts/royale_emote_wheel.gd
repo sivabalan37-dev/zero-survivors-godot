@@ -80,7 +80,7 @@ func _build_wheel() -> void:
         slot_button.position = slot_positions[index]
         slot_button.size = Vector2(110, 68)
         slot_button.custom_minimum_size = Vector2(110, 68)
-        slot_button.text = "SLOT %d\\nEMPTY" % slot_number
+        slot_button.text = "SLOT %d\nEMPTY" % slot_number
         slot_button.alignment = HORIZONTAL_ALIGNMENT_CENTER
         slot_button.add_theme_font_size_override("font_size", 11)
         slot_button.disabled = true
@@ -102,7 +102,7 @@ func _build_wheel() -> void:
         slot_buttons.append(slot_button)
 
     center_label = Label.new()
-    center_label.text = "ZERO\\nSURVIVORS"
+    center_label.text = "ZERO\nSURVIVORS"
     center_label.position = Vector2(126, 128)
     center_label.size = Vector2(78, 58)
     center_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -126,7 +126,7 @@ func set_loadout(slots: Array) -> void:
         var slot_button := slot_buttons[index]
         var emote_id := str(slot_emotes.get(slot_number, ""))
         var emote_name := str(SLOT_NAMES.get(emote_id, "EMPTY"))
-        slot_button.text = "SLOT %d\\n%s" % [slot_number, emote_name]
+        slot_button.text = "SLOT %d\n%s" % [slot_number, emote_name]
         slot_button.disabled = emote_id.is_empty()
         slot_button.modulate = Color.WHITE if not emote_id.is_empty() else Color(0.58, 0.65, 0.74, 0.72)
 
@@ -150,7 +150,7 @@ func set_loadout_from_current() -> void:
     for index in range(slot_buttons.size()):
         var slot_number := index + 1
         var emote_id := str(slot_emotes.get(slot_number, ""))
-        slot_buttons[index].text = "SLOT %d\\n%s" % [slot_number, str(SLOT_NAMES.get(emote_id, "EMPTY"))]
+        slot_buttons[index].text = "SLOT %d\n%s" % [slot_number, str(SLOT_NAMES.get(emote_id, "EMPTY"))]
         slot_buttons[index].disabled = emote_id.is_empty()
 
 func close_wheel() -> void:
