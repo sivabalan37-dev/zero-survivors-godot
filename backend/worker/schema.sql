@@ -302,3 +302,16 @@ CREATE TABLE IF NOT EXISTS player_equipped_royale_emotes (
   FOREIGN KEY (user_id, emote_id)
     REFERENCES player_royale_emote_claims (user_id, emote_id)
 );
+
+
+-- Four-slot Royale emote loadout; migration 0005 preserves legacy slot 1.
+CREATE TABLE IF NOT EXISTS player_equipped_royale_emote_slots (
+  user_id TEXT NOT NULL,
+  slot INTEGER NOT NULL CHECK (slot BETWEEN 1 AND 4),
+  emote_id TEXT NOT NULL CHECK (emote_id IN ('royale_lucky_wave', 'royale_diamond_salute')),
+  equipped_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, slot),
+  UNIQUE (user_id, emote_id),
+  FOREIGN KEY (user_id, emote_id)
+    REFERENCES player_royale_emote_claims (user_id, emote_id)
+);
