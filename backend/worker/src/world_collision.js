@@ -233,13 +233,13 @@ export function getWorldGroundHeight(x, z, currentGroundY = BASE_PLAYER_GROUND_Y
 
   const onGarageLanding = x >= 78.2 && x <= 81.0
     && z >= -76.2 && z <= -73.8;
-  if (onGarageLanding && currentGroundY >= BASE_PLAYER_GROUND_Y + 2.5) {
+  if (onGarageLanding && currentGroundY >= BASE_PLAYER_GROUND_Y + 3.9) {
     return BASE_PLAYER_GROUND_Y + 4.15;
   }
 
   const onGarageUpperFloor = x >= 61.0 && x <= 79.0
     && z >= -78.0 && z <= -66.0;
-  if (onGarageUpperFloor && currentGroundY >= BASE_PLAYER_GROUND_Y + 2.5) {
+  if (onGarageUpperFloor && currentGroundY >= BASE_PLAYER_GROUND_Y + 3.9) {
     return BASE_PLAYER_GROUND_Y + 4.15;
   }
 
