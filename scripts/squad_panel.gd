@@ -14,9 +14,12 @@ var emote_preview_stage: Control
 var leader_mode := false
 var self_ready := false
 var squad_exists := false
+const AUTO_SYNC_INTERVAL := 8.0
+var auto_sync_remaining := AUTO_SYNC_INTERVAL
 
 func _ready() -> void:
     mouse_filter = Control.MOUSE_FILTER_STOP
+    set_process(true)
     _build_ui()
     if is_instance_valid(backend):
         backend.squad_overview_received.connect(_on_squad_received)
@@ -52,7 +55,7 @@ func _build_ui() -> void:
     header.add_child(close)
 
     var summary := Label.new()
-    summary.text = "Build a team of up to four players. Only accepted friends can be invited."
+    summary.text = "Build a team of up to four players. Member loadouts and invitations auto-sync while this panel is open."
     summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     root.add_child(summary)
     root.add_child(HSeparator.new())
@@ -133,7 +136,22 @@ func _build_ui() -> void:
     root.add_child(note)
 
 func refresh_squad() -> void:
-    if is_instance_valid(backend):
+    auto_sync_remaining = AUTO_SYNC_INTERVAL
+    if is_instance_valid(backend) and backend.has_method("has_valid_session") and backend.has_valid_session():
+        backend.get_squad()
+
+func _process(delta: float) -> void:
+    if not visible or not is_instance_valid(backend):
+        return
+    if not backend.has_method("has_valid_session") or not backend.has_valid_session():
+        return
+    # The backend client uses one shared HTTPRequest. Wait for it to become idle
+    # before polling, so automatic sync never competes with an invite/ready action.
+    if not backend.has_method("is_busy") or backend.is_busy():
+        return
+    auto_sync_remaining -= delta
+    if auto_sync_remaining <= 0.0:
+        auto_sync_remaining = AUTO_SYNC_INTERVAL
         backend.get_squad()
 
 func _toggle_ready() -> void:
@@ -272,8 +290,10 @@ func _add_empty(parent: VBoxContainer, message: String) -> void:
     parent.add_child(label)
 
 func _on_squad_action(_result: Dictionary) -> void:
-    status_label.text = "Squad updated."
-    refresh_squad()
+    status_label.text = "Squad updated • syncing latest member loadouts…"
+    # BackendClient automatically fetches the fresh squad response after actions.
+    # Reset the poll interval here instead of starting a duplicate request.
+    auto_sync_remaining = AUTO_SYNC_INTERVAL
 
 func _on_request_failed(action: String, message: String) -> void:
     if action == "squad" or action == "squad_action":
