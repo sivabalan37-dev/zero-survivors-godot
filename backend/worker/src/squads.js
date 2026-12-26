@@ -13,21 +13,39 @@ export async function getSquadOverview(env, userId) {
   const squad = await currentSquad(env, userId);
   const [members, invites] = await Promise.all([
     squad ? env.DB.prepare(
-      "SELECT u.username, m.ready, CASE WHEN p.last_seen >= ? THEN 1 ELSE 0 END AS online, m.user_id = ? AS isLeader, m.user_id = ? AS isSelf FROM player_squad_members m JOIN player_usernames u ON u.user_id = m.user_id LEFT JOIN player_presence p ON p.user_id = m.user_id WHERE m.squad_id = ? ORDER BY m.joined_at"
+      "SELECT m.user_id AS userId, u.username, m.ready, CASE WHEN p.last_seen >= ? THEN 1 ELSE 0 END AS online, m.user_id = ? AS isLeader, m.user_id = ? AS isSelf FROM player_squad_members m JOIN player_usernames u ON u.user_id = m.user_id LEFT JOIN player_presence p ON p.user_id = m.user_id WHERE m.squad_id = ? ORDER BY m.joined_at"
     ).bind(Date.now() - 60_000, squad.leaderUserId, userId, squad.squadId).all() : Promise.resolve({ results: [] }),
     env.DB.prepare(
       "SELECT i.invite_id AS inviteId, u.username, i.created_at AS createdAt FROM player_squad_invites i JOIN player_usernames u ON u.user_id = i.from_user_id WHERE i.to_user_id = ? AND i.status = 'pending' ORDER BY i.created_at DESC LIMIT 30"
     ).bind(userId).all()
   ]);
+  const publicMembers = await Promise.all((members.results || []).map(async (member) => {
+    const [loadout, emotes] = await Promise.all([
+      env.DB.prepare(
+        "SELECT character_id AS characterId FROM player_collection_loadouts WHERE user_id = ? LIMIT 1"
+      ).bind(member.userId).first(),
+      env.DB.prepare(
+        "SELECT slot, emote_id AS emoteId FROM player_equipped_royale_emote_slots WHERE user_id = ? ORDER BY slot"
+      ).bind(member.userId).all()
+    ]);
+    return {
+      username: member.username,
+      ready: Number(member.ready) === 1,
+      online: Number(member.online) === 1,
+      isLeader: Number(member.isLeader) === 1,
+      isSelf: Number(member.isSelf) === 1,
+      characterId: loadout?.characterId || "kael_vanguard",
+      equippedEmotes: (emotes.results || []).map((entry) => ({
+        slot: Number(entry.slot),
+        emoteId: entry.emoteId
+      }))
+    };
+  }));
   return {
     squad: squad ? {
       squadId: squad.squadId,
       isLeader: squad.leaderUserId === userId,
-      members: (members.results || []).map((m) => ({
-        username: m.username, ready: Number(m.ready) === 1,
-        online: Number(m.online) === 1, isLeader: Number(m.isLeader) === 1,
-        isSelf: Number(m.isSelf) === 1
-      })),
+      members: publicMembers,
       capacity: SQUAD_LIMIT
     } : null,
     incomingInvites: invites.results || []
