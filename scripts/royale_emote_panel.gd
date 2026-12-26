@@ -6,6 +6,8 @@ var backend: Node
 var status_label: Label
 var matches_label: Label
 var preview_hero: Node3D
+var preview_hint_label: Label
+var slot_preview_buttons: Array[Button] = []
 var refresh_button: Button
 var claim_buttons: Dictionary = {}
 var equip_buttons: Dictionary = {}
@@ -46,6 +48,10 @@ func _ready() -> void:
         backend.royale_emote_claim_completed.connect(_on_emote_claim_completed)
         backend.royale_emote_equip_completed.connect(_on_emote_equip_completed)
         backend.request_failed.connect(_on_request_failed)
+
+func _process(delta: float) -> void:
+    if is_instance_valid(preview_hero) and visible:
+        preview_hero.call("animate", delta, 0.0)
 
 func _build_ui() -> void:
     var shade := ColorRect.new()
@@ -97,6 +103,23 @@ func _build_ui() -> void:
     equipped_slots_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     column.add_child(equipped_slots_label)
 
+    var saved_preview_scroll := ScrollContainer.new()
+    saved_preview_scroll.custom_minimum_size.y = 48
+    saved_preview_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+    saved_preview_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+    column.add_child(saved_preview_scroll)
+    var saved_preview_row := HBoxContainer.new()
+    saved_preview_row.add_theme_constant_override("separation", 8)
+    saved_preview_scroll.add_child(saved_preview_row)
+    for slot_number in range(1, 5):
+        var slot_preview := Button.new()
+        slot_preview.text = "SLOT %d  •  EMPTY" % slot_number
+        slot_preview.custom_minimum_size = Vector2(156, 42)
+        slot_preview.disabled = true
+        slot_preview.pressed.connect(_preview_saved_slot.bind(slot_number))
+        saved_preview_row.add_child(slot_preview)
+        slot_preview_buttons.append(slot_preview)
+
     var preview_row := HBoxContainer.new()
     preview_row.custom_minimum_size.y = 150
     preview_row.add_theme_constant_override("separation", 16)
@@ -136,8 +159,9 @@ func _build_ui() -> void:
     preview_title.add_theme_font_size_override("font_size", 18)
     preview_details.add_child(preview_title)
     var preview_hint := Label.new()
-    preview_hint.text = "Tap PREVIEW on either reward card to see its original character animation."
+    preview_hint.text = "Choose one of your saved slots above to preview its animation on this hero."
     preview_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    preview_hint_label = preview_hint
     preview_details.add_child(preview_hint)
 
     var scroll := ScrollContainer.new()
@@ -277,6 +301,13 @@ func _on_collection_received(collection: Dictionary) -> void:
     for slot_number in range(1, 5):
         slot_summary.append("SLOT %d: %s" % [slot_number, _emote_display_name(str(equipped_slots.get(slot_number, "")))])
     equipped_slots_label.text = "SAVED LOADOUT  •  " + "  •  ".join(slot_summary)
+    for index in range(slot_preview_buttons.size()):
+        var slot_number := index + 1
+        var emote_id := str(equipped_slots.get(slot_number, ""))
+        var preview_button: Button = slot_preview_buttons[index]
+        preview_button.text = "SLOT %d  •  %s" % [slot_number, _emote_display_name(emote_id)]
+        preview_button.disabled = emote_id.is_empty()
+        preview_button.tooltip_text = "Preview %s on your lobby hero." % _emote_display_name(emote_id) if not emote_id.is_empty() else "No emote saved in this slot."
     matches_label.text = "VERIFIED MATCHES  •  %d  •  REWARDS ARE GUARANTEED" % matches
     var tracks: Array = royale.get("tracks", []) if royale.get("tracks", []) is Array else []
     for track_data in tracks:
@@ -359,9 +390,24 @@ func _equip_emote(emote_id: String, slot_selector: OptionButton) -> void:
     status_label.text = "Saving emote in slot %d…" % (slot_selector.selected + 1)
     backend.equip_royale_emote(emote_id, slot_selector.selected + 1)
 
-func _preview_emote(emote_id: String) -> void:
+func _preview_saved_slot(slot_number: int) -> void:
+    var emote_id := str(equipped_slots.get(slot_number, ""))
+    if emote_id not in ["royale_lucky_wave", "royale_diamond_salute"]:
+        status_label.text = "SLOT %d IS EMPTY. EQUIP AN UNLOCKED EMOTE FIRST." % slot_number
+        return
     if is_instance_valid(preview_hero):
         preview_hero.call("play_emote", emote_id)
+    if is_instance_valid(preview_hint_label):
+        preview_hint_label.text = "PREVIEWING SLOT %d  •  %s" % [slot_number, _emote_display_name(emote_id)]
+    status_label.text = "Previewing your saved slot %d. This does not change your loadout." % slot_number
+
+func _preview_emote(emote_id: String) -> void:
+    if emote_id not in ["royale_lucky_wave", "royale_diamond_salute"]:
+        return
+    if is_instance_valid(preview_hero):
+        preview_hero.call("play_emote", emote_id)
+    if is_instance_valid(preview_hint_label):
+        preview_hint_label.text = "PREVIEWING  •  %s" % _emote_display_name(emote_id)
 
 func _on_emote_claim_completed(result: Dictionary) -> void:
     status_label.text = "%s unlocked and saved!" % str(result.get("emoteName", "Emote"))
