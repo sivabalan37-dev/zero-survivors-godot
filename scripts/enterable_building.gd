@@ -107,7 +107,7 @@ func _build_house() -> void:
 	_add_box(shell, "StorageCabinet", Vector3(4.6, 1.0, -3.1), Vector3(1.0, 2.0, 0.65), Color("#806B53"))
 
 	# Small local-training loot set, placed clear of furniture and doorways.
-	_spawn_building_loot(shell, "light_ammo", 30, Vector3(-1.3, 0.25, -3.1))
+	_spawn_building_loot(shell, "pulse_cell", 36, Vector3(-1.3, 0.25, -3.1))
 	_spawn_building_loot(shell, "field_kit", 1, Vector3(1.5, 0.25, -3.3))
 	_spawn_building_loot(shell, "barrier_pod", 1, Vector3(-1.2, 0.25, 3.1))
 
