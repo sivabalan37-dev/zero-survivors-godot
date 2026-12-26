@@ -166,6 +166,102 @@ function buildCollisionBoxes() {
 
 const COLLISION_BOXES = buildCollisionBoxes();
 
+// The online character root is anchored at y=1.2 on the flat island floor.
+// Building heights below are shifted by that same trusted spawn baseline.
+export const BASE_PLAYER_GROUND_Y = 1.2;
+export const SERVER_PLAYER_HEIGHT = 1.8;
+const BUILDING_Y_OFFSET = BASE_PLAYER_GROUND_Y;
+const STEP_UP_LIMIT = 0.48;
+
+function buildingWall(minX, maxX, minZ, maxZ, minWorldY, maxWorldY) {
+  return {
+    minX, maxX, minZ, maxZ,
+    minY: minWorldY + BUILDING_Y_OFFSET,
+    maxY: maxWorldY + BUILDING_Y_OFFSET
+  };
+}
+
+// Wall-only collision; doorway openings are deliberately left out of these
+// rectangles. Floors and stair treads are represented by getWorldGroundHeight.
+const BUILDING_WALLS = [
+  // Greenfall residence: center (-3, 69), front doorway centered at x=-3.
+  buildingWall(-9, 3, 63.86, 64.14, 0, 3.2),
+  buildingWall(-9.14, -8.86, 64, 74, 0, 3.2),
+  buildingWall(2.86, 3.14, 64, 74, 0, 3.2),
+  buildingWall(-9, -4, 73.86, 74.14, 0, 3.2),
+  buildingWall(-2, 3, 73.86, 74.14, 0, 3.2),
+  buildingWall(-4, -2, 73.86, 74.14, 2.35, 3.2),
+
+  // Rustyard garage: center (70, -70).
+  buildingWall(61, 79, -78.15, -77.85, 0, 8),
+  buildingWall(60.85, 61.15, -78, -62, 0, 8),
+  buildingWall(78.85, 79.15, -78, -62, 0, 4),
+  buildingWall(61, 64.6, -62.15, -61.85, 0, 4),
+  buildingWall(75.4, 79, -62.15, -61.85, 0, 4),
+  buildingWall(64.6, 75.4, -62.15, -61.85, 3.1, 4),
+  // Upper-right wall has a stair doorway between z=-76 and z=-71.
+  buildingWall(78.85, 79.15, -71, -66, 4, 8),
+  buildingWall(78.85, 79.15, -78, -76, 4, 8)
+];
+
+function insideBoxWithRadius(x, z, radius, box) {
+  const nearestX = clamp(x, box.minX, box.maxX);
+  const nearestZ = clamp(z, box.minZ, box.maxZ);
+  const dx = x - nearestX;
+  const dz = z - nearestZ;
+  return dx * dx + dz * dz < radius * radius;
+}
+
+export function isWorldPositionBlockedAtHeight(
+  x, y, z, radius = PLAYER_COLLISION_RADIUS, height = SERVER_PLAYER_HEIGHT
+) {
+  if (!Number.isFinite(y) || !Number.isFinite(height) || height <= 0) return true;
+  if (isWorldPositionBlocked(x, z, radius)) return true;
+  const playerMinY = y;
+  const playerMaxY = y + height;
+  return BUILDING_WALLS.some((wall) =>
+    playerMaxY > wall.minY && playerMinY < wall.maxY
+      && insideBoxWithRadius(x, z, radius, wall)
+  );
+}
+
+// Server-side floor surfaces for the two enterable buildings. The upper garage
+// office can only be reached through its outside stair/landing route; its height
+// is not granted merely because a player submits an X/Z coordinate inside it.
+export function getWorldGroundHeight(x, z, currentGroundY = BASE_PLAYER_GROUND_Y) {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return BASE_PLAYER_GROUND_Y;
+
+  const onGarageLanding = x >= 78.2 && x <= 81.0
+    && z >= -76.2 && z <= -73.8;
+  if (onGarageLanding && currentGroundY >= BASE_PLAYER_GROUND_Y + 2.5) {
+    return BASE_PLAYER_GROUND_Y + 4.15;
+  }
+
+  const onGarageUpperFloor = x >= 61.0 && x <= 79.0
+    && z >= -78.0 && z <= -66.0;
+  if (onGarageUpperFloor && currentGroundY >= BASE_PLAYER_GROUND_Y + 2.5) {
+    return BASE_PLAYER_GROUND_Y + 4.15;
+  }
+
+  // Ten physical treads rise by 0.4 m each. Their centers match city_garage.gd.
+  if (x >= 78.2 && x <= 81.0) {
+    for (let index = 9; index >= 0; index--) {
+      const centerZ = -64.8 - index;
+      if (Math.abs(z - centerZ) <= 0.675) {
+        return BASE_PLAYER_GROUND_Y + 0.44 + index * 0.4;
+      }
+    }
+  }
+
+  // Ground-floor interior areas.
+  const insideHouse = x >= -8.7 && x <= 2.7 && z >= 64.3 && z <= 73.7;
+  const insideGarageGround = x >= 61.3 && x <= 78.7 && z >= -77.7 && z <= -62.3;
+  if (insideHouse || insideGarageGround) return BASE_PLAYER_GROUND_Y;
+
+  return BASE_PLAYER_GROUND_Y;
+}
+
+
 function clamp(value, minimum, maximum) {
   return Math.max(minimum, Math.min(maximum, value));
 }
