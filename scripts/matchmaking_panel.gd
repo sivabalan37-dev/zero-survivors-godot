@@ -523,6 +523,8 @@ func _on_squad_overview_received(result: Dictionary) -> void:
         squad_invite_input.editable = false
         squad_invite_button.disabled = true
         _refresh_controls()
+        if queue_recovery_pending:
+            _restore_saved_queue_status()
         return
     squad_is_leader = bool(squad.get("isLeader", false))
     squad_member_remove_input.visible = squad_is_leader
@@ -960,16 +962,12 @@ func _on_match_results_received(_results: Dictionary) -> void:
 
 func _on_session_created(_token: String, _expires_at: int) -> void:
     if is_instance_valid(backend):
+        queue_recovery_pending = true
         backend.get_squad()
         if is_instance_valid(squad_auto_refresh_timer):
             squad_auto_refresh_timer.start()
-    if not last_match_id.is_empty() and is_instance_valid(backend):
-        status_label.text = "CHECKING MATCH ASSIGNMENT"
-        detail_label.text = "Your account is signed in again. Asking the server whether your previous match is still available."
-        backend.get_matchmaking_status(matched_mode, matched_region)
-    else:
-        status_label.text = "Game server connected. Ready to search."
-        detail_label.text = "Choose Solo, Duo or Squad and your region."
+    status_label.text = "RESTORING MATCHMAKING STATUS"
+    detail_label.text = "Checking whether your previous queue or match assignment is still active."
     _refresh_controls()
 
 func _refresh_controls() -> void:
