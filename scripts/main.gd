@@ -519,6 +519,7 @@ func _build_backend_client() -> void:
     backend_client = BACKEND_SCRIPT.new()
     backend_client.name = "GameBackend"
     add_child(backend_client)
+    backend_client.add_to_group("game_backend")
     player.configure_multiplayer_backend(backend_client)
     backend_client.match_instance_connecting.connect(_on_match_instance_connecting)
     backend_client.match_ping_updated.connect(_on_match_ping_updated)
@@ -528,6 +529,7 @@ func _build_backend_client() -> void:
     backend_client.storm_state_received.connect(_on_storm_state_received)
     backend_client.airdrop_state_updated.connect(_on_airdrop_state_updated)
     backend_client.vehicle_state_updated.connect(_on_vehicle_state_updated)
+    backend_client.building_state_updated.connect(_on_building_state_updated)
     backend_client.energy_wall_state_updated.connect(_on_energy_wall_state_updated)
     backend_client.vehicle_action_updated.connect(_on_vehicle_action_updated)
     backend_client.vehicle_impact_received.connect(_on_vehicle_impact_received)
@@ -2493,6 +2495,13 @@ func _on_loot_state_updated(state: Dictionary) -> void:
             if is_instance_valid(old_pickup):
                 old_pickup.queue_free()
             online_loot_nodes.erase(pickup_id)
+
+func _on_building_state_updated(state: Dictionary) -> void:
+    if str(state.get("buildingId", "")).is_empty():
+        return
+    for building in get_tree().get_nodes_in_group("network_building_doors"):
+        if is_instance_valid(building) and building.has_method("apply_server_state"):
+            building.call("apply_server_state", state)
 
 func _on_vehicle_state_updated(vehicles: Array) -> void:
     vehicle_states = vehicles.duplicate(true)
