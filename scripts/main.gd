@@ -181,6 +181,9 @@ var lobby_friend_invite_previews: Array[String] = []
 var lobby_squad_invite_previews: Array[String] = []
 var lobby_notification_refreshing := false
 var lobby_notification_refresh_button: Button
+var lobby_invite_toast: PanelContainer
+var lobby_invite_toast_label: Label
+var lobby_new_squad_invite := false
 var lobby_nav_buttons: Dictionary = {}
 var lobby_hero_title: Label
 var lobby_hero_role: Label
@@ -234,6 +237,8 @@ func _ready() -> void:
         backend_client.friends_overview_received.connect(_on_lobby_friends_updated)
     if backend_client.has_signal("squad_overview_received"):
         backend_client.squad_overview_received.connect(_on_lobby_squad_updated)
+    if backend_client.has_signal("squad_invite_received"):
+        backend_client.squad_invite_received.connect(_on_lobby_squad_invite_received)
     player.inventory.inventory_changed.connect(_refresh_inventory)
     player.inventory.item_collected.connect(_show_pickup_notice)
     _refresh_inventory(player.inventory.get_snapshot())
@@ -1689,6 +1694,37 @@ func _build_lobby_hub() -> void:
     inbox_note.add_theme_font_size_override("font_size", 11)
     inbox_column.add_child(inbox_note)
 
+    lobby_invite_toast = PanelContainer.new()
+    lobby_invite_toast.name = "LiveSquadInviteToast"
+    lobby_invite_toast.anchor_left = 0.5
+    lobby_invite_toast.anchor_right = 0.5
+    lobby_invite_toast.anchor_top = 0.0
+    lobby_invite_toast.anchor_bottom = 0.0
+    lobby_invite_toast.offset_left = -260
+    lobby_invite_toast.offset_right = 260
+    lobby_invite_toast.offset_top = 88
+    lobby_invite_toast.offset_bottom = 154
+    lobby_invite_toast.z_index = 60
+    lobby_invite_toast.visible = false
+    lobby_hub.add_child(lobby_invite_toast)
+    var invite_toast_row := HBoxContainer.new()
+    invite_toast_row.add_theme_constant_override("separation", 10)
+    lobby_invite_toast.add_child(invite_toast_row)
+    lobby_invite_toast_label = Label.new()
+    lobby_invite_toast_label.text = "NEW SQUAD INVITATION"
+    lobby_invite_toast_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    lobby_invite_toast_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    lobby_invite_toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    invite_toast_row.add_child(lobby_invite_toast_label)
+    var view_invite := Button.new()
+    view_invite.text = "VIEW"
+    view_invite.pressed.connect(_open_lobby_invite_toast)
+    invite_toast_row.add_child(view_invite)
+    var dismiss_invite := Button.new()
+    dismiss_invite.text = "CLOSE"
+    dismiss_invite.pressed.connect(_dismiss_lobby_invite_toast)
+    invite_toast_row.add_child(dismiss_invite)
+
     var play := Button.new()
     play.text = "PLAY  •  SOLO / DUO / SQUAD"
     play.anchor_left = 0.5
@@ -1787,11 +1823,40 @@ func _start_lobby_notification_refresh() -> void:
 func _toggle_lobby_notifications() -> void:
     if is_instance_valid(lobby_notification_panel):
         lobby_notification_panel.visible = not lobby_notification_panel.visible
+        if lobby_notification_panel.visible:
+            lobby_new_squad_invite = false
+            if is_instance_valid(lobby_invite_toast):
+                lobby_invite_toast.visible = false
+            _refresh_lobby_notification_summary()
+
+func _on_lobby_squad_invite_received(event: Dictionary) -> void:
+    var sender := str(event.get("fromUsername", "A player")).strip_edges()
+    if sender.is_empty():
+        sender = "A player"
+    lobby_new_squad_invite = true
+    _refresh_lobby_notification_summary()
+    if is_instance_valid(lobby_notification_summary):
+        lobby_notification_summary.text = "NEW LIVE SQUAD INVITATION • %s\\n\\n%s" % [sender, lobby_notification_summary.text]
+    if is_instance_valid(lobby_invite_toast_label):
+        lobby_invite_toast_label.text = "%s invited you to a squad." % sender
+    if is_instance_valid(lobby_invite_toast):
+        lobby_invite_toast.visible = true
+
+func _open_lobby_invite_toast() -> void:
+    _dismiss_lobby_invite_toast()
+    lobby_new_squad_invite = false
+    _refresh_lobby_notification_summary()
+    _open_lobby_section("squad")
+
+func _dismiss_lobby_invite_toast() -> void:
+    if is_instance_valid(lobby_invite_toast):
+        lobby_invite_toast.visible = false
 
 func _refresh_lobby_notification_summary() -> void:
     var total := lobby_friend_request_count + lobby_squad_invite_count
     if is_instance_valid(lobby_notification_button):
-        lobby_notification_button.text = "INBOX  •  %d" % total
+        var new_marker := "  •  NEW" if lobby_new_squad_invite else ""
+        lobby_notification_button.text = "INBOX  •  %d%s" % [total, new_marker]
     if is_instance_valid(lobby_notification_summary):
         var preview_lines := PackedStringArray()
         preview_lines.append("FRIEND REQUESTS  •  %d" % lobby_friend_request_count)
@@ -1818,7 +1883,11 @@ func _refresh_lobby_notification_summary() -> void:
         friends_button.text = "FRIENDS" if lobby_friend_request_count == 0 else "FRIENDS  •  %d" % lobby_friend_request_count
     var squad_button: Button = lobby_nav_buttons.get("squad")
     if is_instance_valid(squad_button):
-        squad_button.text = "SQUAD" if lobby_squad_invite_count == 0 else "SQUAD  •  %d" % lobby_squad_invite_count
+        var squad_new_marker := "  •  NEW" if lobby_new_squad_invite else ""
+        squad_button.text = "SQUAD%s%s" % [
+            "" if lobby_squad_invite_count == 0 else "  •  %d" % lobby_squad_invite_count,
+            squad_new_marker
+        ]
 
 func _on_lobby_mission_claim_completed(_result: Dictionary) -> void:
     # Keep the lobby preview and wallet in sync after a server-confirmed claim.
