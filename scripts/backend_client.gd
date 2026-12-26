@@ -50,6 +50,7 @@ signal squad_overview_received(result: Dictionary)
 signal squad_action_completed(result: Dictionary)
 signal squad_live_event_received(event: Dictionary)
 signal squad_live_connection_changed(connected: bool)
+signal squad_invite_received(event: Dictionary)
 signal voice_join_grant_received(grant: Dictionary)
 
 var base_url := ""
@@ -67,6 +68,13 @@ var squad_live_retry_remaining := 0.0
 var squad_live_retry_delay := 1.0
 var squad_live_ping_remaining := 25.0
 var squad_live_refresh_pending := false
+var squad_inbox_socket: WebSocketPeer
+var squad_inbox_desired := false
+var squad_inbox_was_open := false
+var squad_inbox_connect_started_at := 0
+var squad_inbox_retry_remaining := 0.0
+var squad_inbox_retry_delay := 1.0
+var squad_inbox_ping_remaining := 25.0
 var socket_connect_started_at := 0
 var socket_was_open := false
 var match_input_sequence := 0
@@ -173,6 +181,7 @@ func connect_squad_live() -> void:
     _open_squad_live_socket()
 
 func close_squad_live() -> void:
+    close_squad_inbox()
     squad_live_desired = false
     squad_live_retry_remaining = 0.0
     squad_live_refresh_pending = false
@@ -182,6 +191,53 @@ func close_squad_live() -> void:
     if squad_live_was_open:
         squad_live_connection_changed.emit(false)
     squad_live_was_open = false
+
+func connect_squad_inbox() -> void:
+    if not has_valid_session() or not is_configured():
+        return
+    squad_inbox_desired = true
+    squad_inbox_retry_remaining = 0.0
+    _open_squad_inbox_socket()
+
+func close_squad_inbox() -> void:
+    squad_inbox_desired = false
+    squad_inbox_retry_remaining = 0.0
+    if is_instance_valid(squad_inbox_socket):
+        squad_inbox_socket.close(1000, "Squad panel closed")
+    squad_inbox_socket = null
+    squad_inbox_was_open = false
+
+func _open_squad_inbox_socket() -> void:
+    if not squad_inbox_desired or not has_valid_session() or is_instance_valid(squad_inbox_socket):
+        return
+    var socket_url := base_url.replace("https://", "wss://") + "/v1/squad/invitations/live"
+    squad_inbox_socket = WebSocketPeer.new()
+    var headers := PackedStringArray(["Authorization: Bearer " + session_token])
+    var error := squad_inbox_socket.connect_to_url(socket_url, TLSOptions.client(), PackedStringArray(), headers)
+    if error != OK:
+        squad_inbox_socket = null
+        squad_inbox_retry_remaining = squad_inbox_retry_delay
+        squad_inbox_retry_delay = minf(15.0, squad_inbox_retry_delay * 2.0)
+        return
+    squad_inbox_connect_started_at = Time.get_ticks_msec()
+    squad_inbox_was_open = false
+    squad_inbox_ping_remaining = 25.0
+
+func _handle_squad_inbox_message(raw: String) -> void:
+    var parsed = JSON.parse_string(raw)
+    if not parsed is Dictionary:
+        return
+    _sync_server_time(parsed.get("serverTime", null))
+    var event_type := str(parsed.get("type", ""))
+    if event_type == "squad.inbox.connected":
+        squad_inbox_was_open = true
+        squad_inbox_retry_delay = 1.0
+        squad_inbox_retry_remaining = 0.0
+    elif event_type == "pong":
+        pass
+    elif event_type == "squad.invite":
+        squad_invite_received.emit(parsed)
+        squad_live_refresh_pending = true
 
 func is_squad_live_connected() -> bool:
     return is_instance_valid(squad_socket) and squad_socket.get_ready_state() == WebSocketPeer.STATE_OPEN
@@ -678,6 +734,31 @@ func _process(delta: float) -> void:
             if squad_live_retry_remaining <= 0.0:
                 _open_squad_live_socket()
 
+    if squad_inbox_desired and has_valid_session():
+        if is_instance_valid(squad_inbox_socket):
+            squad_inbox_socket.poll()
+            var inbox_state := squad_inbox_socket.get_ready_state()
+            if inbox_state == WebSocketPeer.STATE_OPEN:
+                squad_inbox_ping_remaining -= delta
+                if squad_inbox_ping_remaining <= 0.0:
+                    squad_inbox_socket.send_text("ping")
+                    squad_inbox_ping_remaining = 25.0
+                while squad_inbox_socket.get_available_packet_count() > 0:
+                    _handle_squad_inbox_message(squad_inbox_socket.get_packet().get_string_from_utf8())
+            elif inbox_state == WebSocketPeer.STATE_CLOSED:
+                if squad_inbox_was_open:
+                    squad_inbox_socket = null
+                    squad_inbox_was_open = false
+                    squad_inbox_retry_remaining = squad_inbox_retry_delay
+                    squad_inbox_retry_delay = minf(15.0, squad_inbox_retry_delay * 2.0)
+                elif Time.get_ticks_msec() - squad_inbox_connect_started_at > 10000:
+                    squad_inbox_socket = null
+                    squad_inbox_retry_remaining = squad_inbox_retry_delay
+                    squad_inbox_retry_delay = minf(15.0, squad_inbox_retry_delay * 2.0)
+        else:
+            squad_inbox_retry_remaining -= delta
+            if squad_inbox_retry_remaining <= 0.0:
+                _open_squad_inbox_socket()
     if squad_live_refresh_pending and not request_active and has_valid_session():
         squad_live_refresh_pending = false
         get_squad()
@@ -861,6 +942,7 @@ func _on_request_completed(_result: int, response_code: int, _headers: PackedStr
         "friends":
             friends_overview_received.emit(parsed)
         "squad":
+            connect_squad_inbox()
             var squad_data: Dictionary = parsed.get("squad", {}) if parsed.get("squad", {}) is Dictionary else {}
             if squad_data.is_empty():
                 close_squad_live()
