@@ -5,6 +5,7 @@ const PICKUP_SCRIPT := preload("res://scripts/item_pickup.gd")
 
 var shutter_root: Node3D
 var shutter_open := false
+var shutter_tween: Tween
 var player_near := false
 var panel: PanelContainer
 var action_button: Button
@@ -12,6 +13,7 @@ var status_label: Label
 
 func _ready() -> void:
 	name = "RustyardCityGarage"
+	add_to_group("network_building_doors")
 	_build_garage()
 	_build_touch_ui()
 
@@ -173,11 +175,35 @@ func _on_body_exited(body: Node3D) -> void:
 func _toggle_shutter() -> void:
 	if not player_near or not is_instance_valid(shutter_root):
 		return
-	shutter_open = not shutter_open
+	var requested_open := not shutter_open
+	var backend := get_tree().get_first_node_in_group("game_backend")
+	if is_instance_valid(backend) and backend.is_match_connected():
+		if backend.request_online_building_state("rustyard_garage", requested_open):
+			action_button.disabled = true
+			status_label.text = "WAITING FOR SERVER..."
+		else:
+			status_label.text = "SERVER NOT READY"
+		return
+	_set_shutter_state(requested_open)
+
+func apply_server_state(state: Dictionary) -> void:
+	if str(state.get("buildingId", "")) != "rustyard_garage":
+		return
+	_set_shutter_state(bool(state.get("isOpen", false)))
+
+func _set_shutter_state(open: bool) -> void:
+	shutter_open = open
+	if is_instance_valid(action_button):
+		action_button.disabled = false
+		action_button.text = "CLOSE SHUTTER" if shutter_open else "OPEN SHUTTER"
+	if is_instance_valid(status_label):
+		status_label.text = "GARAGE OPEN" if shutter_open else "GARAGE CLOSED"
+	if not is_instance_valid(shutter_root):
+		return
+	if is_instance_valid(shutter_tween) and shutter_tween.is_running():
+		shutter_tween.kill()
+	shutter_tween = create_tween()
+	shutter_tween.set_trans(Tween.TRANS_SINE)
+	shutter_tween.set_ease(Tween.EASE_IN_OUT)
 	var target_y := 4.2 if shutter_open else 1.8
-	var tween := create_tween()
-	tween.set_trans(Tween.TRANS_SINE)
-	tween.set_ease(Tween.EASE_IN_OUT)
-	tween.tween_property(shutter_root, "position:y", target_y, 0.55)
-	action_button.text = "CLOSE SHUTTER" if shutter_open else "OPEN SHUTTER"
-	status_label.text = "GARAGE OPEN" if shutter_open else "GARAGE CLOSED"
+	shutter_tween.tween_property(shutter_root, "position:y", target_y, 0.55)
