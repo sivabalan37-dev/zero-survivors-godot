@@ -40,3 +40,5 @@ The lobby Royale panel mirrors all four server-saved slots and labels each slot 
 ## Saved-slot lobby animation preview
 
 The Royale lobby panel builds four preview controls from the latest authenticated collection response. Occupied slots play the corresponding emote on the in-panel 3D hero; empty slots remain disabled. The hero preview is advanced each visible UI frame so the complete wave or salute action can play. This is a local cosmetic preview only and does not equip an emote, send a match action or change account data.
+
+The preview character follows the account's selected lobby hero. Changing the character in Collection updates the Royale preview model without changing the saved emote slots.
