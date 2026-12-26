@@ -135,6 +135,8 @@ var weapon_catalog_panel: Control
 var currency_shop_panel: Control
 var collection_panel: Control
 var royale_emote_panel: Control
+var emote_button: Button
+var equipped_royale_emote_id := ""
 var missions_panel: Control
 var match_history_panel: Control
 var player_profile_panel: Control
@@ -236,6 +238,10 @@ func _process(delta: float) -> void:
     var online_match := is_instance_valid(player) and player.network_mode_enabled
     if is_instance_valid(lobby_hub):
         lobby_hub.visible = not online_match
+    if is_instance_valid(emote_button):
+        emote_button.visible = online_match
+        emote_button.disabled = not online_match or equipped_royale_emote_id.is_empty()
+        emote_button.text = "EMOTE" if not equipped_royale_emote_id.is_empty() else "EMOTE LOCKED"
     lobby_account_status_elapsed -= delta
     if lobby_account_status_elapsed <= 0.0 and is_instance_valid(lobby_account_status_label):
         lobby_account_status_elapsed = 2.0
@@ -539,6 +545,8 @@ func _build_backend_client() -> void:
     backend_client.vehicle_horn_received.connect(_on_vehicle_horn_received)
     backend_client.squad_ping_received.connect(_on_squad_ping_received)
     backend_client.team_chat_received.connect(_on_team_chat_received)
+    backend_client.emote_played_received.connect(_on_royale_emote_played)
+    backend_client.collection_received.connect(_on_royale_collection_received)
     backend_client.match_instance_disconnected.connect(_on_match_instance_disconnected)
     backend_client.character_action_updated.connect(_on_character_action_updated)
     backend_client.match_scan_results.connect(_on_match_scan_results)
@@ -567,6 +575,40 @@ func _build_team_status_panel() -> void:
 func _on_team_chat_received(message: Dictionary) -> void:
     if is_instance_valid(team_chat_panel):
         team_chat_panel.call("add_message", message)
+func _on_royale_collection_received(collection: Dictionary) -> void:
+    var royale: Dictionary = collection.get("royaleEmotes", {}) if collection.get("royaleEmotes", {}) is Dictionary else {}
+    equipped_royale_emote_id = str(royale.get("equippedEmoteId", ""))
+    if is_instance_valid(backend_client):
+        backend_client.equipped_royale_emote_id = equipped_royale_emote_id
+    if is_instance_valid(emote_button):
+        emote_button.disabled = equipped_royale_emote_id.is_empty() or not player.network_mode_enabled
+        emote_button.text = "EMOTE" if not equipped_royale_emote_id.is_empty() else "EMOTE LOCKED"
+
+func _play_equipped_royale_emote() -> void:
+    if equipped_royale_emote_id.is_empty():
+        _set_status("EQUIP A ROYALE EMOTE IN THE LOBBY FIRST.")
+        return
+    if not is_instance_valid(backend_client) or not backend_client.play_equipped_royale_emote():
+        _set_status("EMOTE COULD NOT BE SENT • CHECK YOUR CONNECTION.")
+        return
+    if is_instance_valid(emote_button):
+        emote_button.disabled = true
+
+func _on_royale_emote_played(details: Dictionary) -> void:
+    var player_ref := str(details.get("playerRef", ""))
+    var emote_id := str(details.get("emoteId", ""))
+    if player_ref.is_empty() or emote_id not in ["royale_lucky_wave", "royale_diamond_salute"]:
+        return
+    if player_ref == local_player_ref:
+        player.play_royale_emote(emote_id)
+        if is_instance_valid(emote_button):
+            emote_button.disabled = false
+        return
+    var remote: Node3D = remote_players.get(player_ref)
+    if is_instance_valid(remote):
+        var remote_visual: Node3D = remote.get_meta("hero_visual")
+        if is_instance_valid(remote_visual):
+            remote_visual.call("play_emote", emote_id)
 
 func _on_match_ping_updated(ping_ms: int, quality: String) -> void:
     if not is_instance_valid(network_status_label) or not backend_client.is_match_connected():
@@ -607,6 +649,8 @@ func _on_match_instance_connecting() -> void:
         network_status_label.add_theme_color_override("font_color", Color("#F4C66A"))
 
 func _on_match_instance_connected(details: Dictionary) -> void:
+    if is_instance_valid(backend_client) and backend_client.has_valid_session():
+        backend_client.get_collection()
     poor_ping_streak = 0
     stable_ping_streak = 0
     network_quality_warning = false
@@ -3377,6 +3421,24 @@ func _build_touch_controls() -> void:
     joystick.offset_bottom = -22
     hud_layer.add_child(joystick)
     joystick.vector_changed.connect(player.set_touch_move)
+
+    emote_button = Button.new()
+    emote_button.name = "RoyaleEmoteButton"
+    emote_button.text = "EMOTE LOCKED"
+    emote_button.anchor_left = 0.0
+    emote_button.anchor_top = 0.0
+    emote_button.anchor_right = 0.0
+    emote_button.anchor_bottom = 0.0
+    emote_button.offset_left = 20
+    emote_button.offset_top = 112
+    emote_button.offset_right = 154
+    emote_button.offset_bottom = 162
+    emote_button.add_theme_font_size_override("font_size", 14)
+    emote_button.tooltip_text = "Play the Royale emote equipped on your account."
+    emote_button.pressed.connect(_play_equipped_royale_emote)
+    emote_button.visible = false
+    emote_button.disabled = true
+    hud_layer.add_child(emote_button)
 
     jump_button = Button.new()
     jump_button.text = "JUMP"
