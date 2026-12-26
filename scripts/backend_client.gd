@@ -910,7 +910,9 @@ func _on_request_completed(_result: int, response_code: int, _headers: PackedStr
     if response_code < 200 or response_code >= 300:
         var message := "Server request failed (HTTP %d)." % response_code
         if parsed is Dictionary:
-            message = str(parsed.get("message", message))
+            var error_code := str(parsed.get("code", "")).strip_edges()
+            var error_message := str(parsed.get("message", message))
+            message = (error_code + ": " + error_message) if not error_code.is_empty() else error_message
         request_failed.emit(action, message)
         return
     if not parsed is Dictionary:
