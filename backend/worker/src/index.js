@@ -1,6 +1,7 @@
 import { Matchmaker } from "./matchmaker.js";
 import { MatchInstance } from "./match_instance.js";
 import { SquadRoom } from "./squad_room.js";
+import { SquadInbox } from "./squad_inbox.js";
 import { getPlayerCollection, purchaseCollectionAsset, equipCollectionAsset } from "./collection.js";
 import { claimMasteryMilestoneReward, equipMasteryCosmetic } from "./mastery_rewards.js";
 import { claimRoyaleEmote, equipRoyaleEmote } from "./royale_emotes.js";
@@ -10,7 +11,7 @@ import { getPlayerProfile } from "./player_profile.js";
 import { searchPlayers, getFriendsOverview, sendFriendRequest, respondToFriendRequest, updatePresence } from "./friends.js";
 import { getSquadOverview, createSquad, inviteSquadFriend, respondSquadInvite, setSquadReady, leaveSquad, removeSquadMember } from "./squads.js";
 import { createLiveKitJoinGrant } from "./voice.js";
-export { Matchmaker, MatchInstance, SquadRoom };
+export { Matchmaker, MatchInstance, SquadRoom, SquadInbox };
 
 const SESSION_ISSUER = "https://zero-survivors-api";
 const SESSION_AUDIENCE = "zero-survivors-client";
@@ -508,6 +509,23 @@ async function publishSquadRefresh(env, squadId, reason) {
   }
 }
 
+async function publishSquadInvite(env, targetUserId, fromUsername) {
+  if (!targetUserId || !env.SQUAD_INBOXES || !env.SESSION_SIGNING_SECRET) return;
+  const inbox = env.SQUAD_INBOXES.get(env.SQUAD_INBOXES.idFromName(targetUserId));
+  try {
+    await inbox.fetch("https://squad-inbox/invite", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-squad-internal-secret": env.SESSION_SIGNING_SECRET
+      },
+      body: JSON.stringify({ type: "squad.invite", fromUsername })
+    });
+  } catch {
+    // The invitation is durable in D1; clients recover it through GET /v1/squad.
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -779,7 +797,9 @@ export default {
         const membership = await env.DB.prepare("SELECT squad_id AS squadId FROM player_squad_members WHERE user_id = ? LIMIT 1").bind(session.sub).first();
         const result = await inviteSquadFriend(env, session.sub, body?.username);
         if (result.sent && membership?.squadId) await publishSquadRefresh(env, membership.squadId, "invite");
-        return jsonResponse(request, { ok: true, ...result }, 201);
+        if (result.sent && result.targetUserId) await publishSquadInvite(env, result.targetUserId, result.username || "A squad leader");
+        const { targetUserId: _privateTargetUserId, ...publicResult } = result;
+        return jsonResponse(request, { ok: true, ...publicResult }, 201);
       }
       if (url.pathname === "/v1/squad/respond" && request.method === "POST") {
         const session = await requireSession(request, env);
