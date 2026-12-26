@@ -48,6 +48,8 @@ signal friend_search_received(result: Dictionary)
 signal friend_action_completed(result: Dictionary)
 signal squad_overview_received(result: Dictionary)
 signal squad_action_completed(result: Dictionary)
+signal squad_live_event_received(event: Dictionary)
+signal squad_live_connection_changed(connected: bool)
 signal voice_join_grant_received(grant: Dictionary)
 
 var base_url := ""
@@ -57,6 +59,14 @@ var http: HTTPRequest
 var pending_action := ""
 var request_active := false
 var match_socket: WebSocketPeer
+var squad_socket: WebSocketPeer
+var squad_live_desired := false
+var squad_live_was_open := false
+var squad_live_connect_started_at := 0
+var squad_live_retry_remaining := 0.0
+var squad_live_retry_delay := 1.0
+var squad_live_ping_remaining := 25.0
+var squad_live_refresh_pending := false
 var socket_connect_started_at := 0
 var socket_was_open := false
 var match_input_sequence := 0
@@ -150,9 +160,64 @@ func respond_friend_request(request_id: String, accept: bool) -> void:
 
 func get_squad() -> void:
     if not has_valid_session():
+        close_squad_live()
         request_failed.emit("squad", "Sign in to open your squad.")
         return
     _send_request("squad", "/v1/squad", {}, session_token, HTTPClient.METHOD_GET)
+
+func connect_squad_live() -> void:
+    if not has_valid_session() or not is_configured():
+        return
+    squad_live_desired = true
+    squad_live_retry_remaining = 0.0
+    _open_squad_live_socket()
+
+func close_squad_live() -> void:
+    squad_live_desired = false
+    squad_live_retry_remaining = 0.0
+    squad_live_refresh_pending = false
+    if is_instance_valid(squad_socket):
+        squad_socket.close(1000, "Squad panel closed")
+    squad_socket = null
+    if squad_live_was_open:
+        squad_live_connection_changed.emit(false)
+    squad_live_was_open = false
+
+func is_squad_live_connected() -> bool:
+    return is_instance_valid(squad_socket) and squad_socket.get_ready_state() == WebSocketPeer.STATE_OPEN
+
+func _open_squad_live_socket() -> void:
+    if not squad_live_desired or not has_valid_session() or is_instance_valid(squad_socket):
+        return
+    var socket_url := base_url.replace("https://", "wss://") + "/v1/squad/live"
+    squad_socket = WebSocketPeer.new()
+    var headers := PackedStringArray(["Authorization: Bearer " + session_token])
+    var error := squad_socket.connect_to_url(socket_url, TLSOptions.client(), PackedStringArray(), headers)
+    if error != OK:
+        squad_socket = null
+        squad_live_retry_remaining = squad_live_retry_delay
+        squad_live_retry_delay = minf(15.0, squad_live_retry_delay * 2.0)
+        return
+    squad_live_connect_started_at = Time.get_ticks_msec()
+    squad_live_was_open = false
+    squad_live_ping_remaining = 25.0
+
+func _handle_squad_live_message(raw: String) -> void:
+    var parsed = JSON.parse_string(raw)
+    if not parsed is Dictionary:
+        return
+    _sync_server_time(parsed.get("serverTime", null))
+    var event_type := str(parsed.get("type", ""))
+    if event_type == "squad.connected":
+        squad_live_was_open = true
+        squad_live_retry_delay = 1.0
+        squad_live_retry_remaining = 0.0
+        squad_live_connection_changed.emit(true)
+    elif event_type == "pong":
+        pass
+    elif event_type == "squad.refresh":
+        squad_live_event_received.emit(parsed)
+        squad_live_refresh_pending = true
 
 func create_squad() -> void:
     _send_squad_action("/v1/squad/create", {})
@@ -554,36 +619,68 @@ func _process(delta: float) -> void:
             _send_request("presence", "/v1/presence/heartbeat", {}, session_token)
     else:
         presence_heartbeat_remaining = 1.0
-    if not is_instance_valid(match_socket):
-        return
-    match_socket.poll()
-    var socket_state := match_socket.get_ready_state()
-    if socket_state == WebSocketPeer.STATE_OPEN:
-        socket_was_open = true
-        match_ping_timer -= delta
-        var now_ms := Time.get_ticks_msec()
-        if match_ping_timer <= 0.0 and match_ping_sent_at_ms == 0:
-            if match_socket.send_text(JSON.stringify({"type": "ping"})) == OK:
-                match_ping_sent_at_ms = now_ms
-                match_ping_timer = 2.0
-        elif match_ping_sent_at_ms > 0 and now_ms - match_ping_sent_at_ms > 10000:
-            match_ping_sent_at_ms = 0
-            match_ping_ms = -1
-            match_ping_updated.emit(-1, "timeout")
-            match_ping_timer = 0.0
-        while match_socket.get_available_packet_count() > 0:
-            var packet := match_socket.get_packet()
-            _handle_match_socket_message(packet.get_string_from_utf8())
-    elif socket_state == WebSocketPeer.STATE_CLOSED:
-        if socket_was_open:
-            var close_code := match_socket.get_close_code()
-            var close_reason := match_socket.get_close_reason()
-            match_socket = null
-            socket_was_open = false
-            match_instance_disconnected.emit(close_code, close_reason)
-        elif Time.get_ticks_msec() - socket_connect_started_at > 10000:
-            match_socket = null
-            request_failed.emit("match_connect", "The match server connection timed out.")
+        close_squad_live()
+
+    if is_instance_valid(match_socket):
+        match_socket.poll()
+        var socket_state := match_socket.get_ready_state()
+        if socket_state == WebSocketPeer.STATE_OPEN:
+            socket_was_open = true
+            match_ping_timer -= delta
+            var now_ms := Time.get_ticks_msec()
+            if match_ping_timer <= 0.0 and match_ping_sent_at_ms == 0:
+                if match_socket.send_text(JSON.stringify({"type": "ping"})) == OK:
+                    match_ping_sent_at_ms = now_ms
+                    match_ping_timer = 2.0
+            elif match_ping_sent_at_ms > 0 and now_ms - match_ping_sent_at_ms > 10000:
+                match_ping_sent_at_ms = 0
+                match_ping_ms = -1
+                match_ping_updated.emit(-1, "timeout")
+                match_ping_timer = 0.0
+            while match_socket.get_available_packet_count() > 0:
+                var packet := match_socket.get_packet()
+                _handle_match_socket_message(packet.get_string_from_utf8())
+        elif socket_state == WebSocketPeer.STATE_CLOSED:
+            if socket_was_open:
+                var close_code := match_socket.get_close_code()
+                var close_reason := match_socket.get_close_reason()
+                match_socket = null
+                socket_was_open = false
+                match_instance_disconnected.emit(close_code, close_reason)
+            elif Time.get_ticks_msec() - socket_connect_started_at > 10000:
+                match_socket = null
+                request_failed.emit("match_connect", "The match server connection timed out.")
+
+    if squad_live_desired and has_valid_session():
+        if is_instance_valid(squad_socket):
+            squad_socket.poll()
+            var squad_state := squad_socket.get_ready_state()
+            if squad_state == WebSocketPeer.STATE_OPEN:
+                squad_live_ping_remaining -= delta
+                if squad_live_ping_remaining <= 0.0:
+                    squad_socket.send_text("ping")
+                    squad_live_ping_remaining = 25.0
+                while squad_socket.get_available_packet_count() > 0:
+                    _handle_squad_live_message(squad_socket.get_packet().get_string_from_utf8())
+            elif squad_state == WebSocketPeer.STATE_CLOSED:
+                if squad_live_was_open:
+                    squad_socket = null
+                    squad_live_was_open = false
+                    squad_live_connection_changed.emit(false)
+                    squad_live_retry_remaining = squad_live_retry_delay
+                    squad_live_retry_delay = minf(15.0, squad_live_retry_delay * 2.0)
+                elif Time.get_ticks_msec() - squad_live_connect_started_at > 10000:
+                    squad_socket = null
+                    squad_live_retry_remaining = squad_live_retry_delay
+                    squad_live_retry_delay = minf(15.0, squad_live_retry_delay * 2.0)
+        else:
+            squad_live_retry_remaining -= delta
+            if squad_live_retry_remaining <= 0.0:
+                _open_squad_live_socket()
+
+    if squad_live_refresh_pending and not request_active and has_valid_session():
+        squad_live_refresh_pending = false
+        get_squad()
 
 func _handle_match_socket_message(raw: String) -> void:
     var parsed = JSON.parse_string(raw)
@@ -764,6 +861,11 @@ func _on_request_completed(_result: int, response_code: int, _headers: PackedStr
         "friends":
             friends_overview_received.emit(parsed)
         "squad":
+            var squad_data: Dictionary = parsed.get("squad", {}) if parsed.get("squad", {}) is Dictionary else {}
+            if squad_data.is_empty():
+                close_squad_live()
+            else:
+                connect_squad_live()
             squad_overview_received.emit(parsed)
         "squad_action":
             squad_action_completed.emit(parsed)
