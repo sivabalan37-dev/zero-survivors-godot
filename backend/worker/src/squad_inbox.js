@@ -7,7 +7,7 @@ function decodeBase64Url(value) {
   } catch { return null; }
 }
 
-async function verifyInboxSession(request, secret) {
+export async function verifyInboxSession(request, secret) {
   const match = /^Bearer\s+([^\s]+)$/i.exec(request.headers.get("authorization") || "");
   if (!match || typeof secret !== "string" || new TextEncoder().encode(secret).length < 32) return null;
   const parts = match[1].split(".");
