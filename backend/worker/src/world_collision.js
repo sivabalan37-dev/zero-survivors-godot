@@ -225,6 +225,38 @@ export function isWorldPositionBlockedAtHeight(
   );
 }
 
+// Dynamic panels are separate from static wall geometry so the doorway gaps
+// remain walkable only when the Durable Object's authoritative state is open.
+// Missing or malformed state deliberately fails closed.
+export function isBuildingDoorBlockedAtHeight(
+  x, y, z, buildingStates = {}, radius = PLAYER_COLLISION_RADIUS, height = SERVER_PLAYER_HEIGHT
+) {
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)
+    || !Number.isFinite(radius) || radius < 0 || !Number.isFinite(height) || height <= 0) return true;
+
+  const doors = [
+    {
+      id: "greenfall_house",
+      minX: -4, maxX: -2, minZ: 73.86, maxZ: 74.14,
+      minY: BASE_PLAYER_GROUND_Y, maxY: BASE_PLAYER_GROUND_Y + 2.35
+    },
+    {
+      id: "rustyard_garage",
+      minX: 64.6, maxX: 75.4, minZ: -62.15, maxZ: -61.85,
+      minY: BASE_PLAYER_GROUND_Y, maxY: BASE_PLAYER_GROUND_Y + 3.1
+    }
+  ];
+  const playerMaxY = y + height;
+  return doors.some((door) => {
+    const stored = buildingStates?.[door.id];
+    const isOpen = stored === true || stored?.isOpen === true;
+    if (isOpen) return false;
+    const overlapsHeight = playerMaxY > door.minY && y < door.maxY;
+    return overlapsHeight && insideBoxWithRadius(x, z, radius, door);
+  });
+}
+
+
 // Server-side floor surfaces for the two enterable buildings. The upper garage
 // office can only be reached through its outside stair/landing route; its height
 // is not granted merely because a player submits an X/Z coordinate inside it.
