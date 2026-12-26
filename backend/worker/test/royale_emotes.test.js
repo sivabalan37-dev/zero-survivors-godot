@@ -13,6 +13,7 @@ class FakeRoyaleDb {
     this.claims = new Map();
     this.equippedEmoteId = "";
     this.equippedAt = 0;
+    this.equippedSlots = new Map();
   }
 
   prepare(sql) {
@@ -32,8 +33,9 @@ class FakeRoyaleDb {
           const row = key ? db.claims.get(key) : null;
           return row ? { emoteId: row.emoteId, claimedAt: row.claimedAt, owned: 1 } : null;
         }
-        if (sql.includes("FROM player_equipped_royale_emotes")) {
-          return db.equippedEmoteId ? { emoteId: db.equippedEmoteId, equippedAt: db.equippedAt } : null;
+        if (sql.includes("FROM player_equipped_royale_emote_slots")) {
+          const row = [...db.equippedSlots.values()].find((entry) => entry.slot === params[1]);
+          return row || null;
         }
         return null;
       },
@@ -42,6 +44,9 @@ class FakeRoyaleDb {
           return { results: [...db.claims.values()].map((row) => ({
             trackId: row.trackId, emoteId: row.emoteId, claimedAt: row.claimedAt
           })) };
+        }
+        if (sql.includes("FROM player_equipped_royale_emote_slots")) {
+          return { results: [...db.equippedSlots.values()] };
         }
         return { results: [] };
       },
@@ -54,9 +59,11 @@ class FakeRoyaleDb {
           }
           return { meta: { changes: 0 } };
         }
-        if (sql.includes("INSERT INTO player_equipped_royale_emotes")) {
-          db.equippedEmoteId = params[1];
-          db.equippedAt = params[2];
+        if (sql.includes("INSERT INTO player_equipped_royale_emote_slots")) {
+          const [userId, slot, emoteId, equippedAt] = params;
+          db.equippedSlots.set(slot, { slot, emoteId, equippedAt });
+          if (slot === 1) db.equippedEmoteId = emoteId;
+          db.equippedAt = equippedAt;
           return { meta: { changes: 1 } };
         }
         return { meta: { changes: 0 } };
@@ -103,7 +110,7 @@ test("Diamond Royale emote needs eight verified matches and equips only after cl
     (error) => error.code === "ROYALE_EMOTE_LOCKED"
   );
   await assert.rejects(
-    equipRoyaleEmote(env, "player-2", { emoteId: "royale_diamond_salute" }),
+    equipRoyaleEmote(env, "player-2", { emoteId: "royale_diamond_salute", slot: 1 }),
     (error) => error.code === "ROYALE_EMOTE_NOT_OWNED"
   );
 
@@ -118,7 +125,7 @@ test("Diamond Royale emote needs eight verified matches and equips only after cl
 test("progress returns verified match count, guaranteed claim status and equipped emote", async () => {
   const env = makeEnv(4);
   await claimRoyaleEmote(env, "player-3", { trackId: "lucky_royale" });
-  await equipRoyaleEmote(env, "player-3", { emoteId: "royale_lucky_wave" });
+  await equipRoyaleEmote(env, "player-3", { emoteId: "royale_lucky_wave", slot: 1 });
   const progress = await getRoyaleEmoteProgress(env, "player-3");
   assert.equal(progress.verifiedMatchesPlayed, 4);
   assert.equal(progress.equippedEmoteId, "royale_lucky_wave");
