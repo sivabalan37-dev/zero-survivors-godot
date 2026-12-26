@@ -149,8 +149,8 @@ func refresh_squad() -> void:
 
 func _process(delta: float) -> void:
     if not visible:
-        if panel_was_visible and is_instance_valid(backend) and backend.has_method("close_squad_live"):
-            backend.close_squad_live()
+        if panel_was_visible and is_instance_valid(backend) and backend.has_method("close_squad_connections"):
+            backend.close_squad_connections()
         panel_was_visible = false
         return
     if not panel_was_visible:
