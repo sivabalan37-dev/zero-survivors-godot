@@ -1,4 +1,4 @@
-import { WORLD_LIMIT, PLAYER_COLLISION_RADIUS, isWorldPositionBlocked, isWorldPositionSafe } from "./world_collision.js";
+import { WORLD_LIMIT, PLAYER_COLLISION_RADIUS, BASE_PLAYER_GROUND_Y, isWorldPositionBlocked, isWorldPositionBlockedAtHeight, isWorldPositionSafe, getWorldGroundHeight } from "./world_collision.js";
 import { deleteLiveKitTeamRoom, removeLiveKitParticipant } from "./voice.js";
 import { CHARACTER_SKILLS, activateCharacterSkill, absorbShieldDamage } from "./character_skills.js";
 import { masteryXpForVerifiedMatch } from "./character_mastery.js";
@@ -240,7 +240,7 @@ export function normalizeMovementInput(payload) {
   return { seq: payload.seq, moveX, moveZ, yaw, jump: payload.jump === true };
 }
 
-function moveAxisWithCollision(position, amount, axis, walls = [], now = Date.now()) {
+function moveAxisWithCollision(position, amount, axis, walls = [], now = Date.now(), worldY = BASE_PLAYER_GROUND_Y) {
   const maxCoordinate = WORLD_LIMIT - PLAYER_COLLISION_RADIUS;
   const delta = Math.max(-maxCoordinate * 2, Math.min(maxCoordinate * 2, amount));
   const stepCount = Math.max(1, Math.ceil(Math.abs(delta) / 0.1));
@@ -251,21 +251,22 @@ function moveAxisWithCollision(position, amount, axis, walls = [], now = Date.no
     const next = Math.max(-maxCoordinate, Math.min(maxCoordinate, coordinate + increment));
     const candidateX = axis === "x" ? next : position.x;
     const candidateZ = axis === "z" ? next : position.z;
-    if (isWorldPositionBlocked(candidateX, candidateZ) || isEnergyWallBlocked(candidateX, candidateZ, PLAYER_COLLISION_RADIUS, walls, now)) break;
+    if (isWorldPositionBlockedAtHeight(candidateX, worldY, candidateZ)
+      || isEnergyWallBlocked(candidateX, candidateZ, PLAYER_COLLISION_RADIUS, walls, now)) break;
     coordinate = next;
   }
   return coordinate;
 }
 
-export function stepPlayerPosition(position, input, elapsedSeconds, speedMultiplier = 1, walls = [], now = Date.now()) {
+export function stepPlayerPosition(position, input, elapsedSeconds, speedMultiplier = 1, walls = [], now = Date.now(), worldY = BASE_PLAYER_GROUND_Y) {
   const dt = Math.max(0, Math.min(0.1, isFiniteNumber(elapsedSeconds) ? elapsedSeconds : 0));
   const safeMultiplier = isFiniteNumber(speedMultiplier) ? Math.max(0.5, Math.min(2.5, speedMultiplier)) : 1;
   const deltaX = input.moveX * PLAYER_SPEED * safeMultiplier * dt;
   const deltaZ = input.moveZ * PLAYER_SPEED * safeMultiplier * dt;
   // Resolve axes separately so a blocked direction can still slide along a wall.
-  const nextX = moveAxisWithCollision(position, deltaX, "x", walls, now);
+  const nextX = moveAxisWithCollision(position, deltaX, "x", walls, now, worldY);
   const afterX = { x: nextX, y: position.y, z: position.z };
-  const nextZ = moveAxisWithCollision(afterX, deltaZ, "z", walls, now);
+  const nextZ = moveAxisWithCollision(afterX, deltaZ, "z", walls, now, worldY);
   return { x: nextX, y: position.y, z: nextZ };
 }
 
@@ -289,30 +290,54 @@ export function convertMPToHealth(health, mp, elapsedSeconds) {
 
 export function stepPlayerPhysics(position, input, elapsedSeconds, verticalState = {}, movementModifiers = {}, walls = [], now = Date.now()) {
   const dt = Math.max(0, Math.min(0.1, isFiniteNumber(elapsedSeconds) ? elapsedSeconds : 0));
-  const groundY = isFiniteNumber(verticalState.groundY) ? verticalState.groundY : position.y;
+  const savedGroundY = isFiniteNumber(verticalState.groundY)
+    ? verticalState.groundY
+    : getWorldGroundHeight(position.x, position.z, BASE_PLAYER_GROUND_Y);
   let verticalVelocity = isFiniteNumber(verticalState.verticalVelocity) ? verticalState.verticalVelocity : 0;
   let grounded = verticalState.grounded !== false;
   const wasJumping = verticalState.previousJump === true;
-  if (input.jump && !wasJumping && grounded) {
+  const jumpStarted = input.jump && !wasJumping && grounded;
+  if (jumpStarted) {
     const jumpMultiplier = isFiniteNumber(movementModifiers.jumpMultiplier) ? Math.max(0.75, Math.min(2.0, movementModifiers.jumpMultiplier)) : 1;
     verticalVelocity = JUMP_SPEED * jumpMultiplier;
     grounded = false;
   }
+
+  const horizontal = stepPlayerPosition(
+    position, input, dt, movementModifiers.speedMultiplier || 1, walls, now, position.y
+  );
+  const targetGroundY = getWorldGroundHeight(horizontal.x, horizontal.z, savedGroundY);
+  let y = position.y;
+
+  if (grounded && !jumpStarted) {
+    const rise = targetGroundY - position.y;
+    // Follow the server-defined stair treads, but do not snap up onto the upper
+    // floor from below. A lower target is a ledge and must be descended by gravity.
+    if (rise >= -0.48 && rise <= STEP_UP_LIMIT) {
+      y = targetGroundY;
+      verticalVelocity = 0;
+      grounded = true;
+    } else {
+      grounded = false;
+      verticalVelocity = 0;
+    }
+  }
+
   if (!grounded) {
     verticalVelocity -= WORLD_GRAVITY * dt;
+    y += verticalVelocity * dt;
+    if (y <= targetGroundY) {
+      y = targetGroundY;
+      verticalVelocity = 0;
+      grounded = true;
+    }
   }
-  let y = position.y + verticalVelocity * dt;
-  if (y <= groundY) {
-    y = groundY;
-    verticalVelocity = 0;
-    grounded = true;
-  }
-  const horizontal = stepPlayerPosition(position, input, dt, movementModifiers.speedMultiplier || 1, walls, now);
+
   return {
     position: { x: horizontal.x, y, z: horizontal.z },
     verticalVelocity,
     grounded,
-    groundY,
+    groundY: targetGroundY,
     previousJump: input.jump === true
   };
 }
