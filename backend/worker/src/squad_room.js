@@ -60,8 +60,8 @@ export class SquadRoom {
         const membership = await this.env.DB.prepare(
           "SELECT squad_id AS squadId FROM player_squad_members WHERE user_id = ? LIMIT 1"
         ).bind(attachment.userId || "").first();
-        if (!membership?.squadId) {
-          try { socket.close(4001, "Squad membership ended"); } catch {}
+        if (!membership?.squadId || membership.squadId !== attachment.squadId) {
+          try { socket.close(4001, "Squad membership changed"); } catch {}
           continue;
         }
         try { socket.send(JSON.stringify({ ...event, serverTime: Date.now() })); } catch {}
@@ -81,7 +81,7 @@ export class SquadRoom {
     const client = pair[0];
     const server = pair[1];
     this.ctx.acceptWebSocket(server, [userId]);
-    server.serializeAttachment({ userId });
+    server.serializeAttachment({ userId, squadId: membership.squadId });
     server.send(JSON.stringify({ type: "squad.connected", squadId: membership.squadId, serverTime: Date.now() }));
     return new Response(null, { status: 101, webSocket: client });
   }
