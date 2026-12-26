@@ -1,0 +1,32 @@
+# Squad Live Events
+
+## Server foundation
+
+The authenticated lobby socket is exposed at `GET /v1/squad/live` with a WebSocket upgrade. The client must provide its normal game session as a Bearer token. The Worker verifies the session and resolves the squad from D1; clients cannot choose a squad ID.
+
+Each squad is routed to its own `SquadRoom` Durable Object. The Durable Object verifies the session again and confirms the player still has a squad membership before accepting the socket. A socket is attached to the squad that authorized it; if the player's membership changes, later refresh broadcasts close the stale socket.
+
+## Event protocol
+
+On connection the server sends:
+
+```json
+{"type":"squad.connected","squadId":"...","serverTime":0}
+```
+
+After successful squad actions, connected members receive a lightweight refresh hint:
+
+```json
+{"type":"squad.refresh","reason":"ready","serverTime":0}
+```
+
+Reasons currently emitted: `created`, `invite`, `joined`, `ready`, `removed`, and `left`. Clients should refresh the authoritative roster with `GET /v1/squad`; the event itself is not a replacement for server state.
+
+Clients may send the literal text `ping` and receive `pong`. Other client messages are rejected. All state mutations continue through authenticated HTTP endpoints.
+
+## Current scope and limitations
+
+- This is the Worker-side connection and refresh-event foundation.
+- Godot client connection, reconnect/backoff, and UI refresh handling are not yet connected.
+- Incoming invitation recipients are not yet pushed because they are not members of the inviter's squad room; the existing squad overview endpoint remains the source for incoming invites.
+- This change does not deploy the Worker or apply any D1 migration.
