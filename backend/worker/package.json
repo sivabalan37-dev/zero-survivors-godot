@@ -6,7 +6,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "check": "node --check src/index.js && node --check src/character_mastery.js && node --check src/player_profile.js && node --check src/voice.js && node --check src/matchmaker.js && node --check src/match_instance.js && node --check src/character_skills.js && node --check src/world_collision.js && node --check src/game_items.js && node --check src/collection.js && node --check src/combat_rules.js && node --check src/storm_rules.js && node --check src/energy_wall_rules.js",
+    "check": "node --check src/index.js && node --check src/squad_room.js && node --check src/character_mastery.js && node --check src/player_profile.js && node --check src/voice.js && node --check src/matchmaker.js && node --check src/match_instance.js && node --check src/character_skills.js && node --check src/world_collision.js && node --check src/game_items.js && node --check src/collection.js && node --check src/combat_rules.js && node --check src/storm_rules.js && node --check src/energy_wall_rules.js",
     "test": "node --test test/*.test.js"
   }
 }
