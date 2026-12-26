@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHash, webcrypto } from "node:crypto";
+import { createHash } from "node:crypto";
 import { Matchmaker } from "../src/matchmaker.js";
 import { MatchInstance } from "../src/match_instance.js";
 
@@ -149,13 +149,11 @@ function makeAuthorization(ticket, playerId, grantHash) {
 }
 
 test("matchmaking assignment admits a player and reconnect replaces the old socket safely", async () => {
-  const originalCrypto = globalThis.crypto;
   const OriginalResponse = globalThis.Response;
   const originalPair = globalThis.WebSocketPair;
 
   // Workers support WebSocketPair and 101 upgrade Responses. Node's built-in
   // Response does not, so the test substitutes only those two platform edges.
-  globalThis.crypto = webcrypto;
   globalThis.WebSocketPair = MockWebSocketPair;
   globalThis.Response = class WorkerCompatibleResponse extends OriginalResponse {
     constructor(body, init = {}) {
@@ -272,7 +270,6 @@ test("matchmaking assignment admits a player and reconnect replaces the old sock
     assert.equal(healthBody.playerCount, 1);
     assert.equal(healthBody.onlineCount, 1);
   } finally {
-    globalThis.crypto = originalCrypto;
     globalThis.Response = OriginalResponse;
     if (originalPair === undefined) {
       delete globalThis.WebSocketPair;
