@@ -924,6 +924,7 @@ func _on_request_completed(_result: int, response_code: int, _headers: PackedStr
                 session_expires_at = 0
                 request_failed.emit(action, "The server did not return a valid game session.")
             else:
+                connect_squad_inbox()
                 session_created.emit(session_token, session_expires_at)
         "username":
             username_claimed.emit(str(parsed.get("username", "")))
