@@ -2604,22 +2604,26 @@ test("authoritative movement transaction blocks the house door until its stored 
       if (isOpen) storage.data.set("building:greenfall_house", {
         buildingId: "greenfall_house", isOpen: true, revision: 1, updatedAt: now
       });
+      const packets = [];
       const socket = {
         deserializeAttachment: () => ({ playerId: "firebase-user-001", connectionId: "door-movement-connection" }),
-        send: () => {}
+        send: (raw) => packets.push(JSON.parse(raw))
       };
       state.sockets.push(socket);
       await instance.webSocketMessage(socket, JSON.stringify({ type: "input", seq: 1, moveX: 0, moveZ: 1, yaw: 0 }));
+      const afterFirstInput = await storage.get("player:firebase-user-001");
       now += 20;
       await instance.webSocketMessage(socket, JSON.stringify({ type: "input", seq: 2, moveX: 0, moveZ: 1, yaw: 0 }));
-      return (await storage.get("player:firebase-user-001")).position.z;
+      const afterSecondInput = await storage.get("player:firebase-user-001");
+      return { z: afterSecondInput.position.z, savedMoveZ: afterFirstInput.input?.moveZ, packets };
     }
 
-    const closedPosition = await moveOnceWithDoor(false);
+    const closedResult = await moveOnceWithDoor(false);
     now += 100;
-    const openPosition = await moveOnceWithDoor(true);
-    assert.equal(closedPosition, 73.3, "closed door prevents movement through the doorway");
-    assert.ok(openPosition > closedPosition, "open door allows authoritative movement through");
+    const openResult = await moveOnceWithDoor(true);
+    assert.equal(closedResult.z, 73.3, "closed door prevents movement through the doorway");
+    assert.ok(openResult.z > closedResult.z,
+      `open door allows authoritative movement through (open=${openResult.z}, closed=${closedResult.z}, input=${openResult.savedMoveZ}, packets=${JSON.stringify(openResult.packets)})`);
   } finally {
     Date.now = originalNow;
   }
