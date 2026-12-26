@@ -287,7 +287,11 @@ func _on_squad_received(result: Dictionary) -> void:
     leave_button.disabled = not squad_exists
     invite_button.disabled = not leader_mode
     invite_input.editable = leader_mode
-    status_label.text = "Squad synced • %d/4 members. • LIVE" % (squad.get("members", []).size() if squad_exists else 0) if backend.is_squad_live_connected() else "Squad synced • %d/4 members. • RECONNECTING" % (squad.get("members", []).size() if squad_exists else 0)
+    var member_count := squad.get("members", []).size() if squad_exists else 0
+    if backend.is_squad_live_connected():
+        status_label.text = "Squad synced • %d/4 members. • LIVE" % member_count
+    else:
+        status_label.text = "Squad synced • %d/4 members. • RECONNECTING" % member_count
 
 func _preview_squad_member(username: String, character_id: String, emote_id: String) -> void:
     if is_instance_valid(emote_preview_stage):
