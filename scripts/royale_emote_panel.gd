@@ -331,15 +331,5 @@ func _on_request_failed(action: String, message: String) -> void:
         status_label.text = message
         refresh_button.disabled = false
         refresh_button.text = "↻ RETRY"
-        for track_id in claim_buttons:
-            var track_data := _get_track_data(track_id)
-            if track_data.is_empty():
-                continue
-            var unlocked := int(track_data.requiredMatches) <= int(matches_label.text.get_slice("•", 1).strip_edges().to_int())
-            claim_buttons[track_id].disabled = bool(track_data.get("claimed", false)) or not unlocked
-
-func _get_track_data(track_id: String) -> Dictionary:
-    for track in TRACKS:
-        if str(track.trackId) == track_id:
-            return track
-    return {}
+        if action != "collection" and is_instance_valid(backend) and backend.has_valid_session():
+            backend.get_collection()
