@@ -40,6 +40,10 @@
       {
         "name": "SQUAD_ROOMS",
         "class_name": "SquadRoom"
+      },
+      {
+        "name": "SQUAD_INBOXES",
+        "class_name": "SquadInbox"
       }
     ]
   },
@@ -47,6 +51,10 @@
     {
       "tag": "squad-room-v1",
       "new_sqlite_classes": ["SquadRoom"]
+    },
+    {
+      "tag": "squad-inbox-v1",
+      "new_sqlite_classes": ["SquadInbox"]
     }
   ],
   "exports": {
@@ -59,6 +67,10 @@
       "storage": "sqlite"
     },
     "SquadRoom": {
+      "type": "durable-object",
+      "storage": "sqlite"
+    },
+    "SquadInbox": {
       "type": "durable-object",
       "storage": "sqlite"
     }
