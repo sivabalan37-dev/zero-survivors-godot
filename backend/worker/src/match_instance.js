@@ -18,7 +18,8 @@ const MAX_HEALTH = 200;
 const MAX_MP = 200;
 const MP_TO_HP_RATE = 0.5;
 const MAX_DAMAGE_PER_EVENT = 100;
-const MAX_LOOT_DROPS = 24;
+const MAX_LOOT_DROPS = 30;
+const BASE_WORLD_LOOT_DROPS = 24;
 const LOOT_PICKUP_RADIUS = 4.5;
 const LOOT_SPAWN_MIN_SPACING = 16;
 const LOOT_CONTENTS = [
@@ -38,7 +39,7 @@ function buildLootSeeds() {
     }
   }
   const selected = [];
-  const target = Math.min(MAX_LOOT_DROPS, candidates.length);
+  const target = Math.min(BASE_WORLD_LOOT_DROPS, candidates.length);
   for (let slot = 0; slot < target; slot++) {
     const centerIndex = Math.floor(slot * (candidates.length - 1) / Math.max(1, target - 1));
     let chosen = null;
@@ -66,7 +67,17 @@ function buildLootSeeds() {
   });
 }
 
-const LOOT_SEEDS = buildLootSeeds();
+// Fixed indoor supply points match the walkable ground floors in the Greenfall
+// residence and Rustyard garage. The server owns these IDs, items and positions.
+const BUILDING_LOOT_SEEDS = [
+  { dropId: "loot_25", itemId: "pulse_cell", amount: 36, position: { x: -4.3, y: 0.25, z: 65.9 }, claimed: false, createdAt: 0 },
+  { dropId: "loot_26", itemId: "field_kit", amount: 1, position: { x: -1.5, y: 0.25, z: 65.7 }, claimed: false, createdAt: 0 },
+  { dropId: "loot_27", itemId: "barrier_pod", amount: 1, position: { x: -4.2, y: 0.25, z: 72.1 }, claimed: false, createdAt: 0 },
+  { dropId: "loot_28", itemId: "energy_cell", amount: 24, position: { x: 66.0, y: 0.25, z: -65.5 }, claimed: false, createdAt: 0 },
+  { dropId: "loot_29", itemId: "armor_plate", amount: 1, position: { x: 75.0, y: 0.25, z: -72.5 }, claimed: false, createdAt: 0 },
+  { dropId: "loot_30", itemId: "nova_repeater", amount: 1, position: { x: 75.0, y: 0.25, z: -65.5 }, claimed: false, createdAt: 0 }
+];
+const LOOT_SEEDS = [...buildLootSeeds(), ...BUILDING_LOOT_SEEDS];
 const AIRDROP_SCHEDULE = [
   { id: "loot_90", atMs: 120_000, seedIndex: 3, itemId: "nova_repeater", amount: 1 },
   { id: "loot_91", atMs: 300_000, seedIndex: 11, itemId: "pulse_carbine", amount: 1 },
@@ -1282,13 +1293,20 @@ export class MatchInstance {
   }
 
   async getLootSnapshot() {
+    // Idempotently backfill new loot points into matches initialized by an older
+    // Worker version, without resetting claimed drops or refreshing inventory.
     await this.storage.transaction(async (txn) => {
-      if (await txn.get("loot:seeded")) return;
-      const createdAt = Date.now();
+      const seeded = await txn.get("loot:seeded");
+      const createdAt = Number.isSafeInteger(seeded?.createdAt) ? seeded.createdAt : Date.now();
       for (const seed of LOOT_SEEDS) {
-        await txn.put("loot:drop:" + seed.dropId, { ...seed, createdAt });
+        const key = "loot:drop:" + seed.dropId;
+        if (!(await txn.get(key))) {
+          await txn.put(key, { ...seed, createdAt });
+        }
       }
-      await txn.put("loot:seeded", { createdAt, count: LOOT_SEEDS.length });
+      if (!seeded || seeded.count !== LOOT_SEEDS.length) {
+        await txn.put("loot:seeded", { createdAt, count: LOOT_SEEDS.length });
+      }
     });
     const stored = await this.storage.list({ prefix: "loot:drop:", limit: MAX_LOOT_DROPS + AIRDROP_SCHEDULE.length });
     return [...stored.values()]
