@@ -63,6 +63,8 @@ function authorization(overrides = {}) {
     matchId,
     instanceId,
     ticketId: "ticket-12345678",
+    characterId: "kael_vanguard",
+    petId: "",
     team: {
       teamId: matchId + "_team_01",
       teamIndex: 1,
@@ -143,7 +145,8 @@ test("accepts a valid team ID belonging to the active match", async () => {
     userId: "firebase-user-001", matchId, teamId
   });
   assert.equal(response.status, 200);
-  assert.equal(response.body.eligible, true);
+  const result = await response.json();
+  assert.equal(result.eligible, true);
 });
 
 test("rejects malformed or cross-match team IDs for voice eligibility", async () => {
@@ -950,7 +953,7 @@ test("server damage broadcasts shield-break and health state without client auth
   assert.equal(event.eliminated, false);
 });
 
-test("online WebSocket character selection and skill activation are server validated", async () => {
+test("online WebSocket character selection cannot replace the server loadout", async () => {
   const { instance, storage, state } = makeInstance();
   storage.data.set("player:skill-player", {
     playerId: "skill-player",
@@ -974,16 +977,20 @@ test("online WebSocket character selection and skill activation are server valid
   await instance.webSocketMessage(socket, JSON.stringify({
     type: "character_select", characterId: "mira_tide"
   }));
-  assert.equal((await storage.get("player:skill-player")).characterId, "mira_tide");
+  const selectedPlayer = await storage.get("player:skill-player");
+  assert.equal(selectedPlayer.characterId, "kael_vanguard");
+  assert.equal(messages.some((packet) => packet.type === "error" && packet.code === "CHARACTER_LOADOUT_LOCKED"), true);
+
   await instance.webSocketMessage(socket, JSON.stringify({ type: "skill_activate" }));
   const player = await storage.get("player:skill-player");
-  assert.equal(player.health, 180);
+  assert.equal(player.characterId, "kael_vanguard");
+  assert.equal(player.activeSkill.type, "speed");
   assert.ok(player.skillCooldownUntil > Date.now());
   assert.equal(messages.some((packet) => packet.type === "skill_activated"), true);
 
   await instance.webSocketMessage(socket, JSON.stringify({ type: "skill_activate" }));
   assert.equal(messages.some((packet) => packet.code === "SKILL_ON_COOLDOWN"), true);
-  assert.equal((await storage.get("player:skill-player")).health, 180);
+  assert.equal((await storage.get("player:skill-player")).characterId, "kael_vanguard");
 });
 
 

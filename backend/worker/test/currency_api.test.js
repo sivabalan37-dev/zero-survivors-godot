@@ -11,6 +11,15 @@ function fakeDb() {
     calls,
     prepare(sql) {
       return {
+        async all() {
+          const values = [];
+          calls.push({ sql, values, kind: "all" });
+          if (sql.includes("FROM currency_shop_packs")) return { results: [] };
+          if (sql.includes("FROM currency_spend_items")) {
+            return { results: [{ itemId: "field_kit", currency: "gold_coins", cost: 75 }] };
+          }
+          return { results: [] };
+        },
         bind(...values) {
           return {
             async run() { calls.push({ sql, values, kind: "run" }); return { success: true }; },
