@@ -273,7 +273,7 @@ func _on_collection_received(collection: Dictionary) -> void:
             var emote_id := str(entry.get("emoteId", ""))
             if slot_number >= 1 and slot_number <= 4 and emote_id in ["royale_lucky_wave", "royale_diamond_salute"]:
                 equipped_slots[slot_number] = emote_id
-    var slot_summary: Array[String] = []
+    var slot_summary := PackedStringArray()
     for slot_number in range(1, 5):
         slot_summary.append("SLOT %d: %s" % [slot_number, _emote_display_name(str(equipped_slots.get(slot_number, "")))])
     equipped_slots_label.text = "SAVED LOADOUT  •  " + "  •  ".join(slot_summary)
@@ -367,15 +367,11 @@ func _on_emote_claim_completed(result: Dictionary) -> void:
     status_label.text = "%s unlocked and saved!" % str(result.get("emoteName", "Emote"))
     refresh_button.disabled = false
     refresh_button.text = "↻ REFRESH"
-    if is_instance_valid(backend) and backend.has_valid_session():
-        backend.get_collection()
 
 func _on_emote_equip_completed(result: Dictionary) -> void:
     status_label.text = "Saved %s in slot %d." % [str(result.get("emoteId", "")), int(result.get("slot", 1))]
     refresh_button.disabled = false
     refresh_button.text = "↻ REFRESH"
-    if is_instance_valid(backend) and backend.has_valid_session():
-        backend.get_collection()
 
 func _on_request_failed(action: String, message: String) -> void:
     if action in ["collection", "royale_emote_claim", "royale_emote_equip"]:
