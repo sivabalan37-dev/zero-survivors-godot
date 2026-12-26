@@ -2585,3 +2585,42 @@ test("building state snapshot seeds closed defaults and returns each supported b
   assert.deepEqual(snapshot.map((entry) => entry.buildingId), ["greenfall_house", "rustyard_garage"]);
   assert.equal(snapshot.every((entry) => entry.isOpen === false && entry.revision === 0), true);
 });
+
+
+test("authoritative movement transaction blocks the house door until its stored state is open", async () => {
+  const originalNow = Date.now;
+  let now = 50_000;
+  Date.now = () => now;
+  try {
+    async function moveOnceWithDoor(isOpen) {
+      const { instance, storage, state } = makeInstance();
+      storage.data.set("player:firebase-user-001", {
+        playerId: "firebase-user-001", connectionId: "door-movement-connection",
+        connected: true, eliminated: false, vehicleId: "",
+        position: { x: -3, y: 1.2, z: 73.3 }, rotationY: 0,
+        groundY: 1.2, verticalVelocity: 0, grounded: true, previousJump: false,
+        lastInputSeq: 0, lastMessageAt: 0, lastInputAt: 0, lastSimulatedAt: now
+      });
+      if (isOpen) storage.data.set("building:greenfall_house", {
+        buildingId: "greenfall_house", isOpen: true, revision: 1, updatedAt: now
+      });
+      const socket = {
+        deserializeAttachment: () => ({ playerId: "firebase-user-001", connectionId: "door-movement-connection" }),
+        send: () => {}
+      };
+      state.sockets.push(socket);
+      await instance.webSocketMessage(socket, JSON.stringify({ type: "move", seq: 1, moveX: 0, moveZ: 1, yaw: 0 }));
+      now += 20;
+      await instance.webSocketMessage(socket, JSON.stringify({ type: "move", seq: 2, moveX: 0, moveZ: 1, yaw: 0 }));
+      return (await storage.get("player:firebase-user-001")).position.z;
+    }
+
+    const closedPosition = await moveOnceWithDoor(false);
+    now += 100;
+    const openPosition = await moveOnceWithDoor(true);
+    assert.equal(closedPosition, 73.3, "closed door prevents movement through the doorway");
+    assert.ok(openPosition > closedPosition, "open door allows authoritative movement through");
+  } finally {
+    Date.now = originalNow;
+  }
+});
