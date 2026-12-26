@@ -1,7 +1,7 @@
 extends Area3D
 ## Touch-to-collect world pickup. Server validation will replace client authority online.
 
-@export_enum("light_ammo","energy_cell","field_kit","armor_plate","barrier_pod","viper_rifle") var item_id := "light_ammo"
+@export_enum("light_ammo","energy_cell","field_kit","armor_plate","barrier_pod","pulse_carbine","nova_repeater","pulse_cell","nova_charge","viper_rifle") var item_id := "light_ammo"
 @export_range(1, 180, 1) var amount := 30
 @export var display_label := ""
 
@@ -43,7 +43,7 @@ func _build_visual() -> void:
 
 func _item_color() -> Color:
     match item_id:
-        "light_ammo", "energy_cell":
+        "light_ammo", "energy_cell", "pulse_cell":
             return Color(0.25,0.7,0.95)
         "field_kit":
             return Color(0.25,0.85,0.48)
@@ -51,7 +51,7 @@ func _item_color() -> Color:
             return Color(0.65,0.7,0.78)
         "barrier_pod":
             return Color(0.15,0.9,0.9)
-        "viper_rifle":
+        "pulse_carbine", "nova_repeater", "nova_charge", "viper_rifle":
             return Color(0.95,0.68,0.22)
         _:
             return Color.WHITE
