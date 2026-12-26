@@ -136,6 +136,8 @@ var currency_shop_panel: Control
 var collection_panel: Control
 var royale_emote_panel: Control
 var emote_button: Button
+var emote_slot_menu: PopupMenu
+var selected_royale_emote_slot := 1
 var equipped_royale_emote_id := ""
 var emote_action_pending := false
 var missions_panel: Control
@@ -586,12 +588,15 @@ func _on_royale_collection_received(collection: Dictionary) -> void:
         emote_button.disabled = equipped_royale_emote_id.is_empty() or not player.network_mode_enabled
         emote_button.text = "EMOTE" if not equipped_royale_emote_id.is_empty() else "EMOTE LOCKED"
 
-func _play_equipped_royale_emote() -> void:
-    if equipped_royale_emote_id.is_empty():
-        _set_status("EQUIP A ROYALE EMOTE IN THE LOBBY FIRST.")
-        return
-    if not is_instance_valid(backend_client) or not backend_client.play_equipped_royale_emote():
-        _set_status("EMOTE COULD NOT BE SENT • CHECK YOUR CONNECTION.")
+func _open_royale_emote_wheel() -> void:
+    if is_instance_valid(emote_slot_menu):
+        emote_slot_menu.position = Vector2i(24, 168)
+        emote_slot_menu.popup()
+
+func _play_royale_emote_slot(slot: int) -> void:
+    selected_royale_emote_slot = slot
+    if not is_instance_valid(backend_client) or not backend_client.play_equipped_royale_emote(slot):
+        _set_status("THAT EMOTE SLOT IS EMPTY OR THE CONNECTION IS UNAVAILABLE.")
         return
     emote_action_pending = true
     if is_instance_valid(emote_button):
@@ -3446,7 +3451,12 @@ func _build_touch_controls() -> void:
     emote_button.offset_bottom = 162
     emote_button.add_theme_font_size_override("font_size", 14)
     emote_button.tooltip_text = "Play the Royale emote equipped on your account."
-    emote_button.pressed.connect(_play_equipped_royale_emote)
+    emote_button.pressed.connect(_open_royale_emote_wheel)
+    emote_slot_menu = PopupMenu.new()
+    for slot_index in range(1, 5):
+        emote_slot_menu.add_item("EMOTE SLOT %d" % slot_index, slot_index)
+    emote_slot_menu.id_pressed.connect(_play_royale_emote_slot)
+    hud_layer.add_child(emote_slot_menu)
     emote_button.visible = false
     emote_button.disabled = true
     hud_layer.add_child(emote_button)
