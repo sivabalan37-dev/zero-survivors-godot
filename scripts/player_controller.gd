@@ -144,6 +144,11 @@ func _process(delta: float) -> void:
         var follow_position := global_position
         if network_eliminated and is_instance_valid(spectator_target) and spectator_target.visible:
             follow_position = spectator_target.global_position
+            camera_pivot.global_rotation.y = lerp_angle(
+                camera_pivot.global_rotation.y,
+                spectator_target.global_rotation.y,
+                1.0 - exp(-camera_follow_speed * delta)
+            )
         var target := follow_position + Vector3.UP * 1.45
         camera_pivot.global_position = camera_pivot.global_position.lerp(target, 1.0 - exp(-camera_follow_speed * delta))
 
@@ -272,6 +277,9 @@ func configure_multiplayer_backend(value: Node) -> void:
 
 func enter_network_match(player_info: Dictionary) -> void:
     network_mode_enabled = true
+    spectator_target = null
+    if is_instance_valid(camera_pivot):
+        camera_pivot.rotation.y = yaw
     var position_data: Dictionary = player_info.get("position", {}) if player_info.get("position", {}) is Dictionary else {}
     var server_position := Vector3(
         float(position_data.get("x", global_position.x)),
@@ -309,6 +317,8 @@ func apply_authoritative_status(health: int, max_health: int, mp: float, max_mp:
 
 func set_spectator_target(target: Node3D) -> void:
     spectator_target = target
+    if network_eliminated and is_instance_valid(target) and is_instance_valid(camera_pivot):
+        camera_pivot.global_rotation.y = target.global_rotation.y
 
 func exit_network_match() -> void:
     network_mode_enabled = false
