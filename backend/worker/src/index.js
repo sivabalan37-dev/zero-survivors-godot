@@ -691,6 +691,8 @@ export default {
         const session = await requireSession(request, env);
         const body = await readJson(request);
         const result = await equipRoyaleEmote(env, session.sub, body);
+        const membership = await env.DB.prepare("SELECT squad_id AS squadId FROM player_squad_members WHERE user_id = ? LIMIT 1").bind(session.sub).first();
+        if (membership?.squadId) await publishSquadRefresh(env, membership.squadId, "loadout");
         return jsonResponse(request, { ok: true, ...result });
       }
 
@@ -705,6 +707,8 @@ export default {
         const session = await requireSession(request, env);
         const body = await readJson(request);
         const result = await equipCollectionAsset(env, session.sub, body);
+        const membership = await env.DB.prepare("SELECT squad_id AS squadId FROM player_squad_members WHERE user_id = ? LIMIT 1").bind(session.sub).first();
+        if (membership?.squadId) await publishSquadRefresh(env, membership.squadId, "loadout");
         return jsonResponse(request, { ok: true, ...result });
       }
 
