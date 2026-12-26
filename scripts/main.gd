@@ -3956,6 +3956,14 @@ func _return_to_lobby_after_match() -> void:
             remote.queue_free()
     remote_players.clear()
     elimination_crates.clear()
+    _on_loot_state_updated({"drops": [], "crates": []})
+    _on_airdrop_state_updated([])
+    _on_energy_wall_state_updated([])
+    _on_vehicle_state_updated([])
+    active_airdrop_states.clear()
+    known_airdrop_ids.clear()
+    server_inventory.clear()
+    received_first_loot_state = false
     local_player_ref = ""
     local_team_index = -1
     spectator_target_ref = ""
