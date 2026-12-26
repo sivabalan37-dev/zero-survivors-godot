@@ -2,7 +2,7 @@ name: ZERO SURVIVORS Worker checks
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'feature/**']
     paths:
       - "backend/worker/**"
       - ".github/workflows/worker-checks.yml"
