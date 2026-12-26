@@ -24,6 +24,7 @@ const WEAPON_CATALOG_PANEL_SCRIPT := preload("res://scripts/weapon_catalog_panel
 const CURRENCY_SHOP_PANEL_SCRIPT := preload("res://scripts/currency_shop_panel.gd")
 const COLLECTION_PANEL_SCRIPT := preload("res://scripts/collection_panel.gd")
 const ROYALE_EMOTE_PANEL_SCRIPT := preload("res://scripts/royale_emote_panel.gd")
+const ROYALE_EMOTE_WHEEL_SCRIPT := preload("res://scripts/royale_emote_wheel.gd")
 const MISSIONS_PANEL_SCRIPT := preload("res://scripts/missions_panel.gd")
 const MATCH_HISTORY_PANEL_SCRIPT := preload("res://scripts/match_history_panel.gd")
 const PLAYER_PROFILE_PANEL_SCRIPT := preload("res://scripts/player_profile_panel.gd")
@@ -136,7 +137,7 @@ var currency_shop_panel: Control
 var collection_panel: Control
 var royale_emote_panel: Control
 var emote_button: Button
-var emote_slot_menu: PopupMenu
+var emote_wheel: Control
 var selected_royale_emote_slot := 1
 var equipped_royale_emote_slots: Array = []
 var equipped_royale_emote_id := ""
@@ -244,8 +245,9 @@ func _process(delta: float) -> void:
         lobby_hub.visible = not online_match
     if is_instance_valid(emote_button):
         emote_button.visible = online_match
-        emote_button.disabled = not online_match or equipped_royale_emote_id.is_empty() or emote_action_pending
-        emote_button.text = "EMOTE" if not equipped_royale_emote_id.is_empty() else "EMOTE LOCKED"
+        var has_saved_emotes := _has_equipped_royale_emote_slots()
+        emote_button.disabled = not online_match or not has_saved_emotes or emote_action_pending
+        emote_button.text = "EMOTES  •  %d" % equipped_royale_emote_slots.size() if has_saved_emotes else "EMOTE LOCKED"
     lobby_account_status_elapsed -= delta
     if lobby_account_status_elapsed <= 0.0 and is_instance_valid(lobby_account_status_label):
         lobby_account_status_elapsed = 2.0
@@ -588,19 +590,39 @@ func _on_royale_collection_received(collection: Dictionary) -> void:
         equipped_royale_emote_id = str(equipped_royale_emote_slots[0].get("emoteId", ""))
     if is_instance_valid(backend_client):
         backend_client.equipped_royale_emote_id = equipped_royale_emote_id
+    if is_instance_valid(emote_wheel):
+        emote_wheel.call("set_loadout", equipped_royale_emote_slots)
     if is_instance_valid(emote_button):
-        emote_button.disabled = equipped_royale_emote_slots.is_empty() or not player.network_mode_enabled
-        emote_button.text = "EMOTE" if not equipped_royale_emote_slots.is_empty() else "EMOTE LOCKED"
+        emote_button.disabled = not _has_equipped_royale_emote_slots() or not is_instance_valid(player) or not player.network_mode_enabled
+        emote_button.text = "EMOTES  •  %d" % equipped_royale_emote_slots.size() if _has_equipped_royale_emote_slots() else "EMOTE LOCKED"
+
+func _has_equipped_royale_emote_slots() -> bool:
+    for slot_data in equipped_royale_emote_slots:
+        if slot_data is Dictionary and str(slot_data.get("emoteId", "")) in ["royale_lucky_wave", "royale_diamond_salute"]:
+            return true
+    return false
+
+func _is_royale_emote_slot_equipped(slot: int) -> bool:
+    for slot_data in equipped_royale_emote_slots:
+        if slot_data is Dictionary and int(slot_data.get("slot", 0)) == slot:
+            return str(slot_data.get("emoteId", "")) in ["royale_lucky_wave", "royale_diamond_salute"]
+    return false
 
 func _open_royale_emote_wheel() -> void:
-    if is_instance_valid(emote_slot_menu):
-        emote_slot_menu.position = Vector2i(24, 168)
-        emote_slot_menu.popup()
+    if not _has_equipped_royale_emote_slots():
+        _set_status("EQUIP AN UNLOCKED EMOTE IN THE LOBBY FIRST.")
+        return
+    if is_instance_valid(emote_wheel):
+        emote_wheel.call("set_loadout", equipped_royale_emote_slots)
+        emote_wheel.call("open_wheel")
 
 func _play_royale_emote_slot(slot: int) -> void:
     selected_royale_emote_slot = slot
+    if not _is_royale_emote_slot_equipped(slot):
+        _set_status("THAT EMOTE SLOT IS EMPTY. EQUIP ONE IN THE LOBBY.")
+        return
     if not is_instance_valid(backend_client) or not backend_client.play_equipped_royale_emote(slot):
-        _set_status("THAT EMOTE SLOT IS EMPTY OR THE CONNECTION IS UNAVAILABLE.")
+        _set_status("EMOTE COULD NOT BE SENT • CHECK YOUR CONNECTION.")
         return
     emote_action_pending = true
     if is_instance_valid(emote_button):
@@ -611,7 +633,7 @@ func _on_royale_emote_failed(details: Dictionary) -> void:
     var code := str(details.get("code", "EMOTE_ACTION_REJECTED"))
     _set_status("EMOTE NOT PLAYED • %s" % code)
     if is_instance_valid(emote_button):
-        emote_button.disabled = equipped_royale_emote_slots.is_empty()
+        emote_button.disabled = not _has_equipped_royale_emote_slots()
 
 func _on_royale_emote_played(details: Dictionary) -> void:
     var player_ref := str(details.get("playerRef", ""))
@@ -3456,14 +3478,14 @@ func _build_touch_controls() -> void:
     emote_button.add_theme_font_size_override("font_size", 14)
     emote_button.tooltip_text = "Play the Royale emote equipped on your account."
     emote_button.pressed.connect(_open_royale_emote_wheel)
-    emote_slot_menu = PopupMenu.new()
-    for slot_index in range(1, 5):
-        emote_slot_menu.add_item("EMOTE SLOT %d" % slot_index, slot_index)
-    emote_slot_menu.id_pressed.connect(_play_royale_emote_slot)
-    hud_layer.add_child(emote_slot_menu)
     emote_button.visible = false
     emote_button.disabled = true
     hud_layer.add_child(emote_button)
+
+    emote_wheel = ROYALE_EMOTE_WHEEL_SCRIPT.new()
+    emote_wheel.name = "RoyaleEmoteWheel"
+    emote_wheel.slot_selected.connect(_play_royale_emote_slot)
+    hud_layer.add_child(emote_wheel)
 
     jump_button = Button.new()
     jump_button.text = "JUMP"
