@@ -1,5 +1,6 @@
 extends Control
 ## Player profile populated exclusively from authenticated server statistics.
+const EMOTE_PREVIEW_SCRIPT := preload("res://scripts/emote_preview_stage.gd")
 var backend: Node
 var username_label: Label
 var mastery_title_label: Label
@@ -10,6 +11,9 @@ var mastery_cosmetics_label: Label
 var stats_label: Label
 var status_label: Label
 var refresh_button: Button
+var hero_card: PanelContainer
+var emote_buttons_row: HBoxContainer
+var emote_preview_stage: Control
 
 const CHARACTER_NAMES := {
     "kael_vanguard": "Kael Vanguard",
@@ -61,7 +65,7 @@ func _build_ui() -> void:
     close.pressed.connect(func(): visible = false)
     header.add_child(close)
 
-    var hero_card := PanelContainer.new()
+    hero_card = PanelContainer.new()
     column.add_child(hero_card)
     var hero_column := VBoxContainer.new()
     hero_card.add_child(hero_column)
@@ -115,6 +119,21 @@ func _build_ui() -> void:
     pet_label = Label.new()
     pet_label.text = "PET • Loading…"
     column.add_child(pet_label)
+
+    var emote_title := Label.new()
+    emote_title.text = "EQUIPPED ROYALE EMOTES"
+    emote_title.add_theme_font_size_override("font_size", 16)
+    column.add_child(emote_title)
+    var emote_scroll := ScrollContainer.new()
+    emote_scroll.custom_minimum_size.y = 42
+    emote_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+    emote_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+    column.add_child(emote_scroll)
+    emote_buttons_row = HBoxContainer.new()
+    emote_buttons_row.add_theme_constant_override("separation", 8)
+    emote_scroll.add_child(emote_buttons_row)
+    emote_preview_stage = EMOTE_PREVIEW_SCRIPT.new()
+    column.add_child(emote_preview_stage)
     mastery_cosmetics_label = Label.new()
     mastery_cosmetics_label.text = "MASTERY COSMETICS • Loading…"
     mastery_cosmetics_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -170,7 +189,9 @@ func _on_profile_received(profile: Dictionary) -> void:
                     ])
     mastery_cosmetics_label.text = "MASTERY COSMETICS  •  " + ("\n".join(cosmetic_lines) if not cosmetic_lines.is_empty() else "None equipped")
     _apply_profile_mastery_identity(equipped_cosmetics, hero_card)
-    status_label.text = "Statistics and equipped cosmetics from your server account."
+    var emotes_variant: Variant = profile.get("equippedRoyaleEmotes", [])
+    _refresh_emote_buttons(emotes_variant, character_id)
+    status_label.text = "Profile, loadout and emote slots synced from your server account."
 
 
 func _apply_profile_mastery_identity(cosmetics: Variant, hero_card: PanelContainer) -> void:
@@ -204,6 +225,33 @@ func _apply_profile_mastery_identity(cosmetics: Variant, hero_card: PanelContain
     style.set_border_width_all(3 if frame_level > 0 else 1)
     style.set_corner_radius_all(10)
     hero_card.add_theme_stylebox_override("panel", style)
+
+func _refresh_emote_buttons(emotes_variant: Variant, character_id: String) -> void:
+    for child in emote_buttons_row.get_children():
+        child.queue_free()
+    var emotes: Array = emotes_variant if emotes_variant is Array else []
+    var added := 0
+    for entry in emotes:
+        if not entry is Dictionary:
+            continue
+        var slot := int(entry.get("slot", 0))
+        var emote_id := str(entry.get("emoteId", ""))
+        if slot < 1 or slot > 4 or emote_id not in ["royale_lucky_wave", "royale_diamond_salute"]:
+            continue
+        var button := Button.new()
+        var emote_name := "LUCKY WAVE" if emote_id == "royale_lucky_wave" else "DIAMOND SALUTE"
+        button.text = "SLOT %d  •  %s" % [slot, emote_name]
+        button.pressed.connect(_preview_profile_emote.bind(character_id, emote_id))
+        emote_buttons_row.add_child(button)
+        added += 1
+    if added == 0:
+        var empty := Label.new()
+        empty.text = "No Royale emotes equipped."
+        emote_buttons_row.add_child(empty)
+
+func _preview_profile_emote(character_id: String, emote_id: String) -> void:
+    if is_instance_valid(emote_preview_stage):
+        emote_preview_stage.call("show_emote", character_id, emote_id, username_label.text)
 
 func _on_request_failed(action: String, message: String) -> void:
     if action == "player_profile":
