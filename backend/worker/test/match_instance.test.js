@@ -2563,6 +2563,17 @@ test("building interaction is connection-bound, blocks vehicle occupants, and ig
     }));
     const afterDuplicate = await storage.get("building:rustyard_garage");
     assert.equal(afterDuplicate.revision, 1);
+
+    Date.now = () => 30_501;
+    const currentPlayer = await storage.get("player:firebase-user-001");
+    await storage.put("player:firebase-user-001", { ...currentPlayer, vehicleId: "rover_01" });
+    await instance.webSocketMessage(socket, JSON.stringify({
+      type: "building_interact",
+      buildingId: "rustyard_garage",
+      isOpen: false
+    }));
+    assert.equal(messages.some((packet) => packet.code === "IN_VEHICLE"), true);
+    assert.equal((await storage.get("building:rustyard_garage")).isOpen, true);
   } finally {
     Date.now = originalNow;
   }
