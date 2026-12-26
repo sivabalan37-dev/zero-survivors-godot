@@ -20,7 +20,7 @@ After successful squad actions, connected members receive a lightweight refresh 
 {"type":"squad.refresh","reason":"ready","serverTime":0}
 ```
 
-Reasons currently emitted: `created`, `invite`, `joined`, `ready`, `removed`, and `left`. Clients should refresh the authoritative roster with `GET /v1/squad`; the event itself is not a replacement for server state.
+Reasons currently emitted: `created`, `invite`, `joined`, `ready`, `removed`, `left`, and `loadout`. Character and Royale emote equipment changes publish `loadout`. Clients should refresh the authoritative roster with `GET /v1/squad`; the event itself is not a replacement for server state.
 
 Clients may send the literal text `ping` and receive `pong`. Other client messages are rejected. All state mutations continue through authenticated HTTP endpoints.
 
