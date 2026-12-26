@@ -728,7 +728,18 @@ func _set_connection_stage(stage: String) -> void:
 func _request_same_match_connection() -> void:
     if not reconnect_enabled or match_finished or last_match_id.is_empty():
         return
-    if not is_instance_valid(backend) or not backend.has_valid_session():
+    if not is_instance_valid(backend):
+        return
+    if backend.is_match_connected():
+        reconnect_timer.stop()
+        _set_connection_stage("3/3 • MATCH INSTANCE ACTIVE")
+        status_label.text = "CONNECTED TO MATCH INSTANCE"
+        _refresh_controls()
+        return
+    if backend.is_match_connecting():
+        _refresh_controls()
+        return
+    if not backend.has_valid_session():
         _stop_auto_reconnect()
         status_label.text = "SIGN-IN REQUIRED"
         detail_label.text = "Your game session expired. Sign in again before reconnecting."
