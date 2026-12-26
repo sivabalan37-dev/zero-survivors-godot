@@ -1080,6 +1080,76 @@ test("loot snapshot seeds safe, spaced drops and preserves claimed state", async
   assert.ok(await storage.get("loot:seeded"));
 });
 
+test("building loot is server-seeded at fixed interior points and backfilled without resetting existing drops", async () => {
+  const { instance, storage } = makeInstance();
+  await storage.put("loot:seeded", { createdAt: 1234, count: 24 });
+  await storage.put("loot:drop:loot_01", {
+    dropId: "loot_01", itemId: "field_kit", amount: 1,
+    position: { x: 10, y: 0.25, z: 10 }, claimed: true, createdAt: 1234
+  });
+
+  const drops = await instance.getLootSnapshot();
+  const expected = {
+    loot_25: { itemId: "pulse_cell", amount: 36, position: { x: -4.3, y: 0.25, z: 65.9 } },
+    loot_26: { itemId: "field_kit", amount: 1, position: { x: -1.5, y: 0.25, z: 65.7 } },
+    loot_27: { itemId: "barrier_pod", amount: 1, position: { x: -4.2, y: 0.25, z: 72.1 } },
+    loot_28: { itemId: "energy_cell", amount: 24, position: { x: 66.0, y: 0.25, z: -65.5 } },
+    loot_29: { itemId: "armor_plate", amount: 1, position: { x: 75.0, y: 0.25, z: -72.5 } },
+    loot_30: { itemId: "nova_repeater", amount: 1, position: { x: 75.0, y: 0.25, z: -65.5 } }
+  };
+  const byId = new Map(drops.map((drop) => [drop.dropId, drop]));
+  for (const [dropId, definition] of Object.entries(expected)) {
+    const drop = byId.get(dropId);
+    assert.ok(drop, dropId + " should be present in the server snapshot");
+    assert.equal(drop.itemId, definition.itemId);
+    assert.equal(drop.amount, definition.amount);
+    assert.deepEqual(drop.position, definition.position);
+    assert.equal(isWorldPositionSafe(drop.position.x, drop.position.z, 1.0), true);
+  }
+  assert.equal((await storage.get("loot:seeded")).count, 30);
+  assert.equal((await storage.get("loot:drop:loot_01")).claimed, true);
+});
+
+test("indoor loot claims use server-owned item data and server-owned player distance", async () => {
+  const { instance, storage, state } = makeInstance();
+  const drops = await instance.getLootSnapshot();
+  const drop = drops.find((entry) => entry.dropId === "loot_25");
+  assert.ok(drop);
+  storage.data.set("meta", { matchId: "zs_0123456789abcdefabcd" });
+  storage.data.set("player:indoor-looter", {
+    playerId: "indoor-looter", playerRef: "P-INDOOR01", connectionId: "indoor-connection",
+    position: { x: drop.position.x + 30, y: 1.2, z: drop.position.z },
+    health: 200, mp: 0, eliminated: false, connected: true
+  });
+  const messages = [];
+  const socket = {
+    deserializeAttachment: () => ({ playerId: "indoor-looter", connectionId: "indoor-connection" }),
+    send: (raw) => messages.push(JSON.parse(raw))
+  };
+  state.sockets.push(socket);
+
+  await instance.webSocketMessage(socket, JSON.stringify({ type: "loot_claim", dropId: drop.dropId }));
+  assert.equal(messages.at(-1).code, "LOOT_TOO_FAR");
+
+  const player = await storage.get("player:indoor-looter");
+  player.position = { x: drop.position.x, y: 1.2, z: drop.position.z };
+  await storage.put("player:indoor-looter", player);
+  await instance.webSocketMessage(socket, JSON.stringify({
+    type: "loot_claim", dropId: drop.dropId,
+    itemId: "nova_repeater", amount: 999,
+    position: { x: 0, y: 0, z: 0 }
+  }));
+
+  const updated = await storage.get("player:indoor-looter");
+  assert.equal(updated.inventory.items.pulse_cell, 36);
+  assert.equal(updated.inventory.items.nova_repeater, undefined);
+  assert.equal(messages.some((packet) => packet.type === "loot_claimed"
+    && packet.dropId === drop.dropId
+    && packet.itemId === "pulse_cell"
+    && packet.amount === 36), true);
+  assert.equal((await instance.getLootSnapshot()).some((entry) => entry.dropId === drop.dropId), false);
+});
+
 test("aircraft and parachute phases are driven by the authoritative match clock", () => {
   const { instance } = makeInstance();
   const startedAt = 1_000_000;
