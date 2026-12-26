@@ -12,6 +12,7 @@ const GRANT_TTL_MAX_MS = 2 * 60 * 1000;
 const PLAYER_SPEED = 5.5;
 const JUMP_SPEED = 5.2;
 const WORLD_GRAVITY = 9.8;
+const STEP_UP_LIMIT = 0.48;
 const MIN_INPUT_INTERVAL_MS = 20;
 const MAX_MESSAGE_BYTES = 2048;
 const MAX_HEALTH = 200;
