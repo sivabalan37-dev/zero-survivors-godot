@@ -1,4 +1,4 @@
-import { WORLD_LIMIT, PLAYER_COLLISION_RADIUS, BASE_PLAYER_GROUND_Y, isWorldPositionBlocked, isWorldPositionBlockedAtHeight, isWorldPositionSafe, getWorldGroundHeight } from "./world_collision.js";
+import { WORLD_LIMIT, PLAYER_COLLISION_RADIUS, BASE_PLAYER_GROUND_Y, isWorldPositionBlocked, isWorldPositionBlockedAtHeight, isBuildingDoorBlockedAtHeight, isWorldPositionSafe, getWorldGroundHeight } from "./world_collision.js";
 import { deleteLiveKitTeamRoom, removeLiveKitParticipant } from "./voice.js";
 import { CHARACTER_SKILLS, activateCharacterSkill, absorbShieldDamage } from "./character_skills.js";
 import { masteryXpForVerifiedMatch } from "./character_mastery.js";
@@ -246,7 +246,7 @@ export function normalizeMovementInput(payload) {
   return { seq: payload.seq, moveX, moveZ, yaw, jump: payload.jump === true };
 }
 
-function moveAxisWithCollision(position, amount, axis, walls = [], now = Date.now(), worldY = BASE_PLAYER_GROUND_Y) {
+function moveAxisWithCollision(position, amount, axis, walls = [], now = Date.now(), worldY = BASE_PLAYER_GROUND_Y, buildingStates = {}) {
   const maxCoordinate = WORLD_LIMIT - PLAYER_COLLISION_RADIUS;
   const delta = Math.max(-maxCoordinate * 2, Math.min(maxCoordinate * 2, amount));
   const stepCount = Math.max(1, Math.ceil(Math.abs(delta) / 0.1));
@@ -258,21 +258,22 @@ function moveAxisWithCollision(position, amount, axis, walls = [], now = Date.no
     const candidateX = axis === "x" ? next : position.x;
     const candidateZ = axis === "z" ? next : position.z;
     if (isWorldPositionBlockedAtHeight(candidateX, worldY, candidateZ)
+      || isBuildingDoorBlockedAtHeight(candidateX, worldY, candidateZ, buildingStates)
       || isEnergyWallBlocked(candidateX, candidateZ, PLAYER_COLLISION_RADIUS, walls, now)) break;
     coordinate = next;
   }
   return coordinate;
 }
 
-export function stepPlayerPosition(position, input, elapsedSeconds, speedMultiplier = 1, walls = [], now = Date.now(), worldY = BASE_PLAYER_GROUND_Y) {
+export function stepPlayerPosition(position, input, elapsedSeconds, speedMultiplier = 1, walls = [], now = Date.now(), worldY = BASE_PLAYER_GROUND_Y, buildingStates = {}) {
   const dt = Math.max(0, Math.min(0.1, isFiniteNumber(elapsedSeconds) ? elapsedSeconds : 0));
   const safeMultiplier = isFiniteNumber(speedMultiplier) ? Math.max(0.5, Math.min(2.5, speedMultiplier)) : 1;
   const deltaX = input.moveX * PLAYER_SPEED * safeMultiplier * dt;
   const deltaZ = input.moveZ * PLAYER_SPEED * safeMultiplier * dt;
   // Resolve axes separately so a blocked direction can still slide along a wall.
-  const nextX = moveAxisWithCollision(position, deltaX, "x", walls, now, worldY);
+  const nextX = moveAxisWithCollision(position, deltaX, "x", walls, now, worldY, buildingStates);
   const afterX = { x: nextX, y: position.y, z: position.z };
-  const nextZ = moveAxisWithCollision(afterX, deltaZ, "z", walls, now, worldY);
+  const nextZ = moveAxisWithCollision(afterX, deltaZ, "z", walls, now, worldY, buildingStates);
   return { x: nextX, y: position.y, z: nextZ };
 }
 
@@ -294,7 +295,7 @@ export function convertMPToHealth(health, mp, elapsedSeconds) {
   };
 }
 
-export function stepPlayerPhysics(position, input, elapsedSeconds, verticalState = {}, movementModifiers = {}, walls = [], now = Date.now()) {
+export function stepPlayerPhysics(position, input, elapsedSeconds, verticalState = {}, movementModifiers = {}, walls = [], now = Date.now(), buildingStates = {}) {
   const dt = Math.max(0, Math.min(0.1, isFiniteNumber(elapsedSeconds) ? elapsedSeconds : 0));
   const savedGroundY = isFiniteNumber(verticalState.groundY)
     ? verticalState.groundY
@@ -310,7 +311,7 @@ export function stepPlayerPhysics(position, input, elapsedSeconds, verticalState
   }
 
   const horizontal = stepPlayerPosition(
-    position, input, dt, movementModifiers.speedMultiplier || 1, walls, now, position.y
+    position, input, dt, movementModifiers.speedMultiplier || 1, walls, now, position.y, buildingStates
   );
   const targetGroundY = getWorldGroundHeight(horizontal.x, horizontal.z, savedGroundY);
   let y = position.y;
@@ -892,12 +893,19 @@ export class MatchInstance {
       }
       const activeEnergyWalls = [...(await txn.list({ prefix: "energy-wall:", limit: MAX_PLAYERS * 2 })).values()]
         .filter((wall) => isEnergyWallActive(wall, now));
+      // Read both door records in this same serialized transaction as movement.
+      // Missing records are closed by design, preventing a client-side bypass.
+      const buildingStates = {};
+      for (const buildingId of Object.keys(BUILDING_DOORS)) {
+        const doorState = await txn.get("building:" + buildingId);
+        buildingStates[buildingId] = doorState?.isOpen === true;
+      }
       const physics = stepPlayerPhysics(player.position, previousInput, elapsed, {
         groundY: player.groundY,
         verticalVelocity: player.verticalVelocity,
         grounded: player.grounded,
         previousJump: player.previousJump
-      }, { speedMultiplier, jumpMultiplier }, activeEnergyWalls, now);
+      }, { speedMultiplier, jumpMultiplier }, activeEnergyWalls, now, buildingStates);
       const vitals = convertMPToHealth(player.health, player.mp, elapsed);
       const updated = {
         ...player,
