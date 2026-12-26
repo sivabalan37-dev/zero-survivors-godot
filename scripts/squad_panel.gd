@@ -1,4 +1,6 @@
 extends Control
+
+signal matchmaking_requested(mode: String)
 ## Four-player squad lobby; all membership and ready changes are server-authoritative.
 const EMOTE_PREVIEW_SCRIPT := preload("res://scripts/emote_preview_stage.gd")
 var backend: Node
@@ -26,7 +28,6 @@ func _ready() -> void:
     if is_instance_valid(backend):
         backend.squad_overview_received.connect(_on_squad_received)
         backend.squad_action_completed.connect(_on_squad_action)
-        backend.matchmaking_ticket_updated.connect(_on_matchmaking_ticket_updated)
         backend.request_failed.connect(_on_request_failed)
         if backend.has_signal("squad_live_event_received"):
             backend.squad_live_event_received.connect(_on_squad_live_event)
@@ -100,7 +101,7 @@ func _build_ui() -> void:
     ready_button.pressed.connect(_toggle_ready)
     controls.add_child(ready_button)
     start_match_button = Button.new()
-    start_match_button.text = "FIND SQUAD MATCH"
+    start_match_button.text = "OPEN SQUAD MATCHMAKING"
     start_match_button.pressed.connect(_start_squad_match)
     controls.add_child(start_match_button)
     leave_button = Button.new()
@@ -143,7 +144,7 @@ func _build_ui() -> void:
     root.add_child(status_label)
 
     var note := Label.new()
-    note.text = "Squad matchmaking launch will be enabled after party-aware matchmaking is connected."
+    note.text = "Open the Match screen to choose your region, review readiness, and start or cancel matchmaking."
     note.add_theme_font_size_override("font_size", 12)
     note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     root.add_child(note)
@@ -179,17 +180,8 @@ func _start_squad_match() -> void:
         return
     # The Worker independently verifies leader identity, party capacity and every
     # member's READY state; this UI gate is only an early usability check.
-    backend.join_matchmaking("squad", "asia")
-    status_label.text = "REQUESTING SQUAD MATCH • SERVER CHECKING READINESS…"
-
-func _on_matchmaking_ticket_updated(ticket: Dictionary) -> void:
-    var ticket_status := str(ticket.get("status", "unknown")).to_upper()
-    if ticket_status == "QUEUED":
-        status_label.text = "SQUAD QUEUED • POSITION %s" % str(ticket.get("position", "…"))
-    elif ticket_status == "MATCHED":
-        status_label.text = "MATCH RESERVED • CONNECTING WHEN THE MATCH RUNTIME IS AVAILABLE."
-    else:
-        status_label.text = "SQUAD MATCH • %s" % ticket_status
+    matchmaking_requested.emit("squad")
+    status_label.text = "OPENING SQUAD MATCHMAKING • CHECKING TEAM READINESS…"
 
 func _toggle_ready() -> void:
     if squad_exists and is_instance_valid(backend):
