@@ -236,6 +236,8 @@ func _handle_squad_inbox_message(raw: String) -> void:
         squad_inbox_was_open = true
         squad_inbox_retry_delay = 1.0
         squad_inbox_retry_remaining = 0.0
+        # Re-fetch durable invitations after initial sign-in and every reconnect.
+        squad_live_refresh_pending = true
     elif event_type == "pong":
         pass
     elif event_type == "squad.invite":
