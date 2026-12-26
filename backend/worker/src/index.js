@@ -1,5 +1,6 @@
 import { Matchmaker } from "./matchmaker.js";
 import { MatchInstance } from "./match_instance.js";
+import { SquadRoom } from "./squad_room.js";
 import { getPlayerCollection, purchaseCollectionAsset, equipCollectionAsset } from "./collection.js";
 import { claimMasteryMilestoneReward, equipMasteryCosmetic } from "./mastery_rewards.js";
 import { claimRoyaleEmote, equipRoyaleEmote } from "./royale_emotes.js";
@@ -9,7 +10,7 @@ import { getPlayerProfile } from "./player_profile.js";
 import { searchPlayers, getFriendsOverview, sendFriendRequest, respondToFriendRequest, updatePresence } from "./friends.js";
 import { getSquadOverview, createSquad, inviteSquadFriend, respondSquadInvite, setSquadReady, leaveSquad, removeSquadMember } from "./squads.js";
 import { createLiveKitJoinGrant } from "./voice.js";
-export { Matchmaker, MatchInstance };
+export { Matchmaker, MatchInstance, SquadRoom };
 
 const SESSION_ISSUER = "https://zero-survivors-api";
 const SESSION_AUDIENCE = "zero-survivors-client";
@@ -724,6 +725,20 @@ export default {
         const session = await requireSession(request, env);
         const body = await readJson(request);
         return jsonResponse(request, { ok: true, ...(await respondToFriendRequest(env, session.sub, body?.requestId, body?.accept)) });
+      }
+
+      if (url.pathname === "/v1/squad/live") {
+        if (request.method !== "GET" || (request.headers.get("upgrade") || "").toLowerCase() !== "websocket") {
+          throw new ApiError("WEBSOCKET_REQUIRED", "Use a WebSocket connection for squad lobby updates.", 426);
+        }
+        const session = await requireSession(request, env);
+        if (!env.SQUAD_ROOMS) throw new ApiError("SQUAD_LIVE_UNAVAILABLE", "Squad live updates are not configured.", 503);
+        const membership = await env.DB.prepare(
+          "SELECT squad_id AS squadId FROM player_squad_members WHERE user_id = ? LIMIT 1"
+        ).bind(session.sub).first();
+        if (!membership?.squadId) throw new ApiError("SQUAD_REQUIRED", "Join a squad before opening live updates.", 409);
+        const room = env.SQUAD_ROOMS.get(env.SQUAD_ROOMS.idFromName(membership.squadId));
+        return room.fetch(request);
       }
 
       if (url.pathname === "/v1/squad" && request.method === "GET") {
