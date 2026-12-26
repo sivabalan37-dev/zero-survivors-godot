@@ -53,6 +53,16 @@ func _process(delta: float) -> void:
     if is_instance_valid(preview_hero) and visible:
         preview_hero.call("animate", delta, 0.0)
 
+func set_preview_character(character_id: String) -> void:
+    var clean_id := character_id.strip_edges()
+    if clean_id.is_empty() or not clean_id.is_valid_identifier():
+        return
+    if is_instance_valid(preview_hero):
+        preview_hero.call("build", clean_id)
+        preview_hero.rotation = Vector3.ZERO
+    if is_instance_valid(preview_hint_label):
+        preview_hint_label.text = "LOBBY HERO  •  %s  •  CHOOSE A SAVED SLOT TO PREVIEW" % clean_id.replace("_", " ").to_upper()
+
 func _build_ui() -> void:
     var shade := ColorRect.new()
     shade.color = Color(0.006, 0.016, 0.03, 0.93)
