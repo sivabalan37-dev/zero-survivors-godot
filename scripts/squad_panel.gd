@@ -28,6 +28,8 @@ func _ready() -> void:
         backend.request_failed.connect(_on_request_failed)
         if backend.has_signal("squad_live_event_received"):
             backend.squad_live_event_received.connect(_on_squad_live_event)
+        if backend.has_signal("squad_invite_received"):
+            backend.squad_invite_received.connect(_on_squad_invite_received)
         if backend.has_signal("squad_live_connection_changed"):
             backend.squad_live_connection_changed.connect(_on_squad_live_connection_changed)
 
@@ -304,6 +306,11 @@ func _add_empty(parent: VBoxContainer, message: String) -> void:
     label.text = message
     label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     parent.add_child(label)
+
+func _on_squad_invite_received(event: Dictionary) -> void:
+    var sender := str(event.get("fromUsername", "A player"))
+    status_label.text = "NEW SQUAD INVITATION • %s" % sender
+    refresh_squad()
 
 func _on_squad_live_event(event: Dictionary) -> void:
     var reason := str(event.get("reason", "update")).to_upper()
