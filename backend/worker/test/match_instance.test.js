@@ -2445,3 +2445,132 @@ test("server vertical collision does not permit walking through the garage wall 
   const stopped = stepPlayerPosition(start, { moveX: -1, moveZ: 0 }, 0.1, 1, [], Date.now(), start.y);
   assert.ok(stopped.x >= 79.5, "ground-level movement is stopped by the right wall");
 });
+
+
+test("building interaction validates proximity and broadcasts authoritative state to every player", async () => {
+  const { instance, storage, state } = makeInstance();
+  const originalNow = Date.now;
+  Date.now = () => 20_000;
+  try {
+    storage.data.set("player:firebase-user-001", {
+      playerId: "firebase-user-001",
+      connectionId: "connection-current",
+      connected: true,
+      eliminated: false,
+      vehicleId: "",
+      position: { x: -3.2, y: 1.2, z: 73.5 }
+    });
+    const senderMessages = [];
+    const teammateMessages = [];
+    const sender = {
+      deserializeAttachment: () => ({ playerId: "firebase-user-001", connectionId: "connection-current" }),
+      send: (raw) => senderMessages.push(JSON.parse(raw))
+    };
+    const teammate = { send: (raw) => teammateMessages.push(JSON.parse(raw)) };
+    state.sockets.push(sender, teammate);
+
+    await instance.webSocketMessage(sender, JSON.stringify({
+      type: "building_interact",
+      buildingId: "greenfall_house",
+      isOpen: true
+    }));
+
+    const saved = await storage.get("building:greenfall_house");
+    assert.equal(saved.isOpen, true);
+    assert.equal(saved.revision, 1);
+    assert.equal(senderMessages.some((packet) => packet.type === "building_state" && packet.state.isOpen), true);
+    assert.equal(teammateMessages.some((packet) => packet.type === "building_state" && packet.state.isOpen), true);
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
+test("building interaction rejects remote players and unknown building IDs", async () => {
+  const { instance, storage, state } = makeInstance();
+  storage.data.set("player:firebase-user-001", {
+    playerId: "firebase-user-001",
+    connectionId: "connection-current",
+    connected: true,
+    eliminated: false,
+    vehicleId: "",
+    position: { x: 80, y: 1.2, z: -20 }
+  });
+  const messages = [];
+  const socket = {
+    deserializeAttachment: () => ({ playerId: "firebase-user-001", connectionId: "connection-current" }),
+    send: (raw) => messages.push(JSON.parse(raw))
+  };
+  state.sockets.push(socket);
+
+  await instance.webSocketMessage(socket, JSON.stringify({
+    type: "building_interact",
+    buildingId: "greenfall_house",
+    isOpen: true
+  }));
+  await instance.webSocketMessage(socket, JSON.stringify({
+    type: "building_interact",
+    buildingId: "unknown_building",
+    isOpen: true
+  }));
+
+  assert.equal(messages.some((packet) => packet.code === "BUILDING_TOO_FAR"), true);
+  assert.equal(messages.some((packet) => packet.code === "INVALID_BUILDING_ACTION"), true);
+  assert.equal(await storage.get("building:greenfall_house"), undefined);
+});
+
+test("building interaction is connection-bound, blocks vehicle occupants, and ignores duplicate desired state", async () => {
+  const { instance, storage, state } = makeInstance();
+  const originalNow = Date.now;
+  Date.now = () => 30_000;
+  try {
+    storage.data.set("player:firebase-user-001", {
+      playerId: "firebase-user-001",
+      connectionId: "connection-new",
+      connected: true,
+      eliminated: false,
+      vehicleId: "",
+      position: { x: 70, y: 1.2, z: -62.5 }
+    });
+    const messages = [];
+    const socket = {
+      deserializeAttachment: () => ({ playerId: "firebase-user-001", connectionId: "connection-old" }),
+      send: (raw) => messages.push(JSON.parse(raw))
+    };
+    state.sockets.push(socket);
+
+    await instance.webSocketMessage(socket, JSON.stringify({
+      type: "building_interact",
+      buildingId: "rustyard_garage",
+      isOpen: true
+    }));
+    assert.equal(messages.some((packet) => packet.code === "PLAYER_NOT_ACTIVE"), true);
+    assert.equal(await storage.get("building:rustyard_garage"), undefined);
+
+    socket.deserializeAttachment = () => ({ playerId: "firebase-user-001", connectionId: "connection-new" });
+    await instance.webSocketMessage(socket, JSON.stringify({
+      type: "building_interact",
+      buildingId: "rustyard_garage",
+      isOpen: true
+    }));
+    const afterOpen = await storage.get("building:rustyard_garage");
+    assert.equal(afterOpen.isOpen, true);
+    assert.equal(afterOpen.revision, 1);
+
+    await instance.webSocketMessage(socket, JSON.stringify({
+      type: "building_interact",
+      buildingId: "rustyard_garage",
+      isOpen: true
+    }));
+    const afterDuplicate = await storage.get("building:rustyard_garage");
+    assert.equal(afterDuplicate.revision, 1);
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
+test("building state snapshot seeds closed defaults and returns each supported building", async () => {
+  const { instance } = makeInstance();
+  const snapshot = await instance.getBuildingStateSnapshot();
+  assert.deepEqual(snapshot.map((entry) => entry.buildingId), ["greenfall_house", "rustyard_garage"]);
+  assert.equal(snapshot.every((entry) => entry.isOpen === false && entry.revision === 0), true);
+});
