@@ -38,6 +38,7 @@ signal mastery_cosmetic_equip_completed(result: Dictionary)
 signal royale_emote_claim_completed(result: Dictionary)
 signal royale_emote_equip_completed(result: Dictionary)
 signal emote_played_received(details: Dictionary)
+signal emote_action_failed_received(details: Dictionary)
 signal missions_received(result: Dictionary)
 signal mission_claim_completed(result: Dictionary)
 signal match_history_received(result: Dictionary)
@@ -627,6 +628,8 @@ func _handle_match_socket_message(raw: String) -> void:
                 building_state_updated.emit(parsed.get("state", {}))
         "emote_played":
             emote_played_received.emit(parsed)
+        "emote_action_error":
+            emote_action_failed_received.emit(parsed)
         "energy_wall_state":
             energy_wall_state_updated.emit(parsed.get("walls", []))
         "energy_wall_deployed":
