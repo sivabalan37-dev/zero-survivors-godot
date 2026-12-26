@@ -13,6 +13,9 @@ var progress_bars: Dictionary = {}
 var progress_labels: Dictionary = {}
 var track_status_labels: Dictionary = {}
 var equipped_emote_id := ""
+var equipped_slots: Dictionary = {}
+var equipped_slots_label: Label
+var slot_selectors: Dictionary = {}
 
 const TRACKS := [
     {
@@ -87,6 +90,12 @@ func _build_ui() -> void:
     matches_label.text = "VERIFIED MATCHES  •  SIGN IN TO SYNC YOUR PROGRESS"
     matches_label.add_theme_font_size_override("font_size", 17)
     column.add_child(matches_label)
+
+    equipped_slots_label = Label.new()
+    equipped_slots_label.text = "SAVED LOADOUT  •  SLOT 1: EMPTY  •  SLOT 2: EMPTY  •  SLOT 3: EMPTY  •  SLOT 4: EMPTY"
+    equipped_slots_label.add_theme_color_override("font_color", Color("#8EC7FF"))
+    equipped_slots_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    column.add_child(equipped_slots_label)
 
     var preview_row := HBoxContainer.new()
     preview_row.custom_minimum_size.y = 150
@@ -224,6 +233,7 @@ func _build_track_card(track: Dictionary) -> Control:
         slot_selector.add_item("SLOT %d" % slot_number)
     slot_selector.selected = 0
     content.add_child(slot_selector)
+    slot_selectors[track_id] = slot_selector
 
     var equip := Button.new()
     equip.text = "EQUIP"
@@ -255,6 +265,18 @@ func _on_collection_received(collection: Dictionary) -> void:
     var royale: Dictionary = collection.get("royaleEmotes", {}) if collection.get("royaleEmotes", {}) is Dictionary else {}
     var matches := int(royale.get("verifiedMatchesPlayed", 0))
     equipped_emote_id = str(royale.get("equippedEmoteId", ""))
+    equipped_slots.clear()
+    var slot_data: Array = royale.get("equippedSlots", []) if royale.get("equippedSlots", []) is Array else []
+    for entry in slot_data:
+        if entry is Dictionary:
+            var slot_number := int(entry.get("slot", 0))
+            var emote_id := str(entry.get("emoteId", ""))
+            if slot_number >= 1 and slot_number <= 4 and emote_id in ["royale_lucky_wave", "royale_diamond_salute"]:
+                equipped_slots[slot_number] = emote_id
+    var slot_summary: Array[String] = []
+    for slot_number in range(1, 5):
+        slot_summary.append("SLOT %d: %s" % [slot_number, _emote_display_name(str(equipped_slots.get(slot_number, "")))])
+    equipped_slots_label.text = "SAVED LOADOUT  •  " + "  •  ".join(slot_summary)
     matches_label.text = "VERIFIED MATCHES  •  %d  •  REWARDS ARE GUARANTEED" % matches
     var tracks: Array = royale.get("tracks", []) if royale.get("tracks", []) is Array else []
     for track_data in tracks:
@@ -271,6 +293,10 @@ func _on_collection_received(collection: Dictionary) -> void:
         var progress: ProgressBar = progress_bars[track_id]
         var progress_text: Label = progress_labels[track_id]
         var state_text: Label = track_status_labels[track_id]
+        var slot_selector: OptionButton = slot_selectors[track_id]
+        var assigned_slot := _find_emote_slot(str(track_data.get("emoteId", "")))
+        if assigned_slot > 0:
+            slot_selector.select(assigned_slot - 1)
         progress.max_value = maxf(1.0, float(required))
         progress.value = minf(float(current), float(required))
         progress_text.text = "%d / %d VERIFIED MATCHES" % [mini(current, required), required]
@@ -280,11 +306,11 @@ func _on_collection_received(collection: Dictionary) -> void:
             claim.disabled = true
             state_text.text = "UNLOCKED  •  SAVED TO YOUR ACCOUNT"
             state_text.add_theme_color_override("font_color", Color("#75D6A2"))
-            if equipped_emote_id == str(track_data.get("emoteId", "")):
-                equip.text = "EQUIPPED"
+            if assigned_slot > 0:
+                equip.text = "IN SLOT %d" % assigned_slot
                 equip.disabled = true
             else:
-                equip.text = "EQUIP"
+                equip.text = "SAVE TO SLOT %d" % (slot_selector.selected + 1)
                 equip.disabled = false
         elif current >= required:
             claim.text = "CLAIM FREE EMOTE"
@@ -309,6 +335,21 @@ func _claim_emote(track_id: String) -> void:
     status_label.text = "Requesting your guaranteed emote unlock…"
     backend.claim_royale_emote(track_id)
 
+func _find_emote_slot(emote_id: String) -> int:
+    for slot_number in equipped_slots.keys():
+        if str(equipped_slots[slot_number]) == emote_id:
+            return int(slot_number)
+    return 0
+
+func _emote_display_name(emote_id: String) -> String:
+    match emote_id:
+        "royale_lucky_wave":
+            return "LUCKY WAVE"
+        "royale_diamond_salute":
+            return "DIAMOND SALUTE"
+        _:
+            return "EMPTY"
+
 func _equip_emote(emote_id: String, slot_selector: OptionButton) -> void:
     if not is_instance_valid(backend) or not backend.has_valid_session():
         status_label.text = "Sign in to equip this emote."
@@ -326,11 +367,15 @@ func _on_emote_claim_completed(result: Dictionary) -> void:
     status_label.text = "%s unlocked and saved!" % str(result.get("emoteName", "Emote"))
     refresh_button.disabled = false
     refresh_button.text = "↻ REFRESH"
+    if is_instance_valid(backend) and backend.has_valid_session():
+        backend.get_collection()
 
 func _on_emote_equip_completed(result: Dictionary) -> void:
-    status_label.text = "Emote equipped: %s" % str(result.get("emoteId", ""))
+    status_label.text = "Saved %s in slot %d." % [str(result.get("emoteId", "")), int(result.get("slot", 1))]
     refresh_button.disabled = false
     refresh_button.text = "↻ REFRESH"
+    if is_instance_valid(backend) and backend.has_valid_session():
+        backend.get_collection()
 
 func _on_request_failed(action: String, message: String) -> void:
     if action in ["collection", "royale_emote_claim", "royale_emote_equip"]:
