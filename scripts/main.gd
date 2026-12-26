@@ -4033,17 +4033,22 @@ func _return_to_lobby_after_match() -> void:
         network_status_label.add_theme_color_override("font_color", Color("#65D6A5"))
     _set_status("RETURNED TO LOBBY • READY FOR YOUR NEXT MATCH")
 
-func _cycle_spectator_target() -> void:
+func _get_spectator_candidates() -> Array[String]:
     var candidates: Array[String] = []
     for ref_value in remote_players.keys():
         var ref := str(ref_value)
         var remote: Node3D = remote_players.get(ref)
-        if is_instance_valid(remote) and remote.visible             and bool(remote.get_meta("server_connected", false))             and not bool(remote.get_meta("server_eliminated", false)):
+        if is_instance_valid(remote) and remote.visible and bool(remote.get_meta("server_connected", false)) and not bool(remote.get_meta("server_eliminated", false)):
             candidates.append(ref)
     candidates.sort()
+    return candidates
+
+func _cycle_spectator_target() -> void:
+    var candidates := _get_spectator_candidates()
     if candidates.is_empty():
         spectator_target_ref = ""
         player.set_spectator_target(null)
+        spectator_button.visible = true
         spectator_button.text = "NO SURVIVORS TO FOLLOW"
         spectator_button.disabled = true
         spectator_info_label.text = "SPECTATOR MODE • WAITING FOR MATCH RESULTS"
@@ -4057,22 +4062,24 @@ func _cycle_spectator_target() -> void:
     var target: Node3D = remote_players.get(spectator_target_ref)
     player.set_spectator_target(target)
     spectator_button.visible = true
-    spectator_button.disabled = candidates.size() <= 1
-    spectator_button.text = "NEXT SURVIVOR  •  %d AVAILABLE" % candidates.size()
     _refresh_spectator_hud()
 
 func _refresh_spectator_hud() -> void:
-    if not is_instance_valid(spectator_info_label):
+    if not is_instance_valid(spectator_info_label) or not is_instance_valid(spectator_button):
         return
     if not is_instance_valid(player) or not player.network_eliminated:
         spectator_info_label.visible = false
         return
+    var candidates := _get_spectator_candidates()
     var target: Node3D = remote_players.get(spectator_target_ref)
-    if spectator_target_ref.is_empty() or not is_instance_valid(target) or not target.visible:
+    if candidates.is_empty() or spectator_target_ref.is_empty() or not is_instance_valid(target) or not target.visible:
         spectator_info_label.text = "SPECTATOR MODE • NO ACTIVE TARGET"
         spectator_info_label.visible = true
         spectator_button.disabled = true
+        spectator_button.text = "NO SURVIVORS TO FOLLOW"
         return
+    spectator_button.disabled = candidates.size() <= 1
+    spectator_button.text = "NEXT SURVIVOR  •  %d AVAILABLE" % candidates.size()
     var target_health := int(target.get_meta("server_health", 0))
     var target_max_health := maxi(1, int(target.get_meta("server_max_health", 200)))
     var target_team := int(target.get_meta("server_team_index", 0))
