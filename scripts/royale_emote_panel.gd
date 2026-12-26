@@ -219,12 +219,18 @@ func _build_track_card(track: Dictionary) -> Control:
     actions.add_child(claim)
     claim_buttons[track_id] = claim
 
+    var slot_selector := OptionButton.new()
+    for slot_number in range(1, 5):
+        slot_selector.add_item("SLOT %d" % slot_number)
+    slot_selector.selected = 0
+    content.add_child(slot_selector)
+
     var equip := Button.new()
     equip.text = "EQUIP"
     equip.disabled = true
     equip.visible = false
     equip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    equip.pressed.connect(_equip_emote.bind(str(track.emoteId)))
+    equip.pressed.connect(_equip_emote.bind(str(track.emoteId), slot_selector))
     content.add_child(equip)
     equip_buttons[track_id] = equip
     return card
@@ -303,14 +309,14 @@ func _claim_emote(track_id: String) -> void:
     status_label.text = "Requesting your guaranteed emote unlock…"
     backend.claim_royale_emote(track_id)
 
-func _equip_emote(emote_id: String) -> void:
+func _equip_emote(emote_id: String, slot_selector: OptionButton) -> void:
     if not is_instance_valid(backend) or not backend.has_valid_session():
         status_label.text = "Sign in to equip this emote."
         return
     for button in equip_buttons.values():
         button.disabled = true
-    status_label.text = "Saving your equipped emote…"
-    backend.equip_royale_emote(emote_id)
+    status_label.text = "Saving emote in slot %d…" % (slot_selector.selected + 1)
+    backend.equip_royale_emote(emote_id, slot_selector.selected + 1)
 
 func _preview_emote(emote_id: String) -> void:
     if is_instance_valid(preview_hero):
