@@ -781,7 +781,7 @@ export class MatchInstance {
       return;
     }
     if (payload?.type === "emote_play") {
-      await this.handleEmoteAction(ws, attachment);
+      await this.handleEmoteAction(ws, attachment, payload);
       return;
     }
     if (payload?.type === "vehicle_enter" || payload?.type === "vehicle_exit") {
@@ -1061,7 +1061,12 @@ export class MatchInstance {
     }
   }
 
-  async handleEmoteAction(ws, attachment) {
+  async handleEmoteAction(ws, attachment, payload = {}) {
+    const slot = Number(payload.slot);
+    if (!Number.isInteger(slot) || slot < 1 || slot > 4) {
+      ws.send(JSON.stringify({ type: "emote_action_error", code: "INVALID_EMOTE_SLOT" }));
+      return;
+    }
     if (!this.env?.DB) {
       ws.send(JSON.stringify({ type: "emote_action_error", code: "EMOTE_SERVICE_UNAVAILABLE" }));
       return;
@@ -1070,8 +1075,8 @@ export class MatchInstance {
     let equippedEmote;
     try {
       equippedEmote = await this.env.DB.prepare(
-        "SELECT emote_id AS emoteId FROM player_equipped_royale_emotes WHERE user_id = ? LIMIT 1"
-      ).bind(attachment.playerId).first();
+        "SELECT emote_id AS emoteId FROM player_equipped_royale_emote_slots WHERE user_id = ? AND slot = ? LIMIT 1"
+      ).bind(attachment.playerId, slot).first();
     } catch {
       ws.send(JSON.stringify({ type: "error", code: "EMOTE_SERVICE_UNAVAILABLE" }));
       return;
@@ -1109,6 +1114,7 @@ export class MatchInstance {
       type: "emote_played",
       playerRef: result.player.playerRef,
       emoteId,
+      slot,
       serverTime: now
     });
     for (const socket of this.state.getWebSockets()) {
