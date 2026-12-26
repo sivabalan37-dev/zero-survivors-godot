@@ -146,7 +146,7 @@ func animate(delta: float, horizontal_speed: float, vertical_speed: float = 0.0,
             swing = -0.32 if index >= 2 else 0.18
         elif animation_state == "fall":
             swing = 0.22 if index >= 2 else -0.12
-        elif animation_state == "skill":
+        elif animation_state in ["skill", "emote_wave", "emote_salute"]:
             swing = 0.0
         animated_limbs[index].rotation.x = swing
     weapon_recoil = move_toward(weapon_recoil, 0.0, delta * 5.5)
@@ -154,8 +154,15 @@ func animate(delta: float, horizontal_speed: float, vertical_speed: float = 0.0,
         var aim_pose := -0.58 if animation_state in ["idle", "skill", "attack", "reload"] else animated_limbs[1].rotation.x
         if animation_state == "reload":
             aim_pose = -0.12 + sin(Time.get_ticks_msec() * 0.018) * 0.18
+        if animation_state == "emote_wave":
+            aim_pose = -1.08 + sin(Time.get_ticks_msec() * 0.014) * 0.25
+            right_arm_pivot.rotation.z = -0.62
+        elif animation_state == "emote_salute":
+            aim_pose = -1.20
+            right_arm_pivot.rotation.z = 0.52
+        else:
+            right_arm_pivot.rotation.z = -0.12
         right_arm_pivot.rotation.x = aim_pose
-        right_arm_pivot.rotation.z = -0.12
     if animation_state == "hit":
         rotation.z = sin(Time.get_ticks_msec() * 0.035) * 0.08
     else:
@@ -168,6 +175,38 @@ func play_action(action_name: String, duration: float = 0.35) -> void:
     active_action = action_name
     animation_state = action_name
     action_pose_time = maxf(0.0, duration)
+
+func play_emote(emote_id: String) -> void:
+    match emote_id:
+        "royale_lucky_wave":
+            play_action("emote_wave", 1.8)
+        "royale_diamond_salute":
+            play_action("emote_salute", 1.55)
+            _play_diamond_salute_spark()
+        _:
+            return
+
+func _play_diamond_salute_spark() -> void:
+    var ring := MeshInstance3D.new()
+    ring.name = "DiamondSaluteSpark"
+    var mesh := TorusMesh.new()
+    mesh.inner_radius = 0.10
+    mesh.outer_radius = 0.18
+    ring.mesh = mesh
+    ring.position = Vector3(0.0, 2.05, 0.0)
+    ring.rotation.x = PI * 0.5
+    var material := StandardMaterial3D.new()
+    material.albedo_color = Color("#9CCBFF", 0.95)
+    material.emission_enabled = true
+    material.emission = Color("#79B8FF")
+    material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    ring.material_override = material
+    add_child(ring)
+    var tween := create_tween()
+    tween.set_parallel(true)
+    tween.tween_property(ring, "scale", Vector3.ONE * 3.0, 0.55)
+    tween.tween_property(material, "albedo_color:a", 0.0, 0.55)
+    tween.chain().tween_callback(ring.queue_free)
 
 func play_weapon_action(weapon_id: String) -> void:
     active_weapon_id = weapon_id if weapon_id in ["arc_tool", "pulse_carbine", "nova_repeater"] else "arc_tool"
