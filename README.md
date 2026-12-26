@@ -32,12 +32,12 @@ Original mobile battle-royale project. Phase 7 adds a separate Cloudflare API so
 - Proximity pickups, collection notifications and BAG inventory panel
 - First enterable Greenfall Village house with interior floor, walls, doorway collision, nearby Android door button and animated open/close door
 - Two-level Rustyard City Garage blockout with workshop bay, upper office, external stairs, collision geometry and animated touch-operated shutter
-- Collectible local-training loot placed inside the Greenfall house and Rustyard garage; pickups update the player's BAG inventory and collection notice.
+- Collectible local-training loot placed inside the Greenfall house and Rustyard garage; online matches receive matching server-seeded building drops.
 - Anchored HUD, 200 HP and MP bars, match timer and Null Storm phase/radius display
 - Server-authoritative health, bounded damage events, elimination placeholder and gradual MP-to-HP conversion source
 
 ## Not implemented yet
-Weapon/projectile hit detection, active storm/fall damage sources, MP pickups/objectives, armor damage absorption, healing items, crate looting and server-authoritative indoor loot distribution, weapon firing, ammo consumption, item dropping, random loot tables, production multi-storey building interiors beyond the initial garage blockout, vehicles, bot decision-making and navigation, native Google sign-in plugin, refresh-token renewal, deployed Cloudflare session services, live multiplayer validation, anti-cheat, production art/audio and Android export signing.
+Weapon/projectile hit detection, active storm/fall damage sources, MP pickups/objectives, loot respawn, configurable loot tables, item dropping, production multi-storey building interiors beyond the initial garage blockout, vehicles, bot decision-making and navigation, native Google sign-in plugin, refresh-token renewal, deployed Cloudflare session services, live multiplayer validation, anti-cheat, production art/audio and Android export signing.
 
 ## Planned phases
 1. Movement sandbox — source implemented; awaiting device verification.
@@ -68,7 +68,7 @@ The procedural heroes now include a cosmetic Arc Tool, basic idle/walk/jump/fall
 
 ## Server inventory and island loot
 
-The match server now owns a 12-stack inventory, deterministic Veyra supply drops, one-time proximity claims, gadget equipment, and bounded Field Kit / Energy Cell use. The client receives private item stacks while remote players only receive public equipment state. See [Game Inventory](docs/GAME_INVENTORY.md). This backend source is tested but not yet deployed to live Cloudflare multiplayer.
+The match server now owns a 12-stack inventory, 24 deterministic island drops plus six fixed building drops, one-time proximity claims, gadget equipment, and bounded Field Kit / Energy Cell use. The client receives private item stacks while remote players only receive public equipment state. See [Game Inventory](docs/GAME_INVENTORY.md). This backend source is tested but not yet deployed to live Cloudflare multiplayer.
 
 
 ## Combat prototype
@@ -87,3 +87,7 @@ The `feature/enterable-building-foundation` branch adds the first walk-in buildi
 
 ## City Garage — development branch
 The `feature/enterable-building-foundation` branch adds a two-level Rustyard City Garage blockout. It includes a ground-floor workshop bay, upper office deck, exterior stair access, equipment props, a physical sliding shutter and a nearby Android touch button. This is procedural placeholder geometry and has not yet been imported or tested in the Godot runtime on Android.
+
+
+## Server-authoritative indoor building loot — development branch
+The match server now seeds six fixed supply drops inside the ground floors of the Greenfall residence and Rustyard garage. The 24 existing island drops remain. Building drop IDs, item types, quantities and coordinates come from the server; the client submits only a drop ID. The server verifies the connected player, alive state, server-stored player position, 4.5-unit pickup radius, inventory capacity and unclaimed status, then adds the item and consumes the drop in one storage transaction. The seed routine backfills new drops into already-initialized match storage without resetting prior claims. The garage supplies are all on the ground floor because authoritative multi-level movement is not implemented yet. Worker tests and Godot checks are running; this Worker source is not deployed to live Cloudflare multiplayer, and Android / live multiplayer validation remains pending.
