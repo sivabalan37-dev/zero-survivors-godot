@@ -12,6 +12,7 @@ const PICKUP_SCRIPT := preload("res://scripts/item_pickup.gd")
 
 var door_pivot: Node3D
 var door_is_open := false
+var door_tween: Tween
 var player_in_range := false
 var interact_button: Button
 var interaction_panel: PanelContainer
@@ -19,6 +20,7 @@ var status_label: Label
 
 func _ready() -> void:
 	name = "GreenfallEnterableHouse"
+	add_to_group("network_building_doors")
 	_build_house()
 	_build_interaction_ui()
 
@@ -198,11 +200,35 @@ func _on_doorway_body_exited(body: Node3D) -> void:
 func _toggle_door() -> void:
 	if not player_in_range or not is_instance_valid(door_pivot):
 		return
-	door_is_open = not door_is_open
+	var requested_open := not door_is_open
+	var backend := get_tree().get_first_node_in_group("game_backend")
+	if is_instance_valid(backend) and backend.is_match_connected():
+		if backend.request_online_building_state("greenfall_house", requested_open):
+			interact_button.disabled = true
+			status_label.text = "WAITING FOR SERVER..."
+		else:
+			status_label.text = "SERVER NOT READY"
+		return
+	_set_door_state(requested_open)
+
+func apply_server_state(state: Dictionary) -> void:
+	if str(state.get("buildingId", "")) != "greenfall_house":
+		return
+	_set_door_state(bool(state.get("isOpen", false)))
+
+func _set_door_state(open: bool) -> void:
+	door_is_open = open
+	if is_instance_valid(interact_button):
+		interact_button.disabled = false
+		interact_button.text = "CLOSE DOOR" if door_is_open else "OPEN DOOR"
+	if is_instance_valid(status_label):
+		status_label.text = "DOOR OPEN" if door_is_open else "DOOR CLOSED"
+	if not is_instance_valid(door_pivot):
+		return
+	if is_instance_valid(door_tween) and door_tween.is_running():
+		door_tween.kill()
+	door_tween = create_tween()
+	door_tween.set_trans(Tween.TRANS_SINE)
+	door_tween.set_ease(Tween.EASE_IN_OUT)
 	var target_angle := -PI * 0.48 if door_is_open else 0.0
-	var tween := create_tween()
-	tween.set_trans(Tween.TRANS_SINE)
-	tween.set_ease(Tween.EASE_IN_OUT)
-	tween.tween_property(door_pivot, "rotation:y", target_angle, 0.32)
-	interact_button.text = "CLOSE DOOR" if door_is_open else "OPEN DOOR"
-	status_label.text = "DOOR OPEN" if door_is_open else "DOOR CLOSED"
+	door_tween.tween_property(door_pivot, "rotation:y", target_angle, 0.32)
