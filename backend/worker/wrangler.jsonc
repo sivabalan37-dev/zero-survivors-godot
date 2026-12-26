@@ -36,6 +36,10 @@
         "name": "MATCH_ROOMS",
         "class_name": "MatchRoom",
         "script_name": "zero-survivors-api"
+      },
+      {
+        "name": "SQUAD_ROOMS",
+        "class_name": "SquadRoom"
       }
     ]
   },
@@ -45,6 +49,10 @@
       "storage": "sqlite"
     },
     "MatchInstance": {
+      "type": "durable-object",
+      "storage": "sqlite"
+    },
+    "SquadRoom": {
       "type": "durable-object",
       "storage": "sqlite"
     }
