@@ -36,6 +36,10 @@ var squad_auto_refresh_timer: Timer
 var matchmaking_countdown_timer: Timer
 var queue_animation_timer: Timer
 var queue_position_label: Label
+var queue_time_label: Label
+var queue_elapsed_timer: Timer
+var queue_started_at_unix_ms := 0
+var queue_recovery_pending := false
 var queue_animation_frame := 0
 var matchmaking_countdown_active := false
 var matchmaking_countdown_remaining := 5
@@ -54,6 +58,7 @@ const MAX_RECONNECT_ATTEMPTS := 5
 func _ready() -> void:
     mouse_filter = Control.MOUSE_FILTER_STOP
     _build_ui()
+    _load_saved_queue_preferences()
     poll_timer = Timer.new()
     poll_timer.name = "QueueStatusPoll"
     poll_timer.wait_time = 5.0
@@ -88,6 +93,13 @@ func _ready() -> void:
     queue_animation_timer.timeout.connect(_animate_queue_search)
     add_child(queue_animation_timer)
 
+    queue_elapsed_timer = Timer.new()
+    queue_elapsed_timer.name = "QueueElapsedTimer"
+    queue_elapsed_timer.wait_time = 1.0
+    queue_elapsed_timer.one_shot = false
+    queue_elapsed_timer.timeout.connect(_update_queue_elapsed_label)
+    add_child(queue_elapsed_timer)
+
     if is_instance_valid(backend):
         backend.matchmaking_ticket_updated.connect(_on_ticket_updated)
         backend.request_failed.connect(_on_request_failed)
@@ -101,6 +113,7 @@ func _ready() -> void:
         backend.squad_overview_received.connect(_on_squad_overview_received)
         backend.squad_action_completed.connect(_on_squad_action_completed)
     if is_instance_valid(backend) and backend.has_valid_session():
+        queue_recovery_pending = true
         backend.get_squad()
         squad_auto_refresh_timer.start()
         status_label.text = "Game server connected. Ready to search."
@@ -133,12 +146,12 @@ func _build_ui() -> void:
     panel.offset_bottom = -14
     add_child(panel)
 
-    var column := VBoxContainer.new()
-    column.add_theme_constant_override("separation", 12)
-    panel.add_child(column)
+    var panel_root := VBoxContainer.new()
+    panel_root.add_theme_constant_override("separation", 8)
+    panel.add_child(panel_root)
 
     var header := HBoxContainer.new()
-    column.add_child(header)
+    panel_root.add_child(header)
     var title := Label.new()
     title.text = "VEYRA ISLAND • MATCHMAKING"
     title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -148,6 +161,17 @@ func _build_ui() -> void:
     close_button.text = "CLOSE"
     close_button.pressed.connect(func(): visible = false)
     header.add_child(close_button)
+
+    var scroll := ScrollContainer.new()
+    scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+    panel_root.add_child(scroll)
+
+    var column := VBoxContainer.new()
+    column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    column.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    column.add_theme_constant_override("separation", 12)
+    scroll.add_child(column)
 
     var intro := Label.new()
     intro.text = "Find a match and prepare for the Null Storm."
@@ -250,6 +274,11 @@ func _build_ui() -> void:
     queue_position_label.visible = false
     queue_position_label.add_theme_font_size_override("font_size", 13)
     column.add_child(queue_position_label)
+    queue_time_label = Label.new()
+    queue_time_label.text = "QUEUE TIME • 00:00"
+    queue_time_label.visible = false
+    queue_time_label.add_theme_font_size_override("font_size", 13)
+    column.add_child(queue_time_label)
 
     connection_stage_label = Label.new()
     connection_stage_label.text = "CONNECTION • NOT STARTED"
@@ -296,6 +325,49 @@ func _build_ui() -> void:
     stop_reconnect_button.pressed.connect(_stop_auto_reconnect)
     column.add_child(stop_reconnect_button)
 
+func _load_saved_queue_preferences() -> void:
+    var config := ConfigFile.new()
+    if config.load("user://matchmaking.cfg") != OK:
+        return
+    var saved_mode := str(config.get_value("matchmaking", "mode", "solo"))
+    var mode_index := ["solo", "duo", "squad"].find(saved_mode)
+    if mode_index >= 0:
+        mode_select.select(mode_index)
+    var saved_region := str(config.get_value("matchmaking", "region", "asia"))
+    for index in range(region_select.item_count):
+        if str(region_select.get_item_metadata(index)) == saved_region:
+            region_select.select(index)
+            break
+    matched_mode = _selected_mode()
+    matched_region = _selected_region()
+
+func _save_matchmaking_preferences() -> void:
+    var config := ConfigFile.new()
+    config.set_value("matchmaking", "mode", _selected_mode())
+    config.set_value("matchmaking", "region", _selected_region())
+    config.save("user://matchmaking.cfg")
+    matched_mode = _selected_mode()
+    matched_region = _selected_region()
+
+func _update_queue_elapsed_label() -> void:
+    if queue_started_at_unix_ms <= 0 or not queue_active:
+        return
+    var now_ms := int(Time.get_unix_time_from_system() * 1000.0)
+    var elapsed := maxi(0, int((now_ms - queue_started_at_unix_ms) / 1000))
+    var minutes := int(elapsed / 60)
+    var seconds := elapsed % 60
+    queue_time_label.text = "QUEUE TIME • %02d:%02d" % [minutes, seconds]
+
+func _restore_saved_queue_status() -> void:
+    queue_recovery_pending = false
+    if not is_instance_valid(backend) or not backend.has_valid_session() or backend.is_busy():
+        return
+    matched_mode = _selected_mode()
+    matched_region = _selected_region()
+    status_label.text = "RESTORING MATCHMAKING STATUS"
+    detail_label.text = "Checking whether your previous queue or match assignment is still active."
+    backend.get_matchmaking_status(matched_mode, matched_region)
+
 func _animate_queue_search() -> void:
     if not queue_active or not is_visible_in_tree():
         return
@@ -305,8 +377,13 @@ func _animate_queue_search() -> void:
 func _stop_queue_feedback() -> void:
     if is_instance_valid(queue_animation_timer):
         queue_animation_timer.stop()
+    if is_instance_valid(queue_elapsed_timer):
+        queue_elapsed_timer.stop()
     if is_instance_valid(queue_position_label):
         queue_position_label.visible = false
+    if is_instance_valid(queue_time_label):
+        queue_time_label.visible = false
+    queue_started_at_unix_ms = 0
 
 func _create_squad() -> void:
     if not is_instance_valid(backend) or not backend.has_valid_session():
@@ -510,6 +587,8 @@ func _on_squad_overview_received(result: Dictionary) -> void:
     else:
         squad_status_label.text += "\nWAITING • EVERY MEMBER MUST BE READY AND ONLINE"
     _refresh_controls()
+    if queue_recovery_pending:
+        _restore_saved_queue_status()
 
 func _add_field(parent: VBoxContainer, caption: String, selector: OptionButton) -> void:
     var row := HBoxContainer.new()
@@ -602,6 +681,7 @@ func _on_matchmaking_countdown_tick() -> void:
         detail_label.text = "The countdown ended while another request was active. Press FIND MATCH to try again."
         _refresh_controls()
         return
+    _save_matchmaking_preferences()
     _stop_auto_reconnect()
     last_match_id = ""
     match_finished = false
@@ -702,7 +782,13 @@ func _on_ticket_updated(ticket: Dictionary) -> void:
     var state := str(ticket.get("status", ""))
     match state:
         "queued":
+            if not queue_active or queue_started_at_unix_ms <= 0:
+                queue_started_at_unix_ms = int(ticket.get("queuedAt", Time.get_unix_time_from_system() * 1000.0))
             queue_active = true
+            queue_time_label.visible = true
+            _update_queue_elapsed_label()
+            if queue_elapsed_timer.is_stopped():
+                queue_elapsed_timer.start()
             var position := maxi(0, int(ticket.get("position", 0)))
             queue_position_label.text = "QUEUE POSITION • %d" % position
             queue_position_label.visible = true
