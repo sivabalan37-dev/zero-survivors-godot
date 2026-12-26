@@ -153,7 +153,6 @@ func _process(delta: float) -> void:
         return
     if not panel_was_visible:
         panel_was_visible = true
-        refresh_squad()
     if not is_instance_valid(backend):
         return
     if not backend.has_method("has_valid_session") or not backend.has_valid_session():
