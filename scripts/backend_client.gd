@@ -168,7 +168,7 @@ func respond_friend_request(request_id: String, accept: bool) -> void:
 
 func get_squad() -> void:
     if not has_valid_session():
-        close_squad_live()
+        close_squad_connections()
         request_failed.emit("squad", "Sign in to open your squad.")
         return
     _send_request("squad", "/v1/squad", {}, session_token, HTTPClient.METHOD_GET)
@@ -181,7 +181,6 @@ func connect_squad_live() -> void:
     _open_squad_live_socket()
 
 func close_squad_live() -> void:
-    close_squad_inbox()
     squad_live_desired = false
     squad_live_retry_remaining = 0.0
     squad_live_refresh_pending = false
@@ -191,6 +190,10 @@ func close_squad_live() -> void:
     if squad_live_was_open:
         squad_live_connection_changed.emit(false)
     squad_live_was_open = false
+
+func close_squad_connections() -> void:
+    close_squad_live()
+    close_squad_inbox()
 
 func connect_squad_inbox() -> void:
     if not has_valid_session() or not is_configured():
@@ -675,7 +678,7 @@ func _process(delta: float) -> void:
             _send_request("presence", "/v1/presence/heartbeat", {}, session_token)
     else:
         presence_heartbeat_remaining = 1.0
-        close_squad_live()
+        close_squad_connections()
 
     if is_instance_valid(match_socket):
         match_socket.poll()
