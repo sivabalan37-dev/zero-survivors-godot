@@ -36,7 +36,7 @@ Original mobile battle-royale project. Phase 7 adds a separate Cloudflare API so
 - Server-authoritative health, bounded damage events, elimination placeholder and gradual MP-to-HP conversion source
 
 ## Not implemented yet
-Weapon/projectile hit detection, active storm/fall damage sources, MP pickups/objectives, armor damage absorption, healing items, crate looting and server-authoritative inventory, weapon firing, ammo consumption, item dropping, random loot tables, production multi-storey building interiors beyond the initial garage blockout, vehicles, bot decision-making and navigation, native Google sign-in plugin, refresh-token renewal, deployed Cloudflare session services, live multiplayer validation, anti-cheat, production art/audio and Android export signing.
+Weapon/projectile hit detection, active storm/fall damage sources, MP pickups/objectives, armor damage absorption, healing items, crate looting and server-authoritative indoor loot distribution, weapon firing, ammo consumption, item dropping, random loot tables, production multi-storey building interiors beyond the initial garage blockout, vehicles, bot decision-making and navigation, native Google sign-in plugin, refresh-token renewal, deployed Cloudflare session services, live multiplayer validation, anti-cheat, production art/audio and Android export signing.
 
 ## Planned phases
 1. Movement sandbox — source implemented; awaiting device verification.
