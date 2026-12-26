@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { ROYALE_EMOTE_TRACKS } from "../src/royale_emote_catalog.js";
 import {
-  ROYALE_EMOTE_TRACKS,
   claimRoyaleEmote,
   equipRoyaleEmote,
   getRoyaleEmoteProgress
