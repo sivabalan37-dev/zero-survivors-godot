@@ -54,7 +54,9 @@ func _build_garage() -> void:
 	_box(shell, "UpperFloor", Vector3(0,4,-2), Vector3(18,0.3,12), Color("#737B7B"))
 	_box(shell, "UpperRearWall", Vector3(0,6,-8), Vector3(18,4,0.3), Color("#59696D"))
 	_box(shell, "UpperLeftWall", Vector3(-9,6,-2), Vector3(0.3,4,12), Color("#59696D"))
-	_box(shell, "UpperRightWall", Vector3(9,6,-2), Vector3(0.3,4,12), Color("#59696D"))
+	# Leave a doorway in the upper-right wall so the outside stair landing is reachable.
+	_box(shell, "UpperRightWallFront", Vector3(9,6,1.5), Vector3(0.3,4,5), Color("#59696D"))
+	_box(shell, "UpperRightWallRear", Vector3(9,6,-7), Vector3(0.3,4,2), Color("#59696D"))
 	_box(shell, "Roof", Vector3(0,8.15,-2), Vector3(18.5,0.3,12.5), Color("#3D4A4D"))
 
 	# Broad external steps on the right connect the ground to the upper deck.
