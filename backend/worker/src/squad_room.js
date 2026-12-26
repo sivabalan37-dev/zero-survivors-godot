@@ -8,7 +8,7 @@ function decodeBase64Url(value) {
 }
 
 async function verifySquadSession(request, secret) {
-  const match = /^Bearer\\s+([^\\s]+)$/i.exec(request.headers.get("authorization") || "");
+  const match = /^Bearer\s+([^\s]+)$/i.exec(request.headers.get("authorization") || "");
   if (!match || typeof secret !== "string" || new TextEncoder().encode(secret).length < 32) return null;
   const parts = match[1].split(".");
   if (parts.length !== 3) return null;
