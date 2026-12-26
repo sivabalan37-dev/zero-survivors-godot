@@ -1,4 +1,6 @@
 extends Node3D
+
+const PICKUP_SCRIPT := preload("res://scripts/item_pickup.gd")
 ## Two-level walkable Rustyard garage blockout with workshop, office, stairs and touch shutter.
 
 var shutter_root: Node3D
@@ -97,6 +99,11 @@ func _build_garage() -> void:
 	_box(shell, "OfficeCabinet", Vector3(6.2,5, -6.2), Vector3(1.2,2,0.8), Color("#52666D"))
 	_box(shell, "OfficeConsole", Vector3(3,4.7,-1), Vector3(2,0.9,0.8), Color("#354C59"))
 
+	# Local-training loot in the workshop and the upper office.
+	_spawn_building_loot(shell, "energy_cell", 24, Vector3(-2.8,0.25,-5.8))
+	_spawn_building_loot(shell, "armor_plate", 1, Vector3(4.5,0.25,3.4))
+	_spawn_building_loot(shell, "pulse_cell", 36, Vector3(-5.0,4.3,-5.6))
+
 	var sign := Label3D.new()
 	sign.text = "RUSTYARD • CITY GARAGE"
 	sign.position = Vector3(0,4.5,8.25)
@@ -104,6 +111,15 @@ func _build_garage() -> void:
 	sign.outline_size = 6
 	sign.modulate = Color("#F4C85B")
 	add_child(sign)
+
+func _spawn_building_loot(parent: Node, item_id: String, item_amount: int, at: Vector3) -> void:
+	var pickup: Area3D = PICKUP_SCRIPT.new()
+	pickup.name = "GarageLoot_" + item_id
+	pickup.item_id = item_id
+	pickup.amount = item_amount
+	pickup.position = at
+	pickup.add_to_group("local_training_only")
+	parent.add_child(pickup)
 
 func _build_touch_ui() -> void:
 	var area := Area3D.new()
