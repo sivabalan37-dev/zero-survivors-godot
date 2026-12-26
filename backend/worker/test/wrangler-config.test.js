@@ -26,6 +26,17 @@ test("MatchInstance is declared as a SQLite Durable Object and bound locally", (
   ));
 });
 
+test("SquadRoom is declared as a SQLite Durable Object with a local binding and migration", () => {
+  assert.equal(config.exports?.SquadRoom?.type, "durable-object");
+  assert.equal(config.exports?.SquadRoom?.storage, "sqlite");
+  assert.ok(config.durable_objects.bindings.some((binding) =>
+    binding.name === "SQUAD_ROOMS" && binding.class_name === "SquadRoom" && !binding.script_name
+  ));
+  assert.ok(config.migrations.some((migration) =>
+    migration.tag === "squad-room-v1" && migration.new_sqlite_classes?.includes("SquadRoom")
+  ));
+});
+
 test("existing room namespace and D1 database remain explicitly referenced", () => {
   assert.ok(config.durable_objects.bindings.some((binding) =>
     binding.name === "MATCH_ROOMS" &&
