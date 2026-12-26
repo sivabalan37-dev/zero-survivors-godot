@@ -100,9 +100,9 @@ func _build_garage() -> void:
 	_box(shell, "OfficeConsole", Vector3(3,4.7,-1), Vector3(2,0.9,0.8), Color("#354C59"))
 
 	# Local-training loot in the workshop and the upper office.
-	_spawn_building_loot(shell, "energy_cell", 24, Vector3(-2.8,0.25,-5.8))
-	_spawn_building_loot(shell, "armor_plate", 1, Vector3(4.5,0.25,3.4))
-	_spawn_building_loot(shell, "pulse_cell", 36, Vector3(-5.0,4.3,-5.6))
+	_spawn_building_loot(shell, "energy_cell", 24, Vector3(-4.0,0.25,4.5))
+	_spawn_building_loot(shell, "armor_plate", 1, Vector3(5.0,0.25,-2.5))
+	_spawn_building_loot(shell, "nova_repeater", 1, Vector3(5.0,0.25,4.5))
 
 	var sign := Label3D.new()
 	sign.text = "RUSTYARD • CITY GARAGE"
