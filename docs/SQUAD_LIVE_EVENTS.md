@@ -36,3 +36,9 @@ Clients may send the literal text `ping` and receive `pong`. Other client messag
 The Godot `BackendClient` opens the socket only after an authoritative squad overview confirms membership. It sends the game session as a Bearer header, polls the socket independently from the gameplay match socket, sends periodic pings, and retries dropped connections with a capped backoff. The Squad Hub refreshes its authoritative roster after each live refresh hint and retains a slower HTTP refresh as a recovery fallback. Closing the Squad Hub closes the lobby socket; reopening it fetches the latest roster and reconnects.
 
 The incoming-invitation recipient still relies on the Squad Hub's HTTP refresh because invitees do not yet have a squad room to subscribe to.
+
+## Incoming invitation push
+
+Invitations are routed to a per-player `SquadInbox` Durable Object, keyed by the recipient's authenticated user ID. The Worker only sends the notification after the invitation has been stored in D1. The target user ID is stripped from the public HTTP response. The inbox socket sends a lightweight `squad.invite` hint; the Godot client then reloads `GET /v1/squad` to display the durable invitation with accept/decline controls. The inbox connection works even when the recipient is not currently in a squad, and reconnects with capped backoff.
+
+Invitation notifications are best-effort push hints. The D1 invitation remains authoritative and the Squad Hub's periodic HTTP refresh remains the recovery path if the recipient is offline.
