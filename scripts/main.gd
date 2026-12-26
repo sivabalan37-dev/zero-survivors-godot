@@ -137,6 +137,7 @@ var collection_panel: Control
 var royale_emote_panel: Control
 var emote_button: Button
 var equipped_royale_emote_id := ""
+var emote_action_pending := false
 var missions_panel: Control
 var match_history_panel: Control
 var player_profile_panel: Control
@@ -240,7 +241,7 @@ func _process(delta: float) -> void:
         lobby_hub.visible = not online_match
     if is_instance_valid(emote_button):
         emote_button.visible = online_match
-        emote_button.disabled = not online_match or equipped_royale_emote_id.is_empty()
+        emote_button.disabled = not online_match or equipped_royale_emote_id.is_empty() or emote_action_pending
         emote_button.text = "EMOTE" if not equipped_royale_emote_id.is_empty() else "EMOTE LOCKED"
     lobby_account_status_elapsed -= delta
     if lobby_account_status_elapsed <= 0.0 and is_instance_valid(lobby_account_status_label):
@@ -546,6 +547,7 @@ func _build_backend_client() -> void:
     backend_client.squad_ping_received.connect(_on_squad_ping_received)
     backend_client.team_chat_received.connect(_on_team_chat_received)
     backend_client.emote_played_received.connect(_on_royale_emote_played)
+    backend_client.emote_action_failed_received.connect(_on_royale_emote_failed)
     backend_client.collection_received.connect(_on_royale_collection_received)
     backend_client.match_instance_disconnected.connect(_on_match_instance_disconnected)
     backend_client.character_action_updated.connect(_on_character_action_updated)
@@ -591,8 +593,16 @@ func _play_equipped_royale_emote() -> void:
     if not is_instance_valid(backend_client) or not backend_client.play_equipped_royale_emote():
         _set_status("EMOTE COULD NOT BE SENT • CHECK YOUR CONNECTION.")
         return
+    emote_action_pending = true
     if is_instance_valid(emote_button):
         emote_button.disabled = true
+
+func _on_royale_emote_failed(details: Dictionary) -> void:
+    emote_action_pending = false
+    var code := str(details.get("code", "EMOTE_ACTION_REJECTED"))
+    _set_status("EMOTE NOT PLAYED • %s" % code)
+    if is_instance_valid(emote_button):
+        emote_button.disabled = equipped_royale_emote_id.is_empty()
 
 func _on_royale_emote_played(details: Dictionary) -> void:
     var player_ref := str(details.get("playerRef", ""))
@@ -600,6 +610,7 @@ func _on_royale_emote_played(details: Dictionary) -> void:
     if player_ref.is_empty() or emote_id not in ["royale_lucky_wave", "royale_diamond_salute"]:
         return
     if player_ref == local_player_ref:
+        emote_action_pending = false
         player.play_royale_emote(emote_id)
         if is_instance_valid(emote_button):
             emote_button.disabled = false
