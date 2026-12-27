@@ -326,13 +326,13 @@ func _process(delta: float) -> void:
             timer_label.text = "LIVE • WAITING FOR SERVER CLOCK"
             storm_label.text = "NULL STORM • WAITING FOR SERVER"
     else:
-        var remaining := match_rules.get_time_remaining() if is_instance_valid(match_rules) else 600.0
+        var remaining: float = match_rules.get_time_remaining() if is_instance_valid(match_rules) else 600.0
         _update_day_night(600.0 - remaining)
         timer_label.text = "MATCH  %02d:%02d" % [int(remaining) / 60, int(remaining) % 60]
         if is_instance_valid(match_rules):
             storm_label.text = "%s  •  %.0f m" % [match_rules.get_phase_name(), match_rules.storm_radius]
             if is_instance_valid(storm_visual):
-                var scale_factor := match_rules.storm_radius / 95.0
+                var scale_factor: float = match_rules.storm_radius / 95.0
                 storm_visual.scale = Vector3(scale_factor, 1.0, scale_factor)
 
     var active_storm := false
@@ -1120,7 +1120,7 @@ func _on_lobby_currency_changed(_result: Dictionary) -> void:
 func _refresh_lobby_account_status() -> void:
     if not is_instance_valid(lobby_account_status_label):
         return
-    var signed_in := is_instance_valid(backend_client) and backend_client.has_valid_session()
+    var signed_in: bool = is_instance_valid(backend_client) and backend_client.has_valid_session()
     lobby_account_status_label.text = "ACCOUNT • SIGNED IN" if signed_in else "ACCOUNT • GUEST"
     lobby_account_status_label.add_theme_color_override("font_color", Color("#76E6B0") if signed_in else Color("#F2C477"))
     if not signed_in:
@@ -1147,7 +1147,7 @@ func _format_lobby_amount(value: int) -> String:
 func _open_lobby_mode(mode: String) -> void:
     if not is_instance_valid(matchmaking_panel):
         return
-    var mode_index := {"solo": 0, "duo": 1, "squad": 2}.get(mode, 0)
+    var mode_index: int = int({"solo": 0, "duo": 1, "squad": 2}.get(mode, 0))
     if is_instance_valid(matchmaking_panel.mode_select):
         matchmaking_panel.mode_select.select(mode_index)
         matchmaking_panel.call("_refresh_controls")
@@ -2385,7 +2385,7 @@ func _refresh_server_inventory_display() -> void:
     if is_instance_valid(deploy_energy_wall_button):
         deploy_energy_wall_button.disabled = not (is_instance_valid(player) and player.network_mode_enabled
             and str(equipped.get("gadget", "")) == "barrier_pod" and int(items.get("barrier_pod", 0)) > 0)
-    var online := is_instance_valid(player) and player.network_mode_enabled
+    var online: bool = is_instance_valid(player) and player.network_mode_enabled
     if is_instance_valid(use_field_kit_button):
         use_field_kit_button.disabled = not online or int(items.get("field_kit", 0)) <= 0
     if is_instance_valid(use_energy_cell_button):
@@ -2496,7 +2496,7 @@ func _update_energy_wall_preview() -> void:
         return
     var items: Dictionary = server_inventory.get("items", {}) if server_inventory.get("items", {}) is Dictionary else {}
     var equipped: Dictionary = server_inventory.get("equipped", {}) if server_inventory.get("equipped", {}) is Dictionary else {}
-    var should_show := player.network_mode_enabled and not player.vehicle_mode_enabled \
+    var should_show: bool = player.network_mode_enabled and not player.vehicle_mode_enabled \
         and str(equipped.get("gadget", "")) == "barrier_pod" \
         and int(items.get("barrier_pod", 0)) > 0
     energy_wall_preview.visible = should_show
@@ -2654,7 +2654,7 @@ func _update_energy_wall_warning() -> void:
         var lifetime_label := visual.get_node_or_null("Lifetime") as Label3D
         if is_instance_valid(lifetime_label):
             var expires_at_ms := int(visual.get_meta("expires_at_ms", 0))
-            var server_now_ms := backend_client.get_server_time_ms() if is_instance_valid(backend_client) else int(Time.get_unix_time_from_system() * 1000.0)
+            var server_now_ms: int = int(backend_client.get_server_time_ms()) if is_instance_valid(backend_client) else int(Time.get_unix_time_from_system() * 1000.0)
             var remaining_ms := maxi(0, expires_at_ms - server_now_ms)
             lifetime_label.text = "%.1fs" % (float(remaining_ms) / 1000.0)
             if remaining_ms <= 5000:
@@ -2750,7 +2750,7 @@ func _on_vehicle_state_updated(vehicles: Array) -> void:
 func _update_vehicle_interaction_ui() -> void:
     if not is_instance_valid(vehicle_interact_button) or not is_instance_valid(player):
         return
-    var online := player.network_mode_enabled and is_instance_valid(backend_client) and backend_client.is_match_connected()
+    var online: bool = player.network_mode_enabled and is_instance_valid(backend_client) and backend_client.is_match_connected()
     if not online:
         vehicle_interact_button.visible = false
         vehicle_status_label.visible = false
@@ -2823,7 +2823,7 @@ func _update_vehicle_interaction_ui() -> void:
 func _on_vehicle_interact_pressed() -> void:
     if not is_instance_valid(backend_client) or not backend_client.is_match_connected():
         return
-    var sent := backend_client.exit_online_vehicle() if player.vehicle_mode_enabled else backend_client.enter_online_vehicle(nearest_vehicle_id)
+    var sent: bool = backend_client.exit_online_vehicle() if player.vehicle_mode_enabled else backend_client.enter_online_vehicle(nearest_vehicle_id)
     if sent:
         pickup_notice.text = "VEHICLE REQUEST SENT…"
         notice_time = 2.0
@@ -3379,7 +3379,7 @@ func _apply_game_settings(values: Dictionary) -> void:
     else:
         Engine.max_fps = clampi(fps, 30, 240)
     var preset := int(values.get("graphics_preset", 1))
-    var far_distance := [100.0, 160.0, 240.0, 320.0][clampi(preset, 0, 3)]
+    var far_distance: float = [100.0, 160.0, 240.0, 320.0][clampi(preset, 0, 3)]
     if is_instance_valid(player) and is_instance_valid(player.camera):
         player.camera.far = far_distance
     var allow_shadows := bool(values.get("shadows", false)) and preset >= 2
