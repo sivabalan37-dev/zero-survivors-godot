@@ -1103,11 +1103,11 @@ func _on_session_created(_token: String, _expires_at: int) -> void:
 
 func _refresh_controls() -> void:
     var readiness_message := _party_readiness_message()
-    var ready_to_search := is_instance_valid(backend) and backend.is_configured() and backend.has_valid_session()
-    var request_busy := is_instance_valid(backend) and backend.is_busy()
+    var ready_to_search: bool = is_instance_valid(backend) and backend.is_configured() and backend.has_valid_session()
+    var request_busy: bool = is_instance_valid(backend) and backend.is_busy()
     var has_match := not last_match_id.is_empty()
-    var connected := is_instance_valid(backend) and backend.is_match_connected()
-    var connecting := is_instance_valid(backend) and backend.is_match_connecting()
+    var connected: bool = is_instance_valid(backend) and backend.is_match_connected()
+    var connecting: bool = is_instance_valid(backend) and backend.is_match_connecting()
     mode_select.disabled = queue_active or request_busy or has_match
     region_select.disabled = queue_active or request_busy or has_match
     join_button.disabled = not matchmaking_countdown_active and (not ready_to_search or queue_active or request_busy or has_match or not readiness_message.is_empty())
