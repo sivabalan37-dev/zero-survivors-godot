@@ -1283,12 +1283,12 @@ func _build_lobby_hub() -> void:
     top.offset_bottom = 72
     lobby_hub.add_child(top)
     var top_row := HBoxContainer.new()
-    top_row.add_theme_constant_override("separation", 18)
+    top_row.add_theme_constant_override("separation", 12)
     top.add_child(top_row)
 
     var brand := Label.new()
     brand.text = "ZERO SURVIVORS"
-    brand.add_theme_font_size_override("font_size", 24)
+    brand.add_theme_font_size_override("font_size", 22)
     brand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     top_row.add_child(brand)
 
@@ -1341,14 +1341,14 @@ func _build_lobby_hub() -> void:
 
     var nav := PanelContainer.new()
     nav.anchor_left = 0.02
-    nav.anchor_top = 0.5
-    nav.anchor_bottom = 0.5
-    nav.offset_top = -132
-    nav.offset_bottom = 132
-    nav.offset_right = 176
+    nav.anchor_top = 0.145
+    nav.anchor_bottom = 0.805
+    nav.offset_top = 0
+    nav.offset_bottom = 0
+    nav.offset_right = 174
     lobby_hub.add_child(nav)
     var nav_col := VBoxContainer.new()
-    nav_col.add_theme_constant_override("separation", 8)
+    nav_col.add_theme_constant_override("separation", 3)
     nav.add_child(nav_col)
 
     for item in [
@@ -1365,7 +1365,7 @@ func _build_lobby_hub() -> void:
     ]:
         var button := Button.new()
         button.text = str(item.label)
-        button.custom_minimum_size = Vector2(154, 38)
+        button.custom_minimum_size = Vector2(154, 31)
         button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         button.pressed.connect(_open_lobby_section.bind(str(item.id)))
         nav_col.add_child(button)
@@ -1394,7 +1394,7 @@ func _build_lobby_hub() -> void:
 
     var welcome := Label.new()
     welcome.text = "YOUR NEXT\nSURVIVAL STORY"
-    welcome.add_theme_font_size_override("font_size", 38)
+    welcome.add_theme_font_size_override("font_size", 32)
     welcome.add_theme_color_override("font_color", Color("#FFFFFF"))
     feature_column.add_child(welcome)
 
@@ -1472,10 +1472,10 @@ func _build_lobby_hub() -> void:
         mode_row.add_child(mode_button)
 
     var hero_card := PanelContainer.new()
-    hero_card.anchor_left = 0.805
+    hero_card.anchor_left = 0.80
     hero_card.anchor_right = 0.985
-    hero_card.anchor_top = 0.23
-    hero_card.anchor_bottom = 0.73
+    hero_card.anchor_top = 0.19
+    hero_card.anchor_bottom = 0.755
     lobby_hub.add_child(hero_card)
     var hero_column := VBoxContainer.new()
     hero_column.add_theme_constant_override("separation", 7)
@@ -1494,13 +1494,13 @@ func _build_lobby_hub() -> void:
     hero_column.add_child(lobby_hero_portrait)
     var hero_preview_container := SubViewportContainer.new()
     hero_preview_container.name = "LobbyHero3DPreviewContainer"
-    hero_preview_container.custom_minimum_size = Vector2(156, 168)
+    hero_preview_container.custom_minimum_size = Vector2(184, 214)
     hero_preview_container.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
     hero_preview_container.stretch = true
     hero_column.add_child(hero_preview_container)
     lobby_hero_preview_viewport = SubViewport.new()
     lobby_hero_preview_viewport.name = "LobbyHero3DPreviewViewport"
-    lobby_hero_preview_viewport.size = Vector2i(320, 340)
+    lobby_hero_preview_viewport.size = Vector2i(368, 428)
     lobby_hero_preview_viewport.transparent_bg = false
     lobby_hero_preview_viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
     hero_preview_container.add_child(lobby_hero_preview_viewport)
@@ -1549,8 +1549,8 @@ func _build_lobby_hub() -> void:
     var profile_card := PanelContainer.new()
     profile_card.anchor_left = 0.805
     profile_card.anchor_right = 0.985
-    profile_card.anchor_top = 0.755
-    profile_card.anchor_bottom = 0.91
+    profile_card.anchor_top = 0.77
+    profile_card.anchor_bottom = 0.945
     lobby_hub.add_child(profile_card)
     var profile_column := VBoxContainer.new()
     profile_column.add_theme_constant_override("separation", 3)
@@ -1607,8 +1607,8 @@ func _build_lobby_hub() -> void:
     var missions_card := PanelContainer.new()
     missions_card.anchor_left = 0.205
     missions_card.anchor_right = 0.785
-    missions_card.anchor_top = 0.815
-    missions_card.anchor_bottom = 0.935
+    missions_card.anchor_top = 0.82
+    missions_card.anchor_bottom = 0.955
     lobby_hub.add_child(missions_card)
     var missions_row := HBoxContainer.new()
     missions_row.add_theme_constant_override("separation", 10)
@@ -1646,7 +1646,7 @@ func _build_lobby_hub() -> void:
     var social_card := PanelContainer.new()
     social_card.anchor_left = 0.02
     social_card.anchor_right = 0.195
-    social_card.anchor_top = 0.79
+    social_card.anchor_top = 0.82
     social_card.anchor_bottom = 0.965
     lobby_hub.add_child(social_card)
     var social_column := VBoxContainer.new()
@@ -1774,11 +1774,11 @@ func _build_lobby_hub() -> void:
     play.anchor_right = 0.5
     play.anchor_top = 1.0
     play.anchor_bottom = 1.0
-    play.offset_left = -175
-    play.offset_right = 175
-    play.offset_top = -82
-    play.offset_bottom = -20
-    play.custom_minimum_size = Vector2(350, 58)
+    play.offset_left = -165
+    play.offset_right = 165
+    play.offset_top = -74
+    play.offset_bottom = -16
+    play.custom_minimum_size = Vector2(330, 54)
     play.add_theme_font_size_override("font_size", 21)
     play.pressed.connect(_open_lobby_section.bind("play"))
     lobby_hub.add_child(play)
@@ -3001,8 +3001,8 @@ func _apply_apple_ui_theme() -> void:
     theme.set_color("font_color", "ProgressBar", Color("#FFFFFF"))
 
     var panel_style := StyleBoxFlat.new()
-    panel_style.bg_color = Color("#101B2A", 0.91)
-    panel_style.border_color = Color("#91A8C4", 0.20)
+    panel_style.bg_color = Color("#15191F", 0.94)
+    panel_style.border_color = Color("#F5A623", 0.24)
     panel_style.set_border_width_all(1)
     panel_style.set_corner_radius_all(18)
     panel_style.content_margin_left = 16
@@ -3012,8 +3012,8 @@ func _apply_apple_ui_theme() -> void:
     theme.set_stylebox("panel", "PanelContainer", panel_style)
 
     var button_normal := StyleBoxFlat.new()
-    button_normal.bg_color = Color("#24364B", 0.96)
-    button_normal.border_color = Color("#7894B5", 0.32)
+    button_normal.bg_color = Color("#292B30", 0.98)
+    button_normal.border_color = Color("#D18A24", 0.42)
     button_normal.set_border_width_all(1)
     button_normal.set_corner_radius_all(12)
     button_normal.content_margin_left = 14
@@ -3021,12 +3021,12 @@ func _apply_apple_ui_theme() -> void:
     button_normal.content_margin_top = 9
     button_normal.content_margin_bottom = 9
     var button_hover := button_normal.duplicate() as StyleBoxFlat
-    button_hover.bg_color = Color("#314B68", 1.0)
-    button_hover.border_color = Color("#83B8F2", 0.78)
+    button_hover.bg_color = Color("#49351D", 1.0)
+    button_hover.border_color = Color("#FFB83F", 0.9)
     var button_pressed := button_normal.duplicate() as StyleBoxFlat
-    button_pressed.bg_color = Color("#182A3D", 1.0)
+    button_pressed.bg_color = Color("#1D2025", 1.0)
     var button_disabled := button_normal.duplicate() as StyleBoxFlat
-    button_disabled.bg_color = Color("#182331", 0.8)
+    button_disabled.bg_color = Color("#202328", 0.8)
     button_disabled.border_color = Color("#45566B", 0.25)
     theme.set_stylebox("normal", "Button", button_normal)
     theme.set_stylebox("hover", "Button", button_hover)
