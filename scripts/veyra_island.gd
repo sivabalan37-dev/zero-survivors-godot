@@ -296,12 +296,12 @@ func _build_locations() -> void:
         _add_location_label(root, str(poi.name), poi.color)
         _add_location_buildings(root, str(poi.kind), poi.color)
         if str(poi.kind) == "village":
-            var enterable_house := load("res://scripts/enterable_building.gd").new()
+            var enterable_house: Node3D = load("res://scripts/enterable_building.gd").new()
             enterable_house.name = "GreenfallEnterableHouse"
             enterable_house.position = Vector3(17.0, 0.0, -7.0)
             root.add_child(enterable_house)
         if str(poi.kind) == "yard":
-            var city_garage := load("res://scripts/city_garage.gd").new()
+            var city_garage: Node3D = load("res://scripts/city_garage.gd").new()
             city_garage.name = "RustyardCityGarage"
             city_garage.position = Vector3(15.0, 0.0, -12.0)
             root.add_child(city_garage)
