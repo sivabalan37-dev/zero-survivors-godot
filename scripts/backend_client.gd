@@ -216,7 +216,8 @@ func _open_squad_inbox_socket() -> void:
     var socket_url := base_url.replace("https://", "wss://") + "/v1/squad/invitations/live"
     squad_inbox_socket = WebSocketPeer.new()
     var headers := PackedStringArray(["Authorization: Bearer " + session_token])
-    var error := squad_inbox_socket.connect_to_url(socket_url, TLSOptions.client(), PackedStringArray(), headers)
+    squad_inbox_socket.handshake_headers = headers
+    var error := squad_inbox_socket.connect_to_url(socket_url, TLSOptions.client())
     if error != OK:
         squad_inbox_socket = null
         squad_inbox_retry_remaining = squad_inbox_retry_delay
@@ -253,7 +254,8 @@ func _open_squad_live_socket() -> void:
     var socket_url := base_url.replace("https://", "wss://") + "/v1/squad/live"
     squad_socket = WebSocketPeer.new()
     var headers := PackedStringArray(["Authorization: Bearer " + session_token])
-    var error := squad_socket.connect_to_url(socket_url, TLSOptions.client(), PackedStringArray(), headers)
+    squad_socket.handshake_headers = headers
+    var error := squad_socket.connect_to_url(socket_url, TLSOptions.client())
     if error != OK:
         squad_socket = null
         squad_live_retry_remaining = squad_live_retry_delay
