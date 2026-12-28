@@ -305,7 +305,7 @@ func _on_squad_received(result: Dictionary) -> void:
     leave_button.disabled = not squad_exists
     invite_button.disabled = not leader_mode
     invite_input.editable = leader_mode
-    var member_count := squad.get("members", []).size() if squad_exists else 0
+    var member_count: int = squad.get("members", []).size() if squad_exists else 0
     if backend.is_squad_live_connected():
         status_label.text = "Squad synced • %d/4 members. • LIVE" % member_count
     else:
