@@ -247,7 +247,7 @@ func _ready() -> void:
     _set_status("ZERO SURVIVORS • PHASE 6")
 
 func _process(delta: float) -> void:
-    var online_match := is_instance_valid(player) and player.network_mode_enabled
+    var online_match: bool = is_instance_valid(player) and player.network_mode_enabled
     if is_instance_valid(lobby_hub):
         lobby_hub.visible = not online_match
     if is_instance_valid(emote_button):
@@ -295,7 +295,7 @@ func _process(delta: float) -> void:
         if character_notice_time <= 0.0 and is_instance_valid(character_skill_status):
             character_skill_status.text = ""
     if is_instance_valid(character_skill_status) and is_instance_valid(player):
-        var skill_state := player.get_character_skill_status()
+        var skill_state: Dictionary = player.get_character_skill_status()
         if float(skill_state.get("cooldown", 0.0)) > 0.0:
             character_skill_button.text = "SKILL  %.0fs" % float(skill_state.get("cooldown", 0.0))
         else:
